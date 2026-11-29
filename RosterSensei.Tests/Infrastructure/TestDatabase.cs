@@ -33,7 +33,7 @@ public sealed class TestDatabase : IDisposable
     public TeamService TeamService()
     {
         var context = CreateContext();
-        return new TeamService(new TeamRepository(context), new FakeIdentityService(context));
+        return new TeamService(new TeamRepository(context), new FakeIdentityService(context), Time);
     }
 
     // Steam stand-ins shared by every service this database hands out.

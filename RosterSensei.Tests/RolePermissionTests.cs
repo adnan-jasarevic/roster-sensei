@@ -75,6 +75,26 @@ public class RolePermissionTests : IDisposable
     [InlineData("officer", true)]
     [InlineData("player", false)]
     [InlineData("outsider", false)]
+    public async Task See_and_cancel_pending_invites(string requester, bool allowed)
+    {
+        var invitee = _db.AddUser("invitee");
+        Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _captain, TestDatabase.EmailOf(invitee))).Success);
+        var inviteId = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(invitee)).InviteId;
+
+        var list = await _db.TeamService().GetTeamInvitesAsync(_teamId, requester);
+        var cancel = await _db.TeamService().CancelInviteAsync(_teamId, requester, inviteId);
+
+        AssertAllowed(list, allowed);
+        AssertAllowed(cancel, allowed);
+        Assert.Equal(allowed ? 0 : 1, (await _db.TeamService().GetMyPendingInvitesAsync(invitee)).Count);
+    }
+
+    [Theory]
+    [InlineData("owner", true)]
+    [InlineData("captain", true)]
+    [InlineData("officer", true)]
+    [InlineData("player", false)]
+    [InlineData("outsider", false)]
     public async Task Add_matches(string userId, bool allowed)
     {
         var dto = new CreateMatchDto
