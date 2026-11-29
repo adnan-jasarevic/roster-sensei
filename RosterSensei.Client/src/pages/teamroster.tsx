@@ -200,7 +200,7 @@ function RosterContent({ team }: { team: Team }) {
                                                         </a>
                                                     )}
                                                 </p>
-                                                <p className="truncate text-xs text-fg-subtle">{member.email}</p>
+                                                {member.email && <p className="truncate text-xs text-fg-subtle">{member.email}</p>}
                                             </div>
                                         </div>
                                     </td>
