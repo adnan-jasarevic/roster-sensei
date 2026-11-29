@@ -145,6 +145,67 @@ public class DemoImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Preview_only_suggests_members_whose_Steam_link_is_unverified()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        _db.SetSteamId(_coach, "76561197995658520", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+
+        var preview = (await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = Scrim() })).Data!;
+
+        Assert.Equal(1, preview.OurSide);
+        var muciek = preview.Sides[1].Players[1];
+        Assert.Null(muciek.UserId);
+        Assert.Null(muciek.Username);
+        Assert.Equal(_muciek, muciek.SuggestedUserId);
+        Assert.Equal("muciek", muciek.SuggestedUsername);
+        var maze = preview.Sides[1].Players[0];
+        Assert.Equal(_maze, maze.UserId);
+        Assert.Null(maze.SuggestedUserId);
+
+        var kairi = preview.Sides[1].Coaches[0];
+        Assert.Null(kairi.UserId);
+        Assert.Equal(_coach, kairi.SuggestedUserId);
+        Assert.Null(preview.Coaches[0].UserId);
+        Assert.Equal("COACH Kairi", preview.Coaches[0].DisplayName);
+    }
+
+    [Fact]
+    public async Task Import_without_picks_leaves_out_players_whose_Steam_link_is_unverified()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+
+        var match = await Import(matchId);
+
+        Assert.Equal(new[] { _maze, _altekz }.OrderBy(x => x), match.Lineup.Select(p => p.UserId).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task Import_links_an_unverified_player_once_the_importer_confirms_them()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+        var version = (await Match(matchId)).Version;
+
+        var result = await _db.DemoImportService().ApplyAsync(_owner, _teamId, matchId, new ApplyDemoImportDto
+        {
+            Demo = Scrim(),
+            OurSide = 1,
+            MapOrder = 1,
+            Version = version,
+            Players = new()
+            {
+                new DemoPlayerLinkDto { SteamId = "76561198212412773", UserId = _maze },
+                new DemoPlayerLinkDto { SteamId = "76561198259230534", UserId = _muciek }
+            }
+        });
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(92.8m, result.Data!.Lineup.Single(p => p.UserId == _muciek).Adr);
+    }
+
+    [Fact]
     public async Task Preview_has_no_side_when_nobody_from_the_team_is_in_the_demo()
     {
         var matchId = AddMatch();
