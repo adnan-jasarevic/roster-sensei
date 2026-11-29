@@ -22,6 +22,7 @@ public sealed partial class CorrelationIdMiddleware
     {
         var incoming = context.Request.Headers[HeaderName].ToString();
         var correlationId = SafeId().IsMatch(incoming) ? incoming : Guid.NewGuid().ToString("N");
+        var correlationIdForLog = correlationId.Replace("\r", string.Empty).Replace("\n", string.Empty);
 
         context.TraceIdentifier = correlationId;
         context.Response.OnStarting(() =>
@@ -30,7 +31,7 @@ public sealed partial class CorrelationIdMiddleware
             return Task.CompletedTask;
         });
 
-        using (_logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId }))
+        using (_logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationIdForLog }))
         {
             await _next(context);
         }
