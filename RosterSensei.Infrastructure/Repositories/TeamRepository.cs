@@ -93,7 +93,7 @@ public class TeamRepository : ITeamRepository
         var result = await query.ToListAsync(cancellationToken);
 
         return result
-            .Select(x => (x.Member, x.Email, x.Username, (string?)x.SteamId, x.SteamVerified, x.SteamPersonaName, x.SteamAvatarUrl))
+            .Select(x => (x.Member, x.Email ?? string.Empty, x.Username ?? string.Empty, (string?)x.SteamId, x.SteamVerified, (string?)x.SteamPersonaName, (string?)x.SteamAvatarUrl))
             .ToList();
     }
 

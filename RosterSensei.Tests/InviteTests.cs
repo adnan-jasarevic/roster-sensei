@@ -291,12 +291,14 @@ public class InviteTests : IDisposable
             Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(invitee))).Success);
             var inviteId = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(invitee)).InviteId;
 
-            var cancel = _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
-            var accept = _db.TeamService().RespondToInviteAsync(inviteId, invitee, isAccepted: true);
-            await Task.WhenAll(cancel, accept);
+            var cancelTask = _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
+            var acceptTask = _db.TeamService().RespondToInviteAsync(inviteId, invitee, isAccepted: true);
+            await Task.WhenAll(cancelTask, acceptTask);
+            var cancel = await cancelTask;
+            var accept = await acceptTask;
 
-            Assert.NotEqual(cancel.Result.Success, accept.Result.Success);
-            Assert.Equal(accept.Result.Success ? TeamRole.Player : null, _db.RoleOf(_teamId, invitee));
+            Assert.NotEqual(cancel.Success, accept.Success);
+            Assert.Equal(accept.Success ? TeamRole.Player : null, _db.RoleOf(_teamId, invitee));
         }
     }
 
