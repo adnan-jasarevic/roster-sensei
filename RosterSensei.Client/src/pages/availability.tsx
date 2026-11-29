@@ -1,20 +1,23 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { addDays, format, isSameDay, startOfWeek } from 'date-fns';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, RotateCcw, UsersRound } from 'lucide-react';
+import { BellRing, CalendarDays, Check, ChevronLeft, ChevronRight, RotateCcw, UsersRound } from 'lucide-react';
 import api from '../services/api';
 import { getApiErrorMessage } from '../services/errors';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
+import { useAction } from '../hooks/use-action';
 import { cx } from '../lib/cx';
 import {
     EMPTY_DAY, browserTimeZone, freeBySlot, hasAnyFreeTime, isFree, lineupMemberIds, lineupWindows, listNames, paintDay,
     slotTime, slotsOn, todayIn, weekDates, windowTimes,
 } from '../lib/availability';
-import { type MyAvailability, type Team, type TeamAvailability } from '../types';
+import { parseIsoDate } from '../lib/notifications';
+import { type AvailabilityReminderStatus, type AvailabilityRemindersSent, type MyAvailability, type Team, type TeamAvailability, canManageTeam } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import TeamGate from '../components/team-gate';
 import SlotGrid, { type SlotCell, type SlotGridColumn } from '../components/slot-grid';
-import { Alert, Badge, Button, Card, ErrorState, IconButton, LinkButton, LoadingRegion, SegmentedControl, Skeleton } from '../components/ui';
+import { Alert, Badge, Button, Card, ErrorState, IconButton, LinkButton, LoadingRegion, SegmentedControl, Skeleton, useToast } from '../components/ui';
 
 const PAGE_TITLE = 'Availability (When2Play)';
 
@@ -24,14 +27,20 @@ type MineMode = 'usual' | 'week';
 const thisWeek = () => startOfWeek(new Date(), { weekStartsOn: 1 });
 
 export default function AvailabilityPage() {
+    // A reminder in the bell links here with ?week=yyyy-MM-dd, to fill in that week.
+    const [searchParams] = useSearchParams();
+    const linkedWeek = parseIsoDate(searchParams.get('week'));
+    const linkedWeekStart = linkedWeek ? startOfWeek(linkedWeek, { weekStartsOn: 1 }) : null;
+    const linkKey = linkedWeekStart ? format(linkedWeekStart, 'yyyy-MM-dd') : '';
+
     return (
         <TeamGate title={PAGE_TITLE}>
-            {team => <AvailabilityContent key={team.id} team={team} />}
+            {team => <AvailabilityContent key={`${team.id}:${linkKey}`} team={team} linkedWeek={linkedWeekStart} />}
         </TeamGate>
     );
 }
 
-function AvailabilityContent({ team }: { team: Team }) {
+function AvailabilityContent({ team, linkedWeek }: { team: Team; linkedWeek: Date | null }) {
     const loadMine = useCallback<ResourceLoader<MyAvailability>>(
         signal => api.get<MyAvailability>('/availability', { signal }).then(response => response.data),
         [],
@@ -42,11 +51,11 @@ function AvailabilityContent({ team }: { team: Team }) {
     const myAvailability = edited ?? mine.data;
 
     // Until the person picks, someone who hasn't filled anything in starts on their own grid.
-    const [chosenView, setChosenView] = useState<View | null>(null);
+    const [chosenView, setChosenView] = useState<View | null>(linkedWeek ? 'mine' : null);
     const view: View = chosenView ?? (mine.data && !hasAnyFreeTime(mine.data) ? 'mine' : 'team');
 
     // Shared by both views. The team view only mounts while shown, so it always loads what was just saved.
-    const [weekStart, setWeekStart] = useState(thisWeek);
+    const [weekStart, setWeekStart] = useState(() => linkedWeek ?? thisWeek());
 
     return (
         <PageContainer>
@@ -86,6 +95,7 @@ function AvailabilityContent({ team }: { team: Team }) {
                     ) : myAvailability ? (
                         <MyAvailabilityEditor
                             initial={myAvailability}
+                            initialMode={linkedWeek ? 'week' : 'usual'}
                             onChange={setEdited}
                             weekStart={weekStart}
                             onWeekChange={setWeekStart}
@@ -135,6 +145,8 @@ function DayHeader({ date, dated, children }: { date: Date; dated: boolean; chil
 
 interface MyAvailabilityEditorProps {
     initial: MyAvailability;
+    /** A reminder link opens the week it is about. */
+    initialMode: MineMode;
     /** Every change, as soon as it shows (before it has been saved). */
     onChange: (availability: MyAvailability) => void;
     weekStart: Date;
@@ -144,7 +156,7 @@ interface MyAvailabilityEditorProps {
 // Any Monday serves as the template week's dates: only the weekday is used.
 const TEMPLATE_MONDAY = new Date(2024, 0, 1);
 
-function MyAvailabilityEditor({ initial, onChange, weekStart, onWeekChange }: MyAvailabilityEditorProps) {
+function MyAvailabilityEditor({ initial, initialMode, onChange, weekStart, onWeekChange }: MyAvailabilityEditorProps) {
     const [availability, setAvailabilityState] = useState(initial);
     // The latest value, for the next change made before React has rendered the last one.
     const current = useRef(initial);
@@ -154,7 +166,7 @@ function MyAvailabilityEditor({ initial, onChange, weekStart, onWeekChange }: My
         onChange(next);
     };
 
-    const [mode, setMode] = useState<MineMode>('usual');
+    const [mode, setMode] = useState<MineMode>(initialMode);
     const deviceZone = browserTimeZone();
     const timeZone = availability.timeZone ?? deviceZone;
 
@@ -453,6 +465,8 @@ function TeamView({ team, weekStart, onWeekChange, onFillIn, filledIn }: TeamVie
                 </ul>
             </div>
 
+            {canManageTeam(team) && addDays(weekStart, 7) > new Date() && <RemindPlayers key={weekStart.toISOString()} team={team} weekStart={weekStart} />}
+
             <div className={cx('grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]', isFetching && 'opacity-75 transition-opacity')} aria-busy={isFetching}>
                 <SlotGrid
                     key={weekStart.toISOString()}
@@ -567,6 +581,76 @@ function WeekSummary({ data, windows }: { data: TeamAvailability; windows: Retur
                     : <p className="text-fg-muted"><span className="font-semibold text-fg">Not filled in yet:</span> {listNames(waitingOn)}.</p>}
             </div>
         </div>
+    );
+}
+
+/** For managers: who hasn't filled in the shown week, and a button that reminds them through the bell. */
+function RemindPlayers({ team, weekStart }: { team: Team; weekStart: Date }) {
+    const week = format(weekStart, 'yyyy-MM-dd');
+    const load = useCallback<ResourceLoader<AvailabilityReminderStatus>>(
+        signal => api
+            .get<AvailabilityReminderStatus>(`/teams/${team.id}/availability/reminders`, { signal, params: { weekStart: week } })
+            .then(response => response.data),
+        [team.id, week],
+    );
+    const { data, error, isLoading } = useResource(load, "Couldn't load who has filled in this week.");
+    const [afterSend, setAfterSend] = useState<AvailabilityReminderStatus | null>(null);
+    const status = afterSend ?? data;
+    const send = useAction();
+    const toast = useToast();
+    const noteId = useId();
+
+    if (isLoading) return <Skeleton className="h-16 w-full rounded-lg" />;
+    if (!status) return error ? <Alert tone="danger">{error}</Alert> : null;
+
+    const missing = status.missing.length;
+    const waitUntil = status.nextAllowedAt ? new Date(status.nextAllowedAt) : null;
+    const lastSent = status.lastSentAt ? format(new Date(status.lastSentAt), "EEE d MMM 'at' HH:mm") : null;
+
+    const remind = async () => {
+        const result = await send.run(
+            () => api.post<AvailabilityRemindersSent>(`/teams/${team.id}/availability/reminders`, { weekStart: week }).then(response => response.data),
+            "Couldn't send the reminder.",
+        );
+        if (!result.ok) return;
+        setAfterSend(result.data.status);
+        toast.success(result.data.reminded === 1 ? 'Reminded 1 player.' : `Reminded ${result.data.reminded} players.`);
+    };
+
+    return (
+        <section aria-label="Remind players" className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 text-sm">
+                    <p className="font-semibold text-fg">
+                        {missing === 0
+                            ? 'Every player has filled in this week.'
+                            : missing === 1
+                                ? "1 player hasn't filled in this week."
+                                : `${missing} players haven't filled in this week.`}
+                    </p>
+                    {missing > 0 && <p className="text-fg-muted">{listNames(status.missing.map(m => m.username))}</p>}
+                    {(lastSent || waitUntil) && (
+                        <p id={noteId} className="text-fg-muted">
+                            {lastSent && (status.lastSentBy ? `Last reminded by ${status.lastSentBy} on ${lastSent}.` : `Last reminded on ${lastSent}.`)}
+                            {waitUntil && <> {`You can remind them again from ${format(waitUntil, "EEE 'at' HH:mm")}.`}</>}
+                        </p>
+                    )}
+                </div>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<BellRing className="size-4" aria-hidden="true" />}
+                    onClick={remind}
+                    loading={send.isRunning}
+                    loadingText="Sending..."
+                    disabled={missing === 0 || !!waitUntil}
+                    aria-describedby={lastSent || waitUntil ? noteId : undefined}
+                >
+                    Remind players
+                </Button>
+            </div>
+            {send.error && <Alert tone="danger" onDismiss={send.reset}>{send.error}</Alert>}
+        </section>
     );
 }
 

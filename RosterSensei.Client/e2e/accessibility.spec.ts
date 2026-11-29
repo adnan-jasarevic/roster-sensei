@@ -84,6 +84,27 @@ for (const theme of ['dark', 'light'] as const) {
             });
         }
 
+        test('the notifications dialog', async ({ page, api }) => {
+            withData(api);
+            api.invites = [{ inviteId: 7, teamId: 9, teamName: 'Kyoto Kitsune', senderUsername: 'kitsune', createdAt: '2026-11-10T12:00:00Z' }];
+            api.notifications = [
+                { id: 1, type: 'AvailabilityNudge', teamId: 1, teamName: 'Tokyo Ronin', data: { weekStart: '2026-11-16', sentBy: 'kenji' }, createdAt: '2026-11-11T08:00:00Z', readAt: null },
+                { id: 2, type: 'AvailabilityReminder', teamId: 1, teamName: 'Tokyo Ronin', data: { weekStart: '2026-11-09' }, createdAt: '2026-11-06T12:00:00Z', readAt: '2026-11-07T12:00:00Z' },
+            ];
+            await page.addInitScript(t => localStorage.setItem('rs-theme', t), theme);
+            await open(page, api, '/dashboard', true, 'Dashboard');
+            await page.getByRole('button', { name: /^Notifications/ }).click();
+            await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
+            await page.waitForTimeout(300);
+
+            const results = await new AxeBuilder({ page })
+                .include('dialog')
+                .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+                .analyze();
+
+            expect(results.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(' ')).join(', ')})`)).toEqual([]);
+        });
+
         for (const d of MATCH_DIALOGS) {
             test(`the ${d.name} dialog`, async ({ page, api }) => {
                 withData(api);
