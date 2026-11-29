@@ -115,15 +115,21 @@ Open http://localhost:5173. The frontend calls `https://localhost:7185/api` by d
 
 ### Master tester tools (development only)
 
-A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first.
+A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
 
-The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in Production. Testers are listed by email in user-secrets, never in the code:
+The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by email in user-secrets, never in the code:
 
 ```bash
 dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --project RosterSensei.Api
 ```
 
-For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them.
+The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
+
+```sql
+UPDATE AspNetUsers SET EmailConfirmed = 1 WHERE Email = '<tester account email>';
+```
+
+For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them. That domain can't be used to register, and an older account on it that has a password is never used as a made-up player.
 
 ## Tests and CI
 

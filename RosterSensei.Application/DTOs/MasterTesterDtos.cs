@@ -2,6 +2,20 @@ namespace RosterSensei.Application.DTOs;
 
 // Master tester tools: one-click test data for local development. See MasterTesterController.
 
+// Made-up players get emails on this reserved domain, so nobody can register one.
+public static class SeedAccounts
+{
+    public const string EmailDomain = "rostersensei.test";
+
+    public static bool IsSeedEmail(string? email)
+    {
+        var domain = email?.Trim().Split('@').LastOrDefault();
+        return domain != null && email!.Contains('@')
+            && (domain.Equals(EmailDomain, StringComparison.OrdinalIgnoreCase)
+                || domain.EndsWith("." + EmailDomain, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
 public class MasterTesterStatusDto
 {
     // The parts of a team that can be filled, in the order the panel lists them.

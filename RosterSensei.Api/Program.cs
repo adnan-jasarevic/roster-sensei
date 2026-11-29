@@ -106,7 +106,7 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
 // Sends the weekly availability reminders and deletes old notifications.
 builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
-// Test data tools. Off unless MasterTester:Enabled is true (Development only) and the user is listed in MasterTester:Emails.
+// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's confirmed email is listed in MasterTester:Emails.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 
 var app = builder.Build();
