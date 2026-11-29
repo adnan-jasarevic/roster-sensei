@@ -234,20 +234,22 @@ public class TeamService : ITeamService
 
     public async Task<Result<List<TeamMemberDto>>> GetTeamMembersAsync(int teamId, string userId, CancellationToken cancellationToken = default)
     {
-        var isMember = await _teamRepository.IsUserInTeamAsync(teamId, userId, cancellationToken);
-        if (!isMember)
+        var requester = await _teamRepository.GetTeamMemberAsync(teamId, userId, cancellationToken);
+        if (requester == null)
             return Result<List<TeamMemberDto>>.Forbidden("You are not a member of this team.");
 
-        var team = await _teamRepository.GetByIdAsync(teamId, cancellationToken);
+        // Emails are for the people who run the team. Players only see their own.
+        var canSeeEmails = requester.CanManageTeam;
+        var ownerId = requester.Team.OwnerId;
         var membersData = await _teamRepository.GetTeamMembersWithUserDetailsAsync(teamId, cancellationToken);
 
         var dtoList = membersData.Select(data => new TeamMemberDto
         {
             Id = data.Member.UserId,
-            Email = data.Email ?? "Unknown",
+            Email = canSeeEmails || data.Member.UserId == userId ? data.Email : null,
             Username = data.Username ?? "Unknown",
             Role = data.Member.Role.ToString(),
-            IsOwner = data.Member.UserId == team?.OwnerId,
+            IsOwner = data.Member.UserId == ownerId,
             JoinedAt = data.Member.JoinedAt,
             SteamId = data.SteamId,
             SteamProfileUrl = data.SteamId == null ? null : SteamId.ProfileUrl(data.SteamId),
