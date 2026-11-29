@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Domain.Enums;
 using RosterSensei.Tests.Infrastructure;
@@ -70,6 +70,42 @@ public class TeamMembershipTests : IDisposable
         Assert.Collection(result.Data!.OrderBy(m => m.Username),
             m => Assert.Equal(("owner", "Captain", true), (m.Username, m.Role, m.IsOwner)),
             m => Assert.Equal(("player", "Player", false), (m.Username, m.Role, m.IsOwner)));
+    }
+
+    [Fact]
+    public async Task Players_only_see_their_own_email()
+    {
+        var result = await _db.TeamService().GetTeamMembersAsync(_teamId, _player);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Null(result.Data!.Single(m => m.Id == _owner).Email);
+        Assert.Equal(TestDatabase.EmailOf(_player), result.Data!.Single(m => m.Id == _player).Email);
+    }
+
+    [Theory]
+    [InlineData(TeamRole.Captain)]
+    [InlineData(TeamRole.Officer)]
+    [InlineData(TeamRole.Coach)]
+    public async Task Managers_see_every_email(TeamRole role)
+    {
+        var manager = _db.AddUser("manager");
+        var teamId = _db.AddTeam(_owner, TeamRole.Player, (_player, TeamRole.Player), (manager, role));
+
+        var result = await _db.TeamService().GetTeamMembersAsync(teamId, manager);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.All(result.Data!, m => Assert.Equal(TestDatabase.EmailOf(m.Id), m.Email));
+    }
+
+    [Fact]
+    public async Task Owner_sees_every_email_whatever_their_role()
+    {
+        var teamId = _db.AddTeam(_owner, TeamRole.Player, (_player, TeamRole.Player));
+
+        var result = await _db.TeamService().GetTeamMembersAsync(teamId, _owner);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.All(result.Data!, m => Assert.Equal(TestDatabase.EmailOf(m.Id), m.Email));
     }
 
     [Fact]

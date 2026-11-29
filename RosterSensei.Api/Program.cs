@@ -1,5 +1,6 @@
 ﻿using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Services;
+using RosterSensei.Api.RateLimiting;
 using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
 using RosterSensei.Infrastructure.Repositories;
@@ -67,6 +68,9 @@ builder.Services.AddControllers(options =>
 
 builder.Services.AddValidatorsFromAssemblyContaining<RosterSensei.Application.DTOs.CreateTeamDto>();
 
+// Per-address limits on login and register, per-account limit on starting a Steam sign-in.
+builder.Services.AddAuthRateLimits(builder.Configuration);
+
 builder.Services.AddExceptionHandler<RosterSensei.Api.Middleware.GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
@@ -120,6 +124,8 @@ app.UseCors();
 
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication so the Steam sign-in limit can be counted per user.
+app.UseRateLimiter();
 
 app.MapControllers();
 app.Run();
