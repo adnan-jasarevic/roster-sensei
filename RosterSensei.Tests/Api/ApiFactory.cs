@@ -38,6 +38,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // Tests sign in many users from one address. RateLimitApiTests passes the real limits back in.
+        builder.UseSetting("RateLimits:LoginPerMinute", "100000");
+        builder.UseSetting("RateLimits:RegisterPerHour", "100000");
+        builder.UseSetting("RateLimits:SteamSignInPerHour", "100000");
         foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
         // UseSetting reaches the configuration Program.cs reads before Build(), where it checks the key.
