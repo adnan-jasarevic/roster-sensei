@@ -1,15 +1,23 @@
 ﻿using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Services;
-using RosterSensei.Api.RateLimiting;
 using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
 using RosterSensei.Infrastructure.Repositories;
 using RosterSensei.Infrastructure.Steam;
+using RosterSensei.Infrastructure.Services;
+using RosterSensei.Api.Auth;
+using RosterSensei.Api.Health;
+using RosterSensei.Api.Hosting;
+using RosterSensei.Api.Middleware;
+using RosterSensei.Api.RateLimiting;
 using FluentValidation;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using System.Net;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,21 +31,62 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
         "dotnet user-secrets set \"Jwt:Key\" \"<at least 32 random characters>\" --project RosterSensei.Api");
 }
 
-// CORS: only the frontend origins listed under Cors:AllowedOrigins may call the API.
+// In Production, also refuse other settings that are only safe on a developer's machine.
+ProductionConfigChecks.ThrowIfUnsafe(builder.Configuration, builder.Environment);
+
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
+// CORS: only the frontend origins listed under Cors:AllowedOrigins may call the API. Credentials are allowed so
+// the browser stores and sends the refresh cookie on login, refresh and logout.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(p =>
         p.WithOrigins(allowedOrigins)
          .AllowAnyMethod()
-         .AllowAnyHeader());
+         .AllowAnyHeader()
+         .AllowCredentials()
+         .WithExposedHeaders("Retry-After", CorrelationIdMiddleware.HeaderName)
+         .SetPreflightMaxAge(TimeSpan.FromMinutes(10)));
+});
+
+// Behind a reverse proxy or load balancer, the client's IP (for rate limits and logs) and the original scheme
+// (for the HTTPS redirect) come from X-Forwarded-For and X-Forwarded-Proto, trusted only from the proxies
+// listed under ForwardedHeaders.
+var forwardedHeaders = builder.Configuration.GetSection("ForwardedHeaders");
+var useForwardedHeaders = forwardedHeaders.GetValue<bool>("Enabled");
+if (useForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = forwardedHeaders.GetValue("ForwardLimit", 1);
+        foreach (var proxy in forwardedHeaders.GetSection("KnownProxies").Get<string[]>() ?? [])
+            options.KnownProxies.Add(IPAddress.Parse(proxy));
+        foreach (var network in forwardedHeaders.GetSection("KnownNetworks").Get<string[]>() ?? [])
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    });
+}
+
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(builder.Configuration.GetValue("Hsts:MaxAgeDays", 365));
+    options.IncludeSubDomains = builder.Configuration.GetValue("Hsts:IncludeSubDomains", false);
+    options.Preload = builder.Configuration.GetValue("Hsts:Preload", false);
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Login and invites look users up by email, so two accounts must never share one.
-builder.Services.AddIdentity<AppUser, IdentityRole>(options => options.User.RequireUniqueEmail = true)
+// Lockout: after Lockout:MaxFailedAttempts wrong passwords in a row, the account waits Lockout:Minutes.
+builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = builder.Configuration.GetValue("Lockout:MaxFailedAttempts", 5);
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue("Lockout:Minutes", 15));
+    })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
 
@@ -57,9 +106,21 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        // The default is 5 minutes, which would stretch a 15-minute token by a third.
+        ClockSkew = TimeSpan.FromSeconds(builder.Configuration.GetValue("Jwt:ClockSkewSeconds", 30))
     };
 });
+
+// Short-lived access tokens plus rotating refresh tokens (see AuthService and RefreshTokenStore).
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(AuthTokenSettings.From(builder.Configuration));
+builder.Services.AddSingleton<RefreshTokenCookie>();
+builder.Services.AddScoped<RefreshTokenStore>();
+builder.Services.AddHostedService<RefreshTokenCleanupService>();
+
+builder.Services.AddRosterSenseiRateLimits(builder.Configuration);
+builder.Services.AddRosterSenseiHealthChecks();
 
 builder.Services.AddControllers(options =>
 {
@@ -67,9 +128,6 @@ builder.Services.AddControllers(options =>
 });
 
 builder.Services.AddValidatorsFromAssemblyContaining<RosterSensei.Application.DTOs.CreateTeamDto>();
-
-// Per-address limits on login and register, per-account limit on starting a Steam sign-in.
-builder.Services.AddAuthRateLimits(builder.Configuration);
 
 builder.Services.AddExceptionHandler<RosterSensei.Api.Middleware.GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -80,8 +138,8 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddScoped<ITeamRepository, TeamRepository>();
 builder.Services.AddScoped<ITeamService, TeamService>();
-builder.Services.AddScoped<IIdentityService, RosterSensei.Infrastructure.Services.IdentityService>();
-builder.Services.AddScoped<IAuthService, RosterSensei.Infrastructure.Services.AuthService>();
+builder.Services.AddScoped<IIdentityService, IdentityService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IMatchRepository, MatchRepository>();
 builder.Services.AddScoped<IMatchService, MatchService>();
 builder.Services.AddScoped<IDemoImportRepository, DemoImportRepository>();
@@ -112,7 +170,22 @@ builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.Availabil
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 
 var app = builder.Build();
+
+if (useForwardedHeaders)
+    app.UseForwardedHeaders();
+
+// Outermost, so every log line and every response (errors and 429s too) has the correlation ID and headers.
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
+
+if (app.Environment.IsProduction())
+{
+    app.UseHsts();
+    // Health probes from a load balancer often come over plain HTTP inside the network; they aren't redirected.
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), branch => branch.UseHttpsRedirection());
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -123,9 +196,10 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 
 app.UseAuthentication();
-app.UseAuthorization();
-// After authentication so the Steam sign-in limit can be counted per user.
+// After authentication, so limits per user can see who is signed in.
 app.UseRateLimiter();
+app.UseAuthorization();
 
+app.MapRosterSenseiHealthChecks();
 app.MapControllers();
 app.Run();

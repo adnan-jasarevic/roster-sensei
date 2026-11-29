@@ -19,8 +19,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     // A shared-cache in-memory database lives as long as one connection to it stays open. Every
     // DbContext opens and closes its own connection, like the pooled SQL Server connections in production,
-    // so parallel requests never share one SqliteConnection.
-    private readonly string _connectionString = $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared";
+    // so parallel requests never share one SqliteConnection. No pooling: handing a connection back to the
+    // pool can fail with "unable to delete/modify collation sequence" while parallel requests run queries.
+    private readonly string _connectionString = $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False";
     private readonly SqliteConnection _keepAlive;
 
     private readonly IReadOnlyDictionary<string, string> _settings;
@@ -28,8 +29,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly string _environment;
 
     // Extra configuration, e.g. to switch on the master tester tools, and service overrides, e.g. a fake Steam.
-    // The environment is "Testing" unless a test needs another one (the tester tools exist only in Development).
-    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null, string environment = "Testing")
+    // Rate limits are off unless a test switches them on with RateLimiting:Enabled.
+    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null,
+        string environment = "Testing")
     {
         _settings = settings ?? new Dictionary<string, string>();
         _configureServices = configureServices;
@@ -41,10 +43,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
-        // Tests sign in many users from one address. RateLimitApiTests passes the real limits back in.
-        builder.UseSetting("RateLimits:LoginPerMinute", "100000");
-        builder.UseSetting("RateLimits:RegisterPerHour", "100000");
-        builder.UseSetting("RateLimits:SteamSignInPerHour", "100000");
+        builder.UseSetting("RateLimiting:Enabled", "false");
         foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
         // UseSetting reaches the configuration Program.cs reads before Build(), where it checks the key.
@@ -56,8 +55,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connectionString));
-            // No background jobs while a test runs; SteamProfileRefreshTests and AvailabilityReminderTests run them by hand.
-            var jobs = new[] { typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService), typeof(RosterSensei.Infrastructure.Services.AvailabilityReminderJob) };
+            // No background jobs while a test runs; SteamProfileRefreshTests, AvailabilityReminderTests and
+            // RefreshTokenTests run them by hand.
+            var jobs = new[]
+            {
+                typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService),
+                typeof(RosterSensei.Infrastructure.Services.AvailabilityReminderJob),
+                typeof(RosterSensei.Infrastructure.Services.RefreshTokenCleanupService)
+            };
             foreach (var job in services.Where(d => jobs.Contains(d.ImplementationType)).ToList())
                 services.Remove(job);
             _configureServices?.Invoke(services);
@@ -73,10 +78,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return host;
     }
 
-    // Registers and logs in a user, and returns a client that sends their token.
+    // Over https, so the client keeps and sends the Secure refresh cookie like a browser does.
+    public HttpClient CreateHttpsClient() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    // Registers and logs in a user, and returns a client that sends their token and holds their refresh cookie.
     public async Task<HttpClient> SignedInClientAsync(string name)
     {
-        var client = CreateClient();
+        var client = CreateHttpsClient();
         var register = await client.PostAsJsonAsync("/api/Auth/register", new RegisterDto
         {
             Email = EmailOf(name),

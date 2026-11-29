@@ -2,6 +2,8 @@ using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using RosterSensei.Api.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
@@ -24,7 +26,9 @@ public class TeamsController : ApiControllerBase
     public async Task<IActionResult> GetMyTeams(CancellationToken cancellationToken)
         => Ok(await _teamService.GetUserTeamsAsync(UserId, cancellationToken));
 
+    // Answers whether an email is registered, so it is limited per user.
     [HttpPost("{teamId}/members")]
+    [EnableRateLimiting(RateLimits.Invites)]
     public async Task<IActionResult> AddMember(int teamId, [FromBody] AddTeamMemberDto dto)
         => ToMessageResult(await _teamService.InviteMemberAsync(teamId, UserId, dto.UserEmail));
 

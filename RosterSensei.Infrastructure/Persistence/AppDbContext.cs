@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<TeamOffDay> TeamOffDays { get; set; }
     public DbSet<MapRating> MapRatings { get; set; }
     public DbSet<SteamSignInState> SteamSignInStates { get; set; }
+    public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<UserAvailability> UserAvailabilities { get; set; }
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
     public DbSet<Notification> Notifications { get; set; }
@@ -89,6 +90,22 @@ public class AppDbContext : IdentityDbContext<AppUser>
             state.HasOne<AppUser>()
                 .WithMany()
                 .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Refresh tokens of signed-in sessions, looked up by hash. Deleting the user signs them out everywhere.
+        builder.Entity<RefreshToken>(token =>
+        {
+            token.HasKey(t => t.Id);
+            token.Property(t => t.UserId).IsRequired().HasMaxLength(450);
+            token.Property(t => t.TokenHash).IsRequired().HasMaxLength(64).IsUnicode(false);
+            token.HasIndex(t => t.TokenHash).IsUnique();
+            token.HasIndex(t => t.FamilyId);
+            token.HasIndex(t => t.UserId);
+            token.HasIndex(t => t.ExpiresAt);
+            token.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

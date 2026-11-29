@@ -122,6 +122,24 @@ Tests: `EventTypeAndOffDayTests`, `ConcurrentChangeTests`, `e2e/calendar.spec.ts
 | Steam link | Unlinked or linked | Unlinking twice is not an error. An ID linked to another user is a 409. `AccountService` |
 | Availability day | Follows the usual week, or overridden | Saving an override creates the user's availability if needed; resetting a day that isn't overridden is a 404. Overrides of past dates are pruned a week later. `AvailabilityService` |
 
+### Refresh token
+
+`RefreshToken` in `RosterSensei.Infrastructure/Persistence/RefreshToken.cs`, handled by `RefreshTokenStore`.
+Stored as a SHA-256 hash only. Every login starts a new family; each refresh replaces the token with
+one of the same family.
+
+| From | To | When | Enforced in |
+|---|---|---|---|
+| (none) | Active | Login. Lasts `RefreshTokens:Days` (14). | `RefreshTokenStore.IssueAsync` |
+| Active | Replaced | A refresh. The new token is Active. Only one of two racing refreshes marks it (`WHERE ReplacedAt IS NULL`). | `RotateAsync` |
+| Replaced | (stays) | Used again within `RefreshTokens:ReuseGraceSeconds` (30): it gets another token of the same family, so two tabs or a lost reply don't sign anyone out. | `RotateAsync` |
+| Active or Replaced | Revoked | Logout, or a replaced token used again after the grace period (a reuse): every token of the family is revoked. | `RevokeAsync`, `RotateAsync` |
+| any | (deleted) | Expired. Deleted hourly by `RefreshTokenCleanupService`. | `DeleteExpiredAsync` |
+
+Expired and revoked tokens are refused (401) and the cookie is cleared. Login also has a
+lockout: `Lockout:MaxFailedAttempts` (5) wrong passwords in a row lock the account for `Lockout:Minutes`
+(15), answered with 429. The count goes up in one UPDATE, so parallel guesses can't get extra tries. Tests: `RefreshTokenTests`, `AuthSessionApiTests`.
+
 ### Notification
 
 `Notification` in `RosterSensei.Domain/Entities/Notification.cs`, typed by `NotificationType`
@@ -164,16 +182,27 @@ or 409. Repositories report races as `WriteOutcome` (Done, Rejected, Conflict) o
 
 ### Session
 
-`src/services/session.ts` is the only code that touches the stored token.
+`src/services/session.ts` is the only code that touches the stored access token (a JWT that lasts
+`Jwt:AccessTokenMinutes`, 15, kept in `localStorage`). The refresh token is an HttpOnly cookie that
+scripts can't read; the browser sends it only to `/api/Auth` (login, refresh, logout).
 
 ```
-signed out --signIn--> signed in --signOut, or a 401 from the API--> signed out
+signed out --signIn--> signed in --a 401 from the API--> refreshing --new token--> signed in (request sent again)
+                                                                    --refused (401/403)--> signed out
+                                                                    --server unreachable--> signed in (request fails)
+           signed in --logout, or a 401 again after a refresh--> signed out
 ```
 
 `PrivateRoute` sends a signed-out user to `/login`. `SignedOutRoute` sends a signed-in user from
 `/`, `/login` and `/register` to the dashboard. An expired token looks signed in until the first
-API call returns 401; `src/services/api.ts` then signs out and loads the login page.
-Tests: `e2e/auth.spec.ts`.
+API call returns 401. `src/services/api.ts` then calls `POST /Auth/refresh` and sends the request
+again with the new token, once. Every request that gets a 401 while a refresh runs waits for that same
+refresh, and tabs take turns through a Web Lock, so one expired token leads to one refresh. If the
+server refuses the refresh, or the retried request gets 401 again, the session ends and the login
+page loads. A refresh that can't reach the server leaves the user signed in and the request fails as
+usual. The login, refresh and logout requests themselves are never refreshed. Logging out forgets the
+token and asks the server to revoke the refresh cookie (`POST /Auth/logout`) without waiting.
+Tests: `e2e/auth.spec.ts`, `e2e/steam-account.spec.ts`.
 
 ### Loading data: `useResource`
 

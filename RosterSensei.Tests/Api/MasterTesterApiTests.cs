@@ -66,8 +66,9 @@ public class MasterTesterApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await tester.GetAsync("/api/master-tester")).StatusCode);
     }
 
+    // Production isn't listed: there the API refuses to start at all while the tools are switched on
+    // (see ProductionConfigChecksTests).
     [Theory]
-    [InlineData("Production")]
     [InlineData("Staging")]
     [InlineData("Testing")]
     public async Task The_tools_answer_404_outside_Development_even_when_switched_on(string environment)

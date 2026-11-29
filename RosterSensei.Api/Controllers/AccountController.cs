@@ -1,9 +1,9 @@
-using Microsoft.AspNetCore.RateLimiting;
-using RosterSensei.Api.RateLimiting;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using RosterSensei.Api.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
@@ -25,7 +25,7 @@ public class AccountController : ApiControllerBase
 
     // A Steam account is linked only by signing in through Steam, which proves the user owns it.
     [HttpPost("steam/sign-in")]
-    [EnableRateLimiting(AuthRateLimits.SteamSignIn)]
+    [EnableRateLimiting(RateLimits.Steam)]
     public async Task<IActionResult> StartSteamSignIn([FromBody] StartSteamSignInDto dto)
         => ToActionResult(await _accountService.StartSteamSignInAsync(UserId, dto));
 
