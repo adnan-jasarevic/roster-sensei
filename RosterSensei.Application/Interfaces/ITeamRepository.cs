@@ -35,12 +35,23 @@ public interface ITeamRepository
     // Returns false if ownerId no longer owns the team.
     Task<bool> DeleteTeamAsync(int teamId, string ownerId);
 
-    Task<TeamInvite?> GetPendingInviteAsync(int teamId, string email);
+    // Marks the user's pending invites to this team that were sent at or before the cutoff as Expired.
+    Task ExpireStaleInvitesAsync(int teamId, string targetUserId, DateTime cutoff);
+
+    Task<TeamInvite?> GetPendingInviteAsync(int teamId, string targetUserId);
 
     // Returns false when the user already has a pending invite to this team.
     Task<bool> CreateInviteAsync(TeamInvite invite);
 
-    Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId);
+    // Pending invites sent after the cutoff.
+    Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId, DateTime cutoff);
+    Task<List<TeamInvite>> GetTeamPendingInvitesAsync(int teamId, DateTime cutoff, CancellationToken cancellationToken = default);
+
     Task<TeamInvite?> GetInviteByIdAsync(int inviteId);
-    Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null);
+
+    // With sentAfter, the invite must also have been sent after that moment, so it can't expire between check and write.
+    Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null);
+
+    // Cancels a pending invite of this team. Returns false if there is no such pending invite.
+    Task<bool> CancelPendingInviteAsync(int teamId, int inviteId);
 }

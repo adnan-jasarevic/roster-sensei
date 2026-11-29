@@ -31,7 +31,7 @@ test.describe('notification bell', () => {
 
     test('shows invites and reminders together, with one count for both', async ({ page, api }) => {
         twoTeams(api);
-        api.invites = [{ inviteId: 7, teamId: 9, teamName: 'Kyoto Kitsune', senderUsername: 'kitsune', createdAt: '2026-11-10T12:00:00Z' }];
+        api.invites = [{ inviteId: 7, teamId: 9, teamName: 'Kyoto Kitsune', senderUsername: 'kitsune', createdAt: '2026-11-10T12:00:00Z', expiresAt: '2099-11-13T12:00:00Z' }];
         api.notifications = [
             { ...reminder(1, 2, 'Osaka Oni', '2026-11-16'), type: 'AvailabilityNudge', data: { weekStart: '2026-11-16', sentBy: 'oni-captain' } },
             reminder(2, 1, 'Tokyo Ronin', '2026-11-09', { readAt: '2026-11-11T08:30:00Z' }),

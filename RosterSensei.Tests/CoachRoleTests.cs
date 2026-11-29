@@ -83,6 +83,11 @@ public class CoachRoleTests : IDisposable
         var invite = await _db.TeamService().InviteMemberAsync(_teamId, _coach, TestDatabase.EmailOf(_db.AddUser("invitee")));
         Assert.True(invite.Success, invite.ErrorMessage);
 
+        var pending = await _db.TeamService().GetTeamInvitesAsync(_teamId, _coach);
+        Assert.True(pending.Success, pending.ErrorMessage);
+        var cancel = await _db.TeamService().CancelInviteAsync(_teamId, _coach, Assert.Single(pending.Data!).InviteId);
+        Assert.True(cancel.Success, cancel.ErrorMessage);
+
         var match = await _db.MatchService().AddMatchAsync(_coach, _teamId, Match(_player));
         Assert.True(match.Success, match.ErrorMessage);
 

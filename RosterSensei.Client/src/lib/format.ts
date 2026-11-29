@@ -15,3 +15,11 @@ export const formatDateTime = (iso: string) =>
         hour: '2-digit',
         minute: '2-digit',
     });
+
+/** "Expires in 3 days" style text for an invite. */
+export const formatExpiresIn = (iso: string, now = new Date()) => {
+    const hours = Math.max(0, (new Date(iso).getTime() - now.getTime()) / 3_600_000);
+    if (hours >= 48) return `Expires in ${Math.floor(hours / 24)} days`;
+    if (hours >= 1) return `Expires in ${Math.floor(hours)} ${Math.floor(hours) === 1 ? 'hour' : 'hours'}`;
+    return 'Expires in less than an hour';
+};

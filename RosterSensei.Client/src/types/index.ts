@@ -255,6 +255,17 @@ export interface TeamInvite {
     teamName: string;
     senderUsername: string;
     createdAt: string;
+    expiresAt: string;
+}
+
+/** A team's pending invite, from GET /Teams/{teamId}/invites (Owner, Captain, Officers and Coaches only). */
+export interface TeamPendingInvite {
+    inviteId: number;
+    email: string;
+    username: string;
+    senderUsername: string;
+    createdAt: string;
+    expiresAt: string;
 }
 
 /** Matches NotificationType in RosterSensei.Domain. */
