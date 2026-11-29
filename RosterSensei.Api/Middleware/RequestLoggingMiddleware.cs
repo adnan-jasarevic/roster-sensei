@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Security.Claims;
 
@@ -31,12 +32,28 @@ public sealed class RequestLoggingMiddleware
                 : status >= 500 ? LogLevel.Warning
                 : LogLevel.Information;
 
+            var method = SanitizeForLog(context.Request.Method);
+            var path = SanitizeForLog(context.Request.Path.Value);
+
             _logger.Log(level, "HTTP {Method} {Path} responded {StatusCode} in {ElapsedMs:0.0} ms (user {UserId})",
-                context.Request.Method,
-                context.Request.Path.Value,
+                method,
+                path,
                 status,
                 elapsedMs,
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous");
         }
+    }
+
+    private static string SanitizeForLog(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value
+            .Replace("\r\n", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal)
+            .Replace("\r", string.Empty, StringComparison.Ordinal);
     }
 }
