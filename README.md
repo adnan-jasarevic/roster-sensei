@@ -7,6 +7,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 ## Features
 
 - **Accounts:** register and log in with email and password (JWT authentication).
+- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. After 5 wrong passwords in a row an account waits 5 minutes, and login, sign-up, Steam sign-in and invites are rate limited.
 - **Teams:** create up to 3 teams you own and switch between all the teams you're in.
 - **Roles:** every member is a Captain, Officer, Player or Coach. A team has one Captain and any number of Officers and Coaches, who have the same rights as the Captain: they invite players, record matches and manage the calendar. Coaches don't play, so they can't be put in a lineup and have no player statistics.
 - **Ownership:** each team has one Owner, who also has a role. Whoever creates a team is its Owner and Captain. Only the Owner manages roles, removes players, transfers ownership (only to an Officer or a Coach) and deletes the team.
@@ -34,7 +35,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 | Layer | Technology |
 | --- | --- |
 | Backend | ASP.NET Core 10 Web API, Entity Framework Core 10, SQL Server |
-| Auth | ASP.NET Core Identity, JWT bearer tokens |
+| Auth | ASP.NET Core Identity, JWT bearer tokens, rotating refresh tokens in an HttpOnly cookie |
 | Validation | FluentValidation, applied by a global action filter |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router 7, Axios |
 
@@ -80,6 +81,8 @@ The API only accepts browser requests from origins listed under `Cors:AllowedOri
 
 Steam names and avatars on the roster come from public Steam Community profiles, so no Steam Web API key is needed. They're stored with each user: looked up right after a Steam sign-in, then refreshed once a week by a background job in the API (it checks every 15 minutes for accounts that are due). Rosters never wait on Steam. If Steam is down or rate-limits the API, the old name and avatar stay and the job tries that account again a day later. A player's display name is always the one they set; the Steam name is shown next to it on the roster.
 
+Logging in returns an access token (15 minutes, `Jwt:AccessTokenMinutes`) and sets the refresh token as an HttpOnly, Secure cookie sent only to `/api/Auth`. Each refresh replaces it (`RefreshTokens:Days`, 14 days from the last use); only a hash is stored, in table `RefreshTokens`, and expired ones are deleted hourly. In Development the cookie is `SameSite=None`, because the Vite dev server (`http://localhost:5173`) and the API (`https://localhost:7185`) count as different sites. Elsewhere it's `Strict` by default (`RefreshTokens:CookieSameSite`).
+
 Steam sign-ins in progress are stored in the database (table `SteamSignInStates`, 10 minutes each, expired ones deleted automatically), so a sign-in survives an API restart and works with more than one API instance.
 
 ### 2. Create the database
@@ -109,6 +112,19 @@ npm run dev
 
 Open http://localhost:5173. The frontend calls `https://localhost:7185/api` by default. To point it elsewhere, copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL`.
 
+### Running in production
+
+Hosting isn't decided yet, so everything here is set through configuration (environment variables like `Jwt__Key` work too) and nothing depends on one host.
+
+- **Startup checks:** in Production the API refuses to start if `Jwt:Key` is missing or shorter than 32 bytes, `Cors:AllowedOrigins` is empty or lists anything but https origins, `MasterTester:Enabled` is true, or `RefreshTokens:CookieSameSite` isn't Strict, Lax or None. The error lists every problem at once.
+- **HTTPS:** Production redirects plain HTTP to HTTPS and sends HSTS (`Hsts:MaxAgeDays`, 365 by default). Health checks are never redirected, so a load balancer can probe over HTTP.
+- **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
+- **Behind a proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
+- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 10 an hour, refresh and logout 30 a minute per IP address; Steam sign-in 10 and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so with several API instances each counts on its own.
+- **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
+- **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
+- **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
+
 ### Master tester tools (development only)
 
 A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first.
@@ -129,7 +145,7 @@ The backend tests run the real services and repositories against an in-memory SQ
 dotnet test RosterSensei.Tests
 ```
 
-They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, and match lineups. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, JWT validation, request validation and the status codes errors map to.
+They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
 
 The frontend has browser tests (Playwright and axe) that run the production build against a mocked API, so they need no backend either:
 
@@ -139,7 +155,7 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-They cover logging in, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
+They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
 GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests.
 

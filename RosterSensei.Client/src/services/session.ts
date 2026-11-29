@@ -1,9 +1,12 @@
-// The signed-in session: the one place that knows where the JWT is kept.
+// The signed-in session: the one place that knows where the access token is kept.
 //
-// States: signed out (no token) and signed in (a token is stored). The token can also be expired,
-// which only the API can tell: its 401 moves the session to signed out (see api.ts).
+// The access token (a JWT, valid for 15 minutes) is kept in localStorage. The refresh token is an HttpOnly
+// cookie that page scripts can't read; only the API's /Auth endpoints receive it. When the access token has
+// expired, api.ts swaps the cookie for a new one and stores it here.
 //
-//   signed out --signIn--> signed in --signOut, or a 401 from the API--> signed out
+//   signed out --signIn--> signed in --a 401 from the API--> refreshing --new token--> signed in
+//                                                                       --refused--> signed out
+//              signed in --signOut (logout), or a 401 after a refresh--> signed out
 
 const TOKEN_KEY = 'jwt_token';
 

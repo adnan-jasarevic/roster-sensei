@@ -153,6 +153,8 @@ export class MockApi {
     steamSignInAs = '76561198012345678';
     /** The signed-in user's own availability. */
     myAvailability: MyAvailability = { timeZone: null, weekly: Array.from({ length: 7 }, () => '0'.repeat(48)), overrides: [] };
+    /** The access token a refresh hands out, or null when the refresh cookie is no good (the default). */
+    refreshedToken: string | null = null;
     readonly requests: RecordedRequest[] = [];
     private readonly overrides: { method: string; pattern: RegExp; handler: Handler }[] = [];
     private nextId = 1000;
@@ -288,6 +290,14 @@ export class MockApi {
                 ? { json: { username: ME.username, token: 'test-token' } }
                 : { status: 401, json: { message: 'Invalid email or password' } };
         }
+
+        if (method === 'POST' && path === '/Auth/refresh') {
+            return this.refreshedToken
+                ? { json: { username: ME.username, token: this.refreshedToken } }
+                : { status: 401, json: { message: 'Your session has ended. Please log in again.' } };
+        }
+
+        if (method === 'POST' && path === '/Auth/logout') return { json: { message: 'Logged out.' } };
 
         if (method === 'GET' && path === '/Teams/my-teams') return { json: this.teams.map(t => this.teamDto(t)) };
         if (method === 'GET' && path === '/Teams/my-invites') return { json: this.invites };

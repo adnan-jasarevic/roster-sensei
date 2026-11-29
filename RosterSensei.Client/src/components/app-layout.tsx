@@ -2,8 +2,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, Map as MapIcon, Swords, UserRound, Users, type LucideIcon } from 'lucide-react';
-import api from '../services/api';
-import { signOut } from '../services/session';
+import api, { logOut } from '../services/api';
 import { useResource } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
 import { type Team } from '../types';
@@ -87,7 +86,7 @@ export default function AppLayout() {
     }, [pathname]);
 
     const handleLogout = () => {
-        signOut();
+        logOut();
         navigate('/login');
     };
 

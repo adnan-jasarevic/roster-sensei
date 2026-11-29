@@ -30,6 +30,21 @@ test.describe('Steam account', () => {
         expect((completes[0].body as { parameters: Record<string, string> }).parameters['openid.mode']).toBe('id_res');
     });
 
+    test('a token that expired while the user was at Steam is refreshed and the link still completes', async ({ page, api }) => {
+        api.refreshedToken = 'fresh-token';
+        api.on('POST', /^\/Account\/steam\/sign-in\/complete$/, request =>
+            request.headers()['authorization'] === 'Bearer test-token' ? { status: 401 } : undefined);
+        await api.install(page);
+        await api.fakeSteam(page);
+        await page.goto('/account');
+
+        await page.getByRole('button', { name: 'Sign in through Steam' }).click();
+
+        await expect(page.getByText('Verified', { exact: true })).toBeVisible();
+        expect(api.requestsTo('POST', /^\/Auth\/refresh$/)).toHaveLength(1);
+        expect(api.requestsTo('POST', /^\/Account\/steam\/sign-in\/complete$/)).toHaveLength(2);
+    });
+
     test('cancelling at Steam says so and links nothing', async ({ page, api }) => {
         await api.install(page);
         await api.fakeSteam(page, { cancel: true });

@@ -44,6 +44,9 @@ public sealed class TestDatabase : IDisposable
 
     public SteamSignInStateStore SteamStates() => new(CreateContext(), Time);
 
+    public RefreshTokenStore RefreshTokens(RosterSensei.Infrastructure.Services.AuthTokenSettings? settings = null) =>
+        new(CreateContext(), settings ?? new RosterSensei.Infrastructure.Services.AuthTokenSettings(), Time);
+
     public int PendingSteamSignIns()
     {
         using var context = CreateContext();

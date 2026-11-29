@@ -25,19 +25,24 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly Action<IServiceCollection>? _configureServices;
+    private readonly string _environment;
 
     // Extra configuration, e.g. to switch on the master tester tools, and service overrides, e.g. a fake Steam.
-    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null)
+    // Rate limits are off unless a test switches them on with RateLimiting:Enabled.
+    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null,
+        string environment = "Testing")
     {
         _settings = settings ?? new Dictionary<string, string>();
         _configureServices = configureServices;
+        _environment = environment;
         _keepAlive = new SqliteConnection(_connectionString);
         _keepAlive.Open();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(_environment);
+        builder.UseSetting("RateLimiting:Enabled", "false");
         foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
         // UseSetting reaches the configuration Program.cs reads before Build(), where it checks the key.
@@ -50,7 +55,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connectionString));
             // No background Steam refresh while a test runs; SteamProfileRefreshTests runs it by hand.
-            foreach (var job in services.Where(d => d.ImplementationType == typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService)).ToList())
+            // Nor the refresh token cleanup; RefreshTokenTests delete expired tokens by hand.
+            foreach (var job in services.Where(d => d.ImplementationType == typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService)
+                    || d.ImplementationType == typeof(RosterSensei.Infrastructure.Services.RefreshTokenCleanupService)).ToList())
                 services.Remove(job);
             _configureServices?.Invoke(services);
         });
@@ -65,10 +72,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return host;
     }
 
-    // Registers and logs in a user, and returns a client that sends their token.
+    // Over https, so the client keeps and sends the Secure refresh cookie like a browser does.
+    public HttpClient CreateHttpsClient() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    // Registers and logs in a user, and returns a client that sends their token and holds their refresh cookie.
     public async Task<HttpClient> SignedInClientAsync(string name)
     {
-        var client = CreateClient();
+        var client = CreateHttpsClient();
         var register = await client.PostAsJsonAsync("/api/Auth/register", new RegisterDto
         {
             Email = EmailOf(name),

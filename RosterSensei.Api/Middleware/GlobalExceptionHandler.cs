@@ -1,5 +1,4 @@
 ﻿using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
 
 namespace RosterSensei.Api.Middleware;
 
@@ -38,15 +37,11 @@ public class GlobalExceptionHandler : IExceptionHandler
 
         _logger.LogError(exception, "A critical error occurred: {Message}", exception.Message);
 
-        var problemDetails = new ProblemDetails
-        {
-            Title = "An internal server error occurred.",
-            Detail = "Something went wrong processing your request. Please try again.",
-            Status = StatusCodes.Status500InternalServerError,
-            Instance = httpContext.Request.Path
-        };
+        var problemDetails = ProblemResponses.Create(httpContext, StatusCodes.Status500InternalServerError,
+            "An internal server error occurred.",
+            "Something went wrong processing your request. Please try again.");
 
-        httpContext.Response.StatusCode = problemDetails.Status.Value;
+        httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
 
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
 
