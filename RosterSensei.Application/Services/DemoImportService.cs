@@ -13,7 +13,7 @@ namespace RosterSensei.Application.Services;
 public class DemoImportService : IDemoImportService
 {
     public const string PausedMessage =
-        "Demo import is paused after a CS2 update and comes back once the demo reader is updated. You can still enter stats by hand.";
+        "Demo import is paused for now, most likely after a CS2 update, and comes back once the demo reader is updated. You can still enter stats by hand.";
 
     private const string ImportForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can import demos.";
 
@@ -24,6 +24,7 @@ public class DemoImportService : IDemoImportService
     private readonly ITeamRepository _teamRepository;
     private readonly IDemoImportRepository _demoImportRepository;
     private readonly IIdentityService _identityService;
+    private readonly IDemoImportSwitch _switch;
     private readonly TimeProvider _time;
 
     public DemoImportService(
@@ -31,40 +32,23 @@ public class DemoImportService : IDemoImportService
         ITeamRepository teamRepository,
         IDemoImportRepository demoImportRepository,
         IIdentityService identityService,
+        IDemoImportSwitch importSwitch,
         TimeProvider time)
     {
         _matchRepository = matchRepository;
         _teamRepository = teamRepository;
         _demoImportRepository = demoImportRepository;
         _identityService = identityService;
+        _switch = importSwitch;
         _time = time;
     }
 
-    public async Task<Result<DemoImportStatusDto>> GetStatusAsync(string parserVersion)
+    // Only the server's own switch pauses imports. A demo the browser can't read just shows that
+    // person an error: nothing was uploaded, so a failed read costs them a few seconds and nobody else anything.
+    public Result<DemoImportStatusDto> GetStatus()
     {
-        var paused = await _demoImportRepository.PausedForPatchAsync(parserVersion) != null;
+        var paused = _switch.IsPaused;
         return Result<DemoImportStatusDto>.SuccessResult(new DemoImportStatusDto { Paused = paused, Message = paused ? PausedMessage : null });
-    }
-
-    public async Task<Result<DemoImportStatusDto>> ReportReadFailureAsync(string userId, int teamId, DemoReadFailureDto dto)
-    {
-        var team = await _teamRepository.GetByIdAsync(teamId);
-        if (team == null)
-            return Result<DemoImportStatusDto>.NotFound("Team was not found.");
-        if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
-            return Result<DemoImportStatusDto>.Forbidden(ImportForbiddenMessage);
-
-        // A demo that fails on a patch we have already imported from is just a bad file. One that fails
-        // on a newer patch most likely means a CS2 update changed the demo format, so stop everyone
-        // from trying until a new parser version ships.
-        if (dto.PatchVersion.HasValue)
-        {
-            var newest = await _demoImportRepository.NewestImportedPatchAsync();
-            if (newest.HasValue && dto.PatchVersion.Value > newest.Value)
-                await _demoImportRepository.PauseAsync(dto.ParserVersion, dto.PatchVersion.Value, _time.GetUtcNow().UtcDateTime);
-        }
-
-        return await GetStatusAsync(dto.ParserVersion);
     }
 
     public async Task<Result<DemoImportPreviewDto>> PreviewAsync(string userId, int teamId, int matchId, PreviewDemoImportDto dto)
@@ -340,7 +324,7 @@ public class DemoImportService : IDemoImportService
         if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
             return (null, null, Result<T>.Forbidden(ImportForbiddenMessage));
 
-        if (await _demoImportRepository.PausedForPatchAsync(demo.ParserVersion) != null)
+        if (_switch.IsPaused)
             return (null, null, Result<T>.Failure(PausedMessage));
 
         var match = await _matchRepository.GetForEditAsync(teamId, matchId);

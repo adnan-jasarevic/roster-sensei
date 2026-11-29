@@ -86,6 +86,8 @@ builder.Services.AddScoped<IMatchRepository, MatchRepository>();
 builder.Services.AddScoped<IMatchService, MatchService>();
 builder.Services.AddScoped<IDemoImportRepository, DemoImportRepository>();
 builder.Services.AddScoped<IDemoImportService, DemoImportService>();
+// DemoImport:Paused turns demo import off for every team, for example after a CS2 update breaks the demo reader.
+builder.Services.AddSingleton<IDemoImportSwitch, RosterSensei.Infrastructure.Services.ConfigurationDemoImportSwitch>();
 builder.Services.AddScoped<ITeamEventRepository, TeamEventRepository>();
 builder.Services.AddScoped<ITeamEventService, TeamEventService>();
 builder.Services.AddScoped<ITeamEventTypeRepository, TeamEventTypeRepository>();
@@ -106,7 +108,7 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
 // Sends the weekly availability reminders and deletes old notifications.
 builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
-// Test data tools. Off unless MasterTester:Enabled is true (Development only) and the user is listed in MasterTester:Emails.
+// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's confirmed email is listed in MasterTester:Emails.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 
 var app = builder.Build();

@@ -163,14 +163,3 @@ public class ApplyDemoImportDtoValidator : AbstractValidator<ApplyDemoImportDto>
             .When(d => d.Coaches != null);
     }
 }
-
-public class DemoReadFailureDtoValidator : AbstractValidator<DemoReadFailureDto>
-{
-    public DemoReadFailureDtoValidator()
-    {
-        RuleFor(d => d.ParserVersion)
-            .NotEmpty().WithMessage("The parser version is required.")
-            .MaximumLength(DemoSummaryDtoValidator.MaxParserVersionLength).WithMessage("The parser version is too long.");
-        RuleFor(d => d.PatchVersion).GreaterThanOrEqualTo(0).WithMessage("The patch version cannot be negative.");
-    }
-}

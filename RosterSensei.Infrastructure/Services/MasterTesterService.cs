@@ -17,15 +17,15 @@ namespace RosterSensei.Infrastructure.Services;
 //
 // Who counts as a master tester lives in configuration, never in code:
 //   MasterTester:Enabled   true only in Development (appsettings.Development.json)
-//   MasterTester:Emails    the tester accounts, set with user-secrets
-// The controller also refuses everything in Production, whatever the configuration says.
+//   MasterTester:Emails    the tester accounts, set with user-secrets; the account's email must be confirmed
+// The controller also refuses everything outside Development, whatever the configuration says.
 //
 // It writes straight to the database instead of going through the services: test data may break
 // everyday limits (like owning at most 3 teams), but it always passes the same validation as data
 // entered by hand, so every screen shows it the way it would show real data.
 public class MasterTesterService : IMasterTesterService
 {
-    private const string SeedEmailDomain = "rostersensei.test";
+    private const string SeedEmailDomain = SeedAccounts.EmailDomain;
     private const int MaxRosterSize = 12;
     private const int PlayersAddedPerClick = 6;
 
@@ -94,8 +94,9 @@ public class MasterTesterService : IMasterTesterService
             return false;
 
         // Read from the database, not the token, so the check follows the account's current email.
+        // Registration doesn't prove an email, so an unconfirmed account with a listed email doesn't count.
         var user = await _userManager.FindByIdAsync(userId);
-        return user?.Email != null && emails.Any(e => string.Equals(e.Trim(), user.Email, StringComparison.OrdinalIgnoreCase));
+        return user?.Email != null && user.EmailConfirmed && emails.Any(e => string.Equals(e.Trim(), user.Email, StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<Result<SeedResultDto>> CreateFullTeamAsync(string userId, SeedTeamDto dto)
@@ -136,6 +137,9 @@ public class MasterTesterService : IMasterTesterService
             return Result<SeedResultDto>.NotFound("Team was not found.");
         if (!await _db.TeamMembers.AnyAsync(m => m.TeamId == teamId && m.UserId == userId))
             return Result<SeedResultDto>.Forbidden("You are not in this team.");
+        // Replace removes members and wipes data, which only the Owner may do anywhere else in the app.
+        if (replace && !await _db.Teams.AnyAsync(t => t.Id == teamId && t.OwnerId == userId))
+            return Result<SeedResultDto>.Forbidden("Only the team Owner can replace a section.");
 
         var timeZone = ResolveTimeZone(dto.TimeZone);
         string message;
@@ -434,7 +438,7 @@ public class MasterTesterService : IMasterTesterService
     {
         var memberIds = await _db.TeamMembers.Where(m => m.TeamId == teamId).Select(m => m.UserId).ToListAsync();
         var seedIds = await _userManager.Users
-            .Where(u => memberIds.Contains(u.Id) && u.Email != null && u.Email.EndsWith("@" + SeedEmailDomain))
+            .Where(u => memberIds.Contains(u.Id) && u.PasswordHash == null && u.Email != null && u.Email.EndsWith("@" + SeedEmailDomain))
             .Select(u => u.Id)
             .ToListAsync();
         if (seedIds.Count == 0)
@@ -729,6 +733,8 @@ public class MasterTesterService : IMasterTesterService
     }
 
     // The made-up players, created the first time they're needed. They have no password, so nobody can log in as them.
+    // An account on the seed domain that has a password belongs to a real person (registered before the domain
+    // was reserved), so it is skipped instead of being added to teams or made an Owner or Officer.
     private async Task<List<AppUser>> EnsureSeedPlayersAsync()
     {
         var users = new List<AppUser>();
@@ -756,7 +762,7 @@ public class MasterTesterService : IMasterTesterService
                 {
                     // Another request created this player a moment ago.
                     user = await _userManager.FindByEmailAsync(email);
-                    if (user == null) continue;
+                    if (user == null || user.PasswordHash != null) continue;
                 }
                 else if (!created.Succeeded)
                 {
@@ -765,6 +771,10 @@ public class MasterTesterService : IMasterTesterService
                     created = await _userManager.CreateUserAsync(_db, user);
                     if (!created.Succeeded) continue;
                 }
+            }
+            else if (user.PasswordHash != null)
+            {
+                continue;
             }
             else if (user.SteamVerified != verified || user.SteamPersonaName != steamName
                 || user.SteamProfileRefreshDueAt != SteamProfileRefresh.Never || user.SteamId == null)

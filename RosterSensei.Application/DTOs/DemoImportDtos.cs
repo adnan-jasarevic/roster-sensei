@@ -123,13 +123,6 @@ public class DemoPlayerLinkDto
     public string? UserId { get; set; }
 }
 
-// Body of POST /api/DemoImport/{teamId}/failures: the browser couldn't read a demo.
-public class DemoReadFailureDto
-{
-    public string ParserVersion { get; set; } = string.Empty;
-    public int? PatchVersion { get; set; }
-}
-
 public class DemoImportStatusDto
 {
     public bool Paused { get; set; }
