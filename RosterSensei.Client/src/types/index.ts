@@ -123,6 +123,14 @@ export interface DemoImportStatus {
     message: string | null;
 }
 
+/** The team member a demo player's Steam account belongs to. */
+export interface DemoMemberMatch {
+    userId: string | null;
+    username: string | null;
+    suggestedUserId?: string | null;
+    suggestedUsername?: string | null;
+}
+
 /** What an import would do, from POST /DemoImport/{teamId}/{matchId}/preview. */
 export interface DemoImportPreview {
     /** 0 or 1: the side with the most team members. Null when nobody from the team is in the demo. */
@@ -134,8 +142,12 @@ export interface DemoImportPreview {
         score: number;
         firstHalf: number;
         secondHalf: number;
-        players: (Omit<DemoPlayer, 'damage' | 'headshotKills'> & { userId: string | null; username: string | null; canPlay: boolean; adr: number; headshotPercentage: number })[];
-        coaches: { steamId: string; name: string; userId: string | null; username: string | null }[];
+        /**
+         * userId is set only for a member who signed in with this Steam account. A member whose Steam link
+         * is unverified comes as suggestedUserId instead, and is linked only once the importer confirms it.
+         */
+        players: (Omit<DemoPlayer, 'damage' | 'headshotKills'> & DemoMemberMatch & { canPlay: boolean; adr: number; headshotPercentage: number })[];
+        coaches: ({ steamId: string; name: string } & DemoMemberMatch)[];
     }[];
     /** The saved coaches plus the detected side's coaches. */
     coaches: MatchCoachEntry[];

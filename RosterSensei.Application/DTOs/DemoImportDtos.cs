@@ -75,9 +75,13 @@ public class DemoPlayerPreviewDto
 {
     public string SteamId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    // The team member with this Steam account, or null.
+    // The team member who signed in with this Steam account, or null.
     public string? UserId { get; set; }
     public string? Username { get; set; }
+    // A team member whose Steam link is unverified (pasted in before Steam sign-in). Never linked on its
+    // own: the importer has to confirm it.
+    public string? SuggestedUserId { get; set; }
+    public string? SuggestedUsername { get; set; }
     // False for a team member who is a Coach: they can't be put in a lineup.
     public bool CanPlay { get; set; }
     public int Kills { get; set; }
@@ -93,6 +97,8 @@ public class DemoCoachPreviewDto
     public string Name { get; set; } = string.Empty;
     public string? UserId { get; set; }
     public string? Username { get; set; }
+    public string? SuggestedUserId { get; set; }
+    public string? SuggestedUsername { get; set; }
 }
 
 // Body of POST /api/DemoImport/{teamId}/{matchId}.

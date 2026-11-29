@@ -88,12 +88,15 @@ public class DemoImportService : IDemoImportService
             Players = side.Players.Select(p =>
             {
                 links.TryGetValue(p.SteamId, out var link);
+                var verified = link is { Verified: true };
                 return new DemoPlayerPreviewDto
                 {
                     SteamId = p.SteamId,
                     Name = p.Name,
-                    UserId = link?.UserId,
-                    Username = link?.Username,
+                    UserId = verified ? link!.UserId : null,
+                    Username = verified ? link!.Username : null,
+                    SuggestedUserId = verified ? null : link?.UserId,
+                    SuggestedUsername = verified ? null : link?.Username,
                     CanPlay = link?.CanPlay ?? true,
                     Kills = p.Kills,
                     Deaths = p.Deaths,
@@ -105,10 +108,20 @@ public class DemoImportService : IDemoImportService
             Coaches = side.Coaches.Select(c =>
             {
                 links.TryGetValue(c.SteamId, out var link);
-                return new DemoCoachPreviewDto { SteamId = c.SteamId, Name = c.Name, UserId = link?.UserId, Username = link?.Username };
+                var verified = link is { Verified: true };
+                return new DemoCoachPreviewDto
+                {
+                    SteamId = c.SteamId,
+                    Name = c.Name,
+                    UserId = verified ? link!.UserId : null,
+                    Username = verified ? link!.Username : null,
+                    SuggestedUserId = verified ? null : link?.UserId,
+                    SuggestedUsername = verified ? null : link?.Username
+                };
             }).ToList()
         }).ToList();
 
+        // Unverified links still help guess which side is ours; the importer can switch sides anyway.
         var memberCounts = demo.Sides.Select(s => s.Players.Count(p => links.ContainsKey(p.SteamId))).ToList();
         int? ourSide = memberCounts.Max() == 0 ? null : memberCounts[0] >= memberCounts[1] ? 0 : 1;
 
@@ -171,7 +184,7 @@ public class DemoImportService : IDemoImportService
         if (dto.Players == null)
         {
             foreach (var player in ours.Players)
-                if (links.TryGetValue(player.SteamId, out var link) && link.CanPlay)
+                if (links.TryGetValue(player.SteamId, out var link) && link.Verified && link.CanPlay)
                     players.Add((player, link.UserId));
         }
         else
@@ -312,7 +325,7 @@ public class DemoImportService : IDemoImportService
         return Result<MatchDto>.SuccessResult(MatchService.MapToDto(match, usernames));
     }
 
-    private sealed record Link(string UserId, string Username, bool CanPlay);
+    private sealed record Link(string UserId, string Username, bool CanPlay, bool Verified);
 
     private async Task<(Team? Team, Match? Match, Result<T>? Error)> LoadAsync<T>(string userId, int teamId, int matchId, DemoSummaryDto demo)
     {
@@ -334,19 +347,20 @@ public class DemoImportService : IDemoImportService
         return (team, match, null);
     }
 
-    // Demo players who are members of this team, by Steam ID. One query for all of them.
+    // Demo players who are members of this team, by Steam ID. One query for all of them. Only links made
+    // through Steam sign-in are trusted; an unverified one is only offered as a suggestion.
     private async Task<Dictionary<string, Link>> LinkAsync(Team team, DemoSummaryDto demo)
     {
         var steamIds = demo.Sides.SelectMany(s => s.Players.Select(p => p.SteamId).Concat(s.Coaches.Select(c => c.SteamId)));
         var byUser = await _identityService.GetUserIdsBySteamIdsAsync(steamIds);
         var members = byUser
-            .Select(pair => (SteamId: pair.Key, Member: team.Members.FirstOrDefault(m => m.UserId == pair.Value)))
+            .Select(pair => (SteamId: pair.Key, pair.Value.Verified, Member: team.Members.FirstOrDefault(m => m.UserId == pair.Value.UserId)))
             .Where(x => x.Member != null)
             .ToList();
         var usernames = await _identityService.GetUsernamesByIdsAsync(members.Select(x => x.Member!.UserId));
         return members.ToDictionary(
             x => x.SteamId,
-            x => new Link(x.Member!.UserId, usernames.GetValueOrDefault(x.Member.UserId) ?? "Unknown", x.Member.Role.CanPlay()));
+            x => new Link(x.Member!.UserId, usernames.GetValueOrDefault(x.Member.UserId) ?? "Unknown", x.Member.Role.CanPlay(), x.Verified));
     }
 
     // The saved coaches plus our side's coaches from the demo, without listing anyone twice.
@@ -355,7 +369,8 @@ public class DemoImportService : IDemoImportService
         var result = saved.Select(c => new MatchCoach { Id = c.Id, UserId = c.UserId, Name = c.Name, SteamId = c.SteamId }).ToList();
         foreach (var coach in fromDemo)
         {
-            links.TryGetValue(coach.SteamId, out var link);
+            if (links.TryGetValue(coach.SteamId, out var link) && !link.Verified)
+                link = null;
             if (result.Any(c => c.SteamId == coach.SteamId || (link != null && c.UserId == link.UserId)))
                 continue;
             result.Add(new MatchCoach
