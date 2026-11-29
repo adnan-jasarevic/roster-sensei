@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamInvite, TeamMember, TeamOffDay, TeamStats } from '../../src/types';
+import type { AppNotification, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamInvite, TeamMember, TeamOffDay, TeamStats } from '../../src/types';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
@@ -155,6 +155,10 @@ export class MockApi {
     myAvailability: MyAvailability = { timeZone: null, weekly: Array.from({ length: 7 }, () => '0'.repeat(48)), overrides: [] };
     /** The access token a refresh hands out, or null when the refresh cookie is no good (the default). */
     refreshedToken: string | null = null;
+    /** The bell's notifications, as GET /notifications returns them. */
+    notifications: AppNotification[] = [];
+    /** The last manager reminder per team and week ("1:2026-11-09"). */
+    availabilityNudges = new Map<string, { sentAt: string; sentBy: string }>();
     readonly requests: RecordedRequest[] = [];
     private readonly overrides: { method: string; pattern: RegExp; handler: Handler }[] = [];
     private nextId = 1000;
@@ -268,6 +272,22 @@ export class MockApi {
             contentType: 'application/json',
             body: response.json === undefined ? '' : JSON.stringify(response.json),
         }).catch(() => undefined);
+    }
+
+    /** Players who haven't filled in, worked out like the team availability's hasFilledIn, and the last reminder. */
+    private reminderStatus(t: MockTeam, weekStart: string): AvailabilityReminderStatus {
+        const meFilledIn = this.myAvailability.weekly.some(d => d.includes('1')) || this.myAvailability.overrides.length > 0;
+        const nudge = this.availabilityNudges.get(`${t.id}:${weekStart}`);
+        const nextAllowed = nudge ? new Date(new Date(nudge.sentAt).getTime() + 12 * 60 * 60 * 1000) : null;
+        return {
+            weekStart,
+            missing: t.members
+                .filter(mb => mb.role !== 'Coach' && !(mb.id === ME.id ? meFilledIn : t.availability.some(s => s.userIds.includes(mb.id))))
+                .map(mb => ({ userId: mb.id, username: mb.username })),
+            lastSentAt: nudge?.sentAt ?? null,
+            lastSentBy: nudge?.sentBy ?? null,
+            nextAllowedAt: nextAllowed && nextAllowed.getTime() > Date.now() ? nextAllowed.toISOString() : null,
+        };
     }
 
     private teamDto(t: MockTeam): Team {
@@ -592,6 +612,42 @@ export class MockApi {
                 slots,
             };
             return { json: result };
+        }
+
+        if ((m = path.match(/^\/teams\/(\d+)\/availability\/reminders$/i))) {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 404, json: { message: 'Team not found.' } };
+            if (!t.isOwner && t.role === 'Player') return { status: 403, json: { message: 'Only the Owner, Captain, Officers and Coaches can remind players.' } };
+            const weekStart = method === 'GET' ? url.searchParams.get('weekStart') ?? '' : String(body?.weekStart ?? '');
+            const status = this.reminderStatus(t, weekStart);
+            if (method === 'GET') return { json: status };
+            if (method === 'POST') {
+                const targets = status.missing.filter(p => p.userId !== ME.id);
+                if (targets.length === 0) return { status: 400, json: { message: 'Every player has filled in this week.' } };
+                if (status.nextAllowedAt) return { status: 400, json: { message: 'Players were already reminded about this week in the last 12 hours.' } };
+                this.availabilityNudges.set(`${t.id}:${weekStart}`, { sentAt: new Date().toISOString(), sentBy: ME.username });
+                return { json: { reminded: targets.length, status: this.reminderStatus(t, weekStart) } };
+            }
+        }
+
+        if (path === '/notifications' && method === 'GET') return { json: this.notifications };
+        if (path === '/notifications/unread-count' && method === 'GET') return { json: { count: this.notifications.filter(n => !n.readAt).length } };
+        if (path === '/notifications/read-all' && method === 'POST') {
+            this.notifications = this.notifications.map(n => ({ ...n, readAt: n.readAt ?? new Date().toISOString() }));
+            return { json: { message: 'All notifications marked as read.' } };
+        }
+        if ((m = path.match(/^\/notifications\/(\d+)(\/read)?$/))) {
+            const id = Number(m[1]);
+            const found = this.notifications.find(n => n.id === id);
+            if (!found) return { status: 404, json: { message: 'Notification not found.' } };
+            if (method === 'POST' && m[2]) {
+                this.notifications = this.notifications.map(n => (n.id === id ? { ...n, readAt: n.readAt ?? new Date().toISOString() } : n));
+                return { json: { message: 'Marked as read.' } };
+            }
+            if (method === 'DELETE' && !m[2]) {
+                this.notifications = this.notifications.filter(n => n.id !== id);
+                return { json: { message: 'Notification dismissed.' } };
+            }
         }
 
         return { status: 404, json: { message: `No mock for ${method} ${path}` } };

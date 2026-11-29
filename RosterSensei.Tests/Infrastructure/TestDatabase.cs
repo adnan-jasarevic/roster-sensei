@@ -103,6 +103,14 @@ public sealed class TestDatabase : IDisposable
         return new AvailabilityService(new AvailabilityRepository(context), new TeamRepository(context), Time);
     }
 
+    public NotificationService NotificationService() => new(new NotificationRepository(CreateContext()), Time);
+
+    public AvailabilityReminderService ReminderService()
+    {
+        var context = CreateContext();
+        return new AvailabilityReminderService(new NotificationRepository(context), new AvailabilityRepository(context), new TeamRepository(context), Time);
+    }
+
     public MapPoolService MapPoolService()
     {
         var context = CreateContext();

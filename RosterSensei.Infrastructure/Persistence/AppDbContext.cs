@@ -26,6 +26,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<UserAvailability> UserAvailabilities { get; set; }
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
+    public DbSet<Notification> Notifications { get; set; }
+    public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
 
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -294,6 +296,53 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // One override per user and date, even when two saves of the same date arrive at once.
             day.HasIndex(o => new { o.UserId, o.Date })
                 .IsUnique();
+        });
+
+        // Belongs to the user; a team's notifications go with the team.
+        builder.Entity<Notification>(notification =>
+        {
+            notification.Property(n => n.UserId).IsRequired().HasMaxLength(450);
+            notification.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(n => n.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            notification.HasOne(n => n.Team)
+                .WithMany()
+                .HasForeignKey(n => n.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            notification.Property(n => n.Data)
+                .IsRequired()
+                .HasMaxLength(NotificationLimits.MaxDataLength);
+
+            notification.Property(n => n.Key)
+                .HasMaxLength(NotificationLimits.MaxKeyLength)
+                .IsUnicode(false);
+
+            // The bell lists a user's newest first.
+            notification.HasIndex(n => new { n.UserId, n.CreatedAt });
+
+            // A keyed notification exists at most once per user, even when two API instances send it at once.
+            notification.HasIndex(n => new { n.UserId, n.Key })
+                .IsUnique()
+                .HasFilter("[Key] IS NOT NULL");
+
+            // For the cleanup of old ones.
+            notification.HasIndex(n => n.CreatedAt);
+        });
+
+        builder.Entity<AvailabilityNudge>(nudge =>
+        {
+            nudge.HasKey(n => new { n.TeamId, n.WeekStart });
+
+            nudge.HasOne(n => n.Team)
+                .WithMany()
+                .HasForeignKey(n => n.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Not a foreign key: whoever sent it may leave the team or delete their account.
+            nudge.Property(n => n.SentByUserId).IsRequired().HasMaxLength(450);
         });
 
         builder.Entity<MapRating>(rating =>

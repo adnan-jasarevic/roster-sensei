@@ -54,10 +54,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connectionString));
-            // No background Steam refresh while a test runs; SteamProfileRefreshTests runs it by hand.
-            // Nor the refresh token cleanup; RefreshTokenTests delete expired tokens by hand.
-            foreach (var job in services.Where(d => d.ImplementationType == typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService)
-                    || d.ImplementationType == typeof(RosterSensei.Infrastructure.Services.RefreshTokenCleanupService)).ToList())
+            // No background jobs while a test runs; SteamProfileRefreshTests, AvailabilityReminderTests and
+            // RefreshTokenTests run them by hand.
+            var jobs = new[]
+            {
+                typeof(RosterSensei.Infrastructure.Steam.SteamProfileRefreshService),
+                typeof(RosterSensei.Infrastructure.Services.AvailabilityReminderJob),
+                typeof(RosterSensei.Infrastructure.Services.RefreshTokenCleanupService)
+            };
+            foreach (var job in services.Where(d => jobs.Contains(d.ImplementationType)).ToList())
                 services.Remove(job);
             _configureServices?.Invoke(services);
         });

@@ -13,6 +13,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 - **Ownership:** each team has one Owner, who also has a role. Whoever creates a team is its Owner and Captain. Only the Owner manages roles, removes players, transfers ownership (only to an Officer or a Coach) and deletes the team.
 - **Leaving:** any member except the Owner can leave a team. The Owner transfers ownership or deletes the team first.
 - **Invites:** invite registered users by email. They accept or decline from the notification bell.
+- **Notifications:** the bell lists pending invites and reminders together, with one count of what's new. Opening a reminder marks it read and goes to the Availability page for that week; reminders can be marked read all at once or dismissed. Reminders about a team you left aren't shown.
 - **Dashboard:** win rate, member count, recent results and upcoming matches for the selected team.
 - **Matches:** schedule or record matches with opponent, tournament, format (Bo1/Bo2/Bo3/Bo5), maps in play order, score and notes. Filter by upcoming, needs result or results. Any match can be edited later: a scheduled match whose time has passed shows "Needs result" with an **Add result** button, and results can be corrected or a match cancelled. If someone else saved the match after you opened it, your save is refused instead of overwriting theirs.
 - **Lineups:** the Owner, Captain, Officers and Coaches record who played each match from the Lineup dialog on the Matches page, with an optional free-text role and whether they played or sat on the bench. The match list shows each lineup.
@@ -27,6 +28,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
   - **Recorded matches:** with the Recorded Match type on, matches from the Matches page show on the calendar, and one that starts during a Scrim or Official Match event takes that event's place.
   - **Off days:** a day marked off is grayed out and no events can be added to it. Events already on it show as cancelled and come back if the day is unmarked.
 - **Availability (When2Play):** each member paints when they can play, When2Meet style, in half hours. A usual week repeats every week, and any date can be changed on its own and reset later. Times are saved in the member's time zone, so they stay put across daylight saving changes and teammates abroad see them at the right moment. The Team view is a heatmap of how many players are free, with who is free at each half hour and the week's lineup windows. Coaches can fill theirs in but don't count.
+  - **Reminders:** every player (not coaches) who hasn't filled in the coming week gets a reminder in the notification bell from Friday noon in their own time zone. Filling in means a usual week with free time, or any changed day in that week. The Owner, Captain, Officers and Coaches can also remind the players missing the week shown on the Team view with **Remind players**, at most once every 12 hours per team and week; the button shows when the last reminder went out and who sent it.
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
 - **Steam:** link your Steam account on the Account page by signing in through Steam (OpenID), which proves the account is yours; Roster Sensei never sees the Steam password. The Team roster shows each member's Steam name and avatar and links to their profile. One Steam account can be linked to one user. Links pasted before Steam sign-in existed show as Unverified until the user signs in through Steam.
 
@@ -83,6 +85,8 @@ Steam names and avatars on the roster come from public Steam Community profiles,
 
 Logging in returns an access token (15 minutes, `Jwt:AccessTokenMinutes`) and sets the refresh token as an HttpOnly, Secure cookie sent only to `/api/Auth`. Each refresh replaces it (`RefreshTokens:Days`, 14 days from the last use); only a hash is stored, in table `RefreshTokens`, and expired ones are deleted hourly. In Development the cookie is `SameSite=None`, because the Vite dev server (`http://localhost:5173`) and the API (`https://localhost:7185`) count as different sites. Elsewhere it's `Strict` by default (`RefreshTokens:CookieSameSite`).
 
+Another background job sends the weekly availability reminders (it checks every 15 minutes for players whose Friday noon has passed) and deletes old notifications: read or dismissed ones after 30 days, any after 90. Each weekly reminder has a key that is unique per player, team and week in the database, so a restart or a second API instance never sends it twice.
+
 Steam sign-ins in progress are stored in the database (table `SteamSignInStates`, 10 minutes each, expired ones deleted automatically), so a sign-in survives an API restart and works with more than one API instance.
 
 ### 2. Create the database
@@ -127,7 +131,7 @@ Hosting isn't decided yet, so everything here is set through configuration (envi
 
 ### Master tester tools (development only)
 
-A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first.
+A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first.
 
 The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in Production. Testers are listed by email in user-secrets, never in the code:
 
@@ -145,7 +149,7 @@ The backend tests run the real services and repositories against an in-memory SQ
 dotnet test RosterSensei.Tests
 ```
 
-They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
+They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
 
 The frontend has browser tests (Playwright and axe) that run the production build against a mocked API, so they need no backend either:
 
@@ -155,7 +159,7 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
+They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
 GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests.
 

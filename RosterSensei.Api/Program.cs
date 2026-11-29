@@ -159,6 +159,11 @@ builder.Services.AddScoped<IMapRatingRepository, MapRatingRepository>();
 builder.Services.AddScoped<IMapPoolService, MapPoolService>();
 builder.Services.AddScoped<IAvailabilityRepository, AvailabilityRepository>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
+// Sends the weekly availability reminders and deletes old notifications.
+builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
 // Test data tools. Off unless MasterTester:Enabled is true (Development only) and the user is listed in MasterTester:Emails.
 builder.Services.AddScoped<IMasterTesterService, MasterTesterService>();
 

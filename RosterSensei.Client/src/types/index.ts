@@ -257,6 +257,39 @@ export interface TeamInvite {
     createdAt: string;
 }
 
+/** Matches NotificationType in RosterSensei.Domain. */
+export type NotificationType = 'AvailabilityReminder' | 'AvailabilityNudge';
+
+/** A notification in the bell, from GET /notifications. Invites are listed next to these, not as these. */
+export interface AppNotification {
+    id: number;
+    /** A type this client doesn't know yet is left out of the bell. */
+    type: NotificationType | (string & {});
+    teamId: number | null;
+    teamName: string | null;
+    /** Details for the wording: `weekStart` ("2026-11-30") and, for a manager's reminder, `sentBy`. */
+    data: Record<string, string>;
+    createdAt: string;
+    /** Null while unread. */
+    readAt: string | null;
+}
+
+/** GET /teams/{id}/availability/reminders, for managers. */
+export interface AvailabilityReminderStatus {
+    weekStart: string;
+    /** Players (not coaches) who haven't filled in the week. */
+    missing: { userId: string; username: string }[];
+    lastSentAt: string | null;
+    lastSentBy: string | null;
+    /** Null when a reminder can be sent now. */
+    nextAllowedAt: string | null;
+}
+
+export interface AvailabilityRemindersSent {
+    reminded: number;
+    status: AvailabilityReminderStatus;
+}
+
 
 // Numeric values match the MatchStatus enum in RosterSensei.Domain. 1 was "Live", which was removed.
 export const MatchStatus = {

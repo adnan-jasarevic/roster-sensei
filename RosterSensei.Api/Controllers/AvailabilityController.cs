@@ -12,10 +12,12 @@ namespace RosterSensei.Api.Controllers;
 public class AvailabilityController : ApiControllerBase
 {
     private readonly IAvailabilityService _availabilityService;
+    private readonly IAvailabilityReminderService _reminderService;
 
-    public AvailabilityController(IAvailabilityService availabilityService)
+    public AvailabilityController(IAvailabilityService availabilityService, IAvailabilityReminderService reminderService)
     {
         _availabilityService = availabilityService;
+        _reminderService = reminderService;
     }
 
     // GET: /api/availability
@@ -42,4 +44,14 @@ public class AvailabilityController : ApiControllerBase
     [HttpGet("teams/{teamId}/availability")]
     public async Task<IActionResult> GetTeam(int teamId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
         => ToActionResult(await _availabilityService.GetTeamAsync(UserId, teamId, from.ToUniversalTime(), to.ToUniversalTime(), cancellationToken));
+
+    // GET: /api/teams/{teamId}/availability/reminders?weekStart=2026-11-30  (managers only)
+    [HttpGet("teams/{teamId}/availability/reminders")]
+    public async Task<IActionResult> GetReminderStatus(int teamId, [FromQuery] DateOnly weekStart, CancellationToken cancellationToken)
+        => ToActionResult(await _reminderService.GetStatusAsync(UserId, teamId, weekStart, cancellationToken));
+
+    // POST: /api/teams/{teamId}/availability/reminders  { "weekStart": "2026-11-30" }  (managers only)
+    [HttpPost("teams/{teamId}/availability/reminders")]
+    public async Task<IActionResult> Remind(int teamId, [FromBody] SendAvailabilityReminderDto dto)
+        => ToActionResult(await _reminderService.RemindAsync(UserId, teamId, dto.WeekStart));
 }

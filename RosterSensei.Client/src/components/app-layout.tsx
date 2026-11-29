@@ -132,6 +132,7 @@ export default function AppLayout() {
                     onSelectTeam={selectTeam}
                     onInviteAccepted={reloadTeams}
                     onLogout={handleLogout}
+                    refreshKey={dataVersion}
                 />
 
                 <main id="main" ref={mainRef} tabIndex={-1} data-scroll-root className="min-h-0 flex-1 overflow-y-auto">
