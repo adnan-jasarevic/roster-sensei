@@ -19,4 +19,6 @@ public interface ITeamService
     Task<Result<string>> TransferOwnershipAsync(int teamId, string currentOwnerId, string newOwnerId);
     Task<List<TeamInviteDto>> GetMyPendingInvitesAsync(string userId);
     Task<Result<string>> RespondToInviteAsync(int inviteId, string userId, bool isAccepted);
+    Task<Result<List<TeamPendingInviteDto>>> GetTeamInvitesAsync(int teamId, string userId, CancellationToken cancellationToken = default);
+    Task<Result<string>> CancelInviteAsync(int teamId, string userId, int inviteId);
 }

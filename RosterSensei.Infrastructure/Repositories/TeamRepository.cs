@@ -243,10 +243,20 @@ public class TeamRepository : ITeamRepository
         return true;
     }
 
-    public async Task<TeamInvite?> GetPendingInviteAsync(int teamId, string email)
+    public async Task ExpireStaleInvitesAsync(int teamId, string targetUserId, DateTime cutoff)
+    {
+        await _context.TeamInvites
+            .Where(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending && i.CreatedAt <= cutoff)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(i => i.Status, InviteStatus.Expired)
+                .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
+    }
+
+    public async Task<TeamInvite?> GetPendingInviteAsync(int teamId, string targetUserId)
     {
         return await _context.TeamInvites
-            .FirstOrDefaultAsync(i => i.TeamId == teamId && i.TargetUserEmail == email && i.Status == InviteStatus.Pending);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending);
     }
 
     public async Task<bool> CreateInviteAsync(TeamInvite invite)
@@ -265,12 +275,22 @@ public class TeamRepository : ITeamRepository
         }
     }
 
-    public async Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId)
+    public async Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId, DateTime cutoff)
     {
         return await _context.TeamInvites
+            .AsNoTracking()
             .Include(i => i.Team)
-            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending)
+            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff)
             .ToListAsync();
+    }
+
+    public async Task<List<TeamInvite>> GetTeamPendingInvitesAsync(int teamId, DateTime cutoff, CancellationToken cancellationToken = default)
+    {
+        return await _context.TeamInvites
+            .AsNoTracking()
+            .Where(i => i.TeamId == teamId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff)
+            .OrderByDescending(i => i.CreatedAt)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<TeamInvite?> GetInviteByIdAsync(int inviteId)
@@ -282,12 +302,15 @@ public class TeamRepository : ITeamRepository
     // Moves a Pending invite to newStatus and, if given, adds the new member, all in one transaction.
     // The status change only applies while the invite is still Pending, so when two requests race,
     // exactly one wins and the other gets false.
-    public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null)
+    public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        var updated = await _context.TeamInvites
-            .Where(i => i.Id == inviteId && i.Status == InviteStatus.Pending)
+        var pending = _context.TeamInvites.Where(i => i.Id == inviteId && i.Status == InviteStatus.Pending);
+        if (sentAfter is { } cutoff)
+            pending = pending.Where(i => i.CreatedAt > cutoff);
+
+        var updated = await pending
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(i => i.Status, newStatus)
                 .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
@@ -316,5 +339,16 @@ public class TeamRepository : ITeamRepository
 
         await transaction.CommitAsync();
         return true;
+    }
+
+    // One conditional update, so a cancel racing an accept or another cancel can't both win.
+    public async Task<bool> CancelPendingInviteAsync(int teamId, int inviteId)
+    {
+        var updated = await _context.TeamInvites
+            .Where(i => i.Id == inviteId && i.TeamId == teamId && i.Status == InviteStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(i => i.Status, InviteStatus.Canceled)
+                .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
+        return updated > 0;
     }
 }
