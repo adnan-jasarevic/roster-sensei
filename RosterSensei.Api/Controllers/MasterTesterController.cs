@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace RosterSensei.Api.Controllers;
 
 // One-click test data for the master tester accounts listed under MasterTester:Emails.
-// For anyone else, and always in Production, every endpoint answers 404 as if it didn't exist.
+// Only in Development: for anyone else, and on every other environment, every endpoint answers 404 as if it didn't exist.
 [Authorize]
 [Route("api/master-tester")]
 [ApiExplorerSettings(IgnoreApi = true)]
@@ -26,7 +26,8 @@ public class MasterTesterController : ApiControllerBase, IAsyncActionFilter
     [NonAction]
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        if (_environment.IsProduction() || !await _service.IsMasterTesterAsync(UserId))
+        // An allow-list: a Staging or misnamed server never gets the tools, even with them switched on.
+        if (!_environment.IsDevelopment() || !await _service.IsMasterTesterAsync(UserId))
         {
             context.Result = NotFound();
             return;

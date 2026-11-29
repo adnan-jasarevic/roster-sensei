@@ -25,19 +25,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly Action<IServiceCollection>? _configureServices;
+    private readonly string _environment;
 
     // Extra configuration, e.g. to switch on the master tester tools, and service overrides, e.g. a fake Steam.
-    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null)
+    // The environment is "Testing" unless a test needs another one (the tester tools exist only in Development).
+    public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null, string environment = "Testing")
     {
         _settings = settings ?? new Dictionary<string, string>();
         _configureServices = configureServices;
+        _environment = environment;
         _keepAlive = new SqliteConnection(_connectionString);
         _keepAlive.Open();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(_environment);
         foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
         // UseSetting reaches the configuration Program.cs reads before Build(), where it checks the key.
