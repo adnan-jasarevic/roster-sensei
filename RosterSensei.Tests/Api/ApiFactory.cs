@@ -19,8 +19,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     // A shared-cache in-memory database lives as long as one connection to it stays open. Every
     // DbContext opens and closes its own connection, like the pooled SQL Server connections in production,
-    // so parallel requests never share one SqliteConnection.
-    private readonly string _connectionString = $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared";
+    // so parallel requests never share one SqliteConnection. No pooling: handing a connection back to the
+    // pool can fail with "unable to delete/modify collation sequence" while parallel requests run queries.
+    private readonly string _connectionString = $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False";
     private readonly SqliteConnection _keepAlive;
 
     private readonly IReadOnlyDictionary<string, string> _settings;
