@@ -42,15 +42,16 @@ public class IdentityService : IIdentityService
             .ToDictionaryAsync(u => u.Id, u => u.UserName ?? string.Empty);
     }
 
-    public async Task<Dictionary<string, string>> GetUserIdsBySteamIdsAsync(IEnumerable<string> steamIds)
+    public async Task<Dictionary<string, SteamAccountLink>> GetUserIdsBySteamIdsAsync(IEnumerable<string> steamIds)
     {
         var ids = steamIds.Distinct().ToList();
         if (ids.Count == 0)
-            return new Dictionary<string, string>();
+            return new Dictionary<string, SteamAccountLink>();
 
         return await _userManager.Users
             .Where(u => u.SteamId != null && ids.Contains(u.SteamId))
-            .ToDictionaryAsync(u => u.SteamId!, u => u.Id);
+            .Select(u => new { SteamId = u.SteamId!, u.Id, u.SteamVerified })
+            .ToDictionaryAsync(u => u.SteamId, u => new SteamAccountLink(u.Id, u.SteamVerified));
     }
 
 }

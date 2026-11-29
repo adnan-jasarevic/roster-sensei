@@ -116,6 +116,39 @@ test.describe('Demo import', () => {
         expect(api.requests.every(r => !JSON.stringify(r.body ?? '').includes('PBDEMS2'))).toBe(true);
     });
 
+    test('links a member with an unverified Steam link only after a confirm', async ({ page, api }) => {
+        const t = withMatch(api);
+        t.members.push(member('mika', 'Coach'));
+        const preview: DemoImportPreview = structuredClone(PREVIEW);
+        Object.assign(preview.sides[1].players[1], { suggestedUserId: 'ren', suggestedUsername: 'ren' });
+        Object.assign(preview.sides[1].coaches[0], { suggestedUserId: 'mika', suggestedUsername: 'mika' });
+        api.on('POST', /^\/DemoImport\/1\/7\/preview$/, () => ({ json: preview }));
+        api.on('POST', /^\/DemoImport\/1\/7$/, () => ({ json: { ...t.matches[0], importedMapOrders: [1], version: 2 } }));
+        await fakeReader(page, { summary: DEMO });
+        await api.install(page);
+
+        const dialog = await openImport(page);
+
+        await expect(dialog.getByRole('combobox', { name: 'Team member for szarkira' })).toContainText('Leave out');
+        await expect(dialog.getByText('Maybe ren (unverified Steam link)')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Link szarkira to ren' }).click();
+        await expect(dialog.getByRole('combobox', { name: 'Team member for szarkira' })).toContainText('ren');
+        await expect(dialog.getByRole('button', { name: 'Link szarkira to ren' })).toBeHidden();
+        await dialog.getByRole('button', { name: 'Confirm coach Kairi is mika' }).click();
+        await expect(dialog.getByRole('list', { name: 'Coaches of this match' })).toContainText('mika');
+
+        await dialog.getByRole('button', { name: 'Import stats' }).click();
+        await expect(dialog).toBeHidden();
+        const [request] = api.requestsTo('POST', /^\/DemoImport\/1\/7$/);
+        expect(request.body).toMatchObject({
+            players: [
+                { steamId: '76561198212412773', userId: 'kenji' },
+                { steamId: '76561198182462587', userId: 'ren' },
+            ],
+            coaches: [{ userId: 'mika', steamId: '76561197995658520' }],
+        });
+    });
+
     test('says so and reads nothing while import is paused', async ({ page, api }) => {
         withMatch(api);
         api.on('GET', /^\/DemoImport\/status/, () => ({ json: { paused: true, message: 'Demo import is paused after a CS2 update.' } }));

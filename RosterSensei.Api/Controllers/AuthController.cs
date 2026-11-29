@@ -1,6 +1,8 @@
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using RosterSensei.Api.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
@@ -15,6 +17,7 @@ public class AuthController : ApiControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting(AuthRateLimits.Register)]
     public async Task<IActionResult> Register([FromBody] RegisterDto dto)
     {
         var errors = await _authService.RegisterAsync(dto);
@@ -26,13 +29,16 @@ public class AuthController : ApiControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
-        var response = await _authService.LoginAsync(dto);
+        var result = await _authService.LoginAsync(dto);
 
-        if (response == null)
-            return Unauthorized(new { message = "Invalid email or password" });
-
-        return Ok(response);
+        return result.Status switch
+        {
+            LoginStatus.Success => Ok(result.Response),
+            LoginStatus.LockedOut => Unauthorized(new { message = "Too many wrong passwords. This account is locked for 15 minutes." }),
+            _ => Unauthorized(new { message = "Invalid email or password" })
+        };
     }
 }
