@@ -27,7 +27,7 @@ public class MatchService : IMatchService
 
         var member = team.Members.FirstOrDefault(m => m.UserId == userId);
         if (member == null || !member.CanManageTeam)
-            return Result<MatchDto>.Forbidden("Only the team Owner, Captain, Officers or Coaches can add matches.");
+            return Result<MatchDto>.Forbidden(AddForbiddenMessage);
 
         var maps = ToMaps(dto.Maps);
 
@@ -62,7 +62,10 @@ public class MatchService : IMatchService
             Coaches = coaches
         };
 
-        var savedMatch = await _matchRepository.AddAsync(newMatch);
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.AddAsync(newMatch));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, AddForbiddenMessage);
+        var savedMatch = write.Value!;
 
         var usernames = await _identityService.GetUsernamesByIdsAsync(UserIdsOf(savedMatch));
         var resultDto = MapToDto(savedMatch, usernames);
@@ -70,6 +73,9 @@ public class MatchService : IMatchService
     }
 
     private const string CoachInLineupMessage = "Coaches can't be put in a lineup.";
+    private const string AddForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can add matches.";
+    private const string EditForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can edit matches.";
+    private const string LineupForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can set a lineup.";
 
     private const string EditConflictMessage =
         "Someone else changed this match while you were editing it. Open it again to see their changes.";
@@ -82,7 +88,7 @@ public class MatchService : IMatchService
 
         var member = team.Members.FirstOrDefault(m => m.UserId == userId);
         if (member == null || !member.CanManageTeam)
-            return Result<MatchDto>.Forbidden("Only the team Owner, Captain, Officers or Coaches can edit matches.");
+            return Result<MatchDto>.Forbidden(EditForbiddenMessage);
 
         var match = await _matchRepository.GetForEditAsync(teamId, matchId);
         if (match == null)
@@ -156,7 +162,10 @@ public class MatchService : IMatchService
                 || !match.Maps.Any(m => m.Order == import.MapOrder && string.Equals(m.MapName, import.MapName, StringComparison.OrdinalIgnoreCase)))
                 match.DemoImports.Remove(import);
 
-        if (!await _matchRepository.UpdateAsync(match, dto.Version))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, EditForbiddenMessage);
+        if (!write.Value)
         {
             // Lost the race between loading and saving: tell a removed match and a newer edit apart.
             if (await _matchRepository.GetForEditAsync(teamId, matchId) == null)
@@ -231,7 +240,7 @@ public class MatchService : IMatchService
 
         var requester = team.Members.FirstOrDefault(m => m.UserId == userId);
         if (requester == null || !requester.CanManageTeam)
-            return Result<List<MatchLineupEntryDto>>.Forbidden("Only the team Owner, Captain, Officers or Coaches can set a lineup.");
+            return Result<List<MatchLineupEntryDto>>.Forbidden(LineupForbiddenMessage);
 
         var players = dto.Players ?? new List<LineupPlayerDto>();
         if (players.Select(p => p.UserId).Distinct().Count() != players.Count)
@@ -239,9 +248,14 @@ public class MatchService : IMatchService
 
         var lineup = ToParticipations(players);
 
-        // Match and membership checks run in the same transaction as the write.
+        // The requester's rights, the match and the players' membership are all checked in the same transaction as the write.
         var requireFinished = lineup.Any(p => p.HasStats);
-        switch (await _matchRepository.ReplaceLineupAsync(teamId, matchId, lineup, requireFinished))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId,
+            () => _matchRepository.ReplaceLineupAsync(teamId, matchId, lineup, requireFinished));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<List<MatchLineupEntryDto>>(write.Outcome, LineupForbiddenMessage);
+
+        switch (write.Value)
         {
             case LineupWriteOutcome.MatchNotFound:
                 return Result<List<MatchLineupEntryDto>>.NotFound("Match was not found.");

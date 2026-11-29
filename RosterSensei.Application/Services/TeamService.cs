@@ -77,12 +77,14 @@ public class TeamService : ITeamService
         }).ToList();
     }
 
+    private const string InviteForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can invite new players.";
+
     public async Task<Result<string>> InviteMemberAsync(int teamId, string senderUserId, string targetEmail)
     {
         // Rights come first: the email is only looked up for someone who may invite to this team.
         var sender = await _teamRepository.GetTeamMemberAsync(teamId, senderUserId);
         if (sender == null || !sender.CanManageTeam)
-            return Result<string>.Forbidden("Only the team Owner, Captain, Officers or Coaches can invite new players.");
+            return Result<string>.Forbidden(InviteForbiddenMessage);
 
         var (exists, targetUserId) = await _identityService.CheckUserExistsAndGetIdAsync(targetEmail);
         if (!exists)
@@ -112,7 +114,10 @@ public class TeamService : ITeamService
             CreatedAt = UtcNow
         };
 
-        if (!await _teamRepository.CreateInviteAsync(invite))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, senderUserId, () => _teamRepository.CreateInviteAsync(invite));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, InviteForbiddenMessage);
+        if (!write.Value)
             return Result<string>.Failure("An active invite has already been sent to this user.");
 
         return Result<string>.SuccessResult("Invite sent successfully.");
@@ -435,7 +440,10 @@ public class TeamService : ITeamService
         if (requester == null || !requester.CanManageTeam)
             return Result<string>.Forbidden(CannotManageInvites);
 
-        if (!await _teamRepository.CancelPendingInviteAsync(teamId, inviteId))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _teamRepository.CancelPendingInviteAsync(teamId, inviteId));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, CannotManageInvites);
+        if (!write.Value)
             return Result<string>.NotFound("This invite was already answered or canceled.");
 
         return Result<string>.SuccessResult("Invite canceled.");

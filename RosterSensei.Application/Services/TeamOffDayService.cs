@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Domain.Entities;
@@ -58,7 +58,9 @@ public class TeamOffDayService : ITeamOffDayService
 
         // Marking a day that's already off (twice in a row, or by two people at once) is not an error.
         // Events already on the day are left alone: they show as cancelled and come back if the day is unmarked.
-        await _offDayRepository.AddAsync(offDay);
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _offDayRepository.AddAsync(offDay));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<TeamOffDayDto>(write.Outcome, ManageForbiddenMessage);
         return Result<TeamOffDayDto>.SuccessResult(ToDto(offDay));
     }
 
@@ -67,7 +69,10 @@ public class TeamOffDayService : ITeamOffDayService
         if (!await CanManageAsync(teamId, userId))
             return Result<string>.Forbidden(ManageForbiddenMessage);
 
-        if (!await _offDayRepository.DeleteAsync(teamId, date))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _offDayRepository.DeleteAsync(teamId, date));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, ManageForbiddenMessage);
+        if (!write.Value)
             return Result<string>.NotFound("That day isn't an off day.");
 
         return Result<string>.SuccessResult("The day is no longer an off day.");

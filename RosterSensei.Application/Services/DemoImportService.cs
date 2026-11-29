@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Validators;
@@ -14,6 +14,8 @@ public class DemoImportService : IDemoImportService
 {
     public const string PausedMessage =
         "Demo import is paused for now, most likely after a CS2 update, and comes back once the demo reader is updated. You can still enter stats by hand.";
+
+    private const string ImportForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can import demos.";
 
     private const string EditConflictMessage =
         "Someone else changed this match while you were importing. Open it again and import the demo once more.";
@@ -296,7 +298,10 @@ public class DemoImportService : IDemoImportService
             match.OpponentScore = opponent;
         }
 
-        if (!await _matchRepository.UpdateAsync(match, dto.Version))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
+        if (!write.Value)
         {
             // Lost a race: the match was removed, edited, or the same demo was imported at the same time.
             if (await _matchRepository.GetForEditAsync(teamId, matchId) == null)
@@ -317,7 +322,7 @@ public class DemoImportService : IDemoImportService
         if (team == null)
             return (null, null, Result<T>.NotFound("Team was not found."));
         if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
-            return (null, null, Result<T>.Forbidden("Only the team Owner, Captain, Officers or Coaches can import demos."));
+            return (null, null, Result<T>.Forbidden(ImportForbiddenMessage));
 
         if (_switch.IsPaused)
             return (null, null, Result<T>.Failure(PausedMessage));
