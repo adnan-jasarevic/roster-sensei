@@ -31,7 +31,7 @@ test.describe('logging in', () => {
     test('too many attempts say how long to wait', async ({ page, api }) => {
         api.on('POST', /^\/Auth\/login$/, () => ({
             status: 429,
-            json: { title: 'Too many requests.', status: 429, detail: 'Too many wrong passwords. Try again in 5 minutes.' },
+            json: { title: 'Too many requests.', status: 429, detail: 'Too many wrong passwords, so this account is locked for now. Try again in 15 minutes.' },
         }));
         await api.install(page, { signedIn: false });
         await page.goto('/login');
@@ -40,7 +40,7 @@ test.describe('logging in', () => {
         await page.getByLabel('Password', { exact: true }).fill('correct-horse');
         await page.getByRole('button', { name: 'Log in' }).click();
 
-        await expect(page.getByText('Too many wrong passwords. Try again in 5 minutes.')).toBeVisible();
+        await expect(page.getByText('Too many wrong passwords, so this account is locked for now. Try again in 15 minutes.')).toBeVisible();
         await expect(page).toHaveURL(/\/login$/);
     });
 

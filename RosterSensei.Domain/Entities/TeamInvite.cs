@@ -4,6 +4,9 @@ namespace RosterSensei.Domain.Entities;
 
 public class TeamInvite
 {
+    // A pending invite can be accepted for this long after it was sent.
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(72);
+
     public int Id { get; set; }
     public int TeamId { get; set; }
     public Team Team { get; set; } = null!;
@@ -17,4 +20,9 @@ public class TeamInvite
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? RespondedAt { get; set; }
+
+    public DateTime ExpiresAt => CreatedAt + Lifetime;
+
+    // Invites sent at or before this moment have expired.
+    public static DateTime ExpiryCutoff(DateTime utcNow) => utcNow - Lifetime;
 }

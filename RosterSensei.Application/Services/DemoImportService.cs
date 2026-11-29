@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Validators;
@@ -13,7 +13,9 @@ namespace RosterSensei.Application.Services;
 public class DemoImportService : IDemoImportService
 {
     public const string PausedMessage =
-        "Demo import is paused after a CS2 update and comes back once the demo reader is updated. You can still enter stats by hand.";
+        "Demo import is paused for now, most likely after a CS2 update, and comes back once the demo reader is updated. You can still enter stats by hand.";
+
+    private const string ImportForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can import demos.";
 
     private const string EditConflictMessage =
         "Someone else changed this match while you were importing. Open it again and import the demo once more.";
@@ -22,6 +24,7 @@ public class DemoImportService : IDemoImportService
     private readonly ITeamRepository _teamRepository;
     private readonly IDemoImportRepository _demoImportRepository;
     private readonly IIdentityService _identityService;
+    private readonly IDemoImportSwitch _switch;
     private readonly TimeProvider _time;
 
     public DemoImportService(
@@ -29,40 +32,23 @@ public class DemoImportService : IDemoImportService
         ITeamRepository teamRepository,
         IDemoImportRepository demoImportRepository,
         IIdentityService identityService,
+        IDemoImportSwitch importSwitch,
         TimeProvider time)
     {
         _matchRepository = matchRepository;
         _teamRepository = teamRepository;
         _demoImportRepository = demoImportRepository;
         _identityService = identityService;
+        _switch = importSwitch;
         _time = time;
     }
 
-    public async Task<Result<DemoImportStatusDto>> GetStatusAsync(string parserVersion)
+    // Only the server's own switch pauses imports. A demo the browser can't read just shows that
+    // person an error: nothing was uploaded, so a failed read costs them a few seconds and nobody else anything.
+    public Result<DemoImportStatusDto> GetStatus()
     {
-        var paused = await _demoImportRepository.PausedForPatchAsync(parserVersion) != null;
+        var paused = _switch.IsPaused;
         return Result<DemoImportStatusDto>.SuccessResult(new DemoImportStatusDto { Paused = paused, Message = paused ? PausedMessage : null });
-    }
-
-    public async Task<Result<DemoImportStatusDto>> ReportReadFailureAsync(string userId, int teamId, DemoReadFailureDto dto)
-    {
-        var team = await _teamRepository.GetByIdAsync(teamId);
-        if (team == null)
-            return Result<DemoImportStatusDto>.NotFound("Team was not found.");
-        if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
-            return Result<DemoImportStatusDto>.Forbidden("Only the team Owner, Captain, Officers or Coaches can import demos.");
-
-        // A demo that fails on a patch we have already imported from is just a bad file. One that fails
-        // on a newer patch most likely means a CS2 update changed the demo format, so stop everyone
-        // from trying until a new parser version ships.
-        if (dto.PatchVersion.HasValue)
-        {
-            var newest = await _demoImportRepository.NewestImportedPatchAsync();
-            if (newest.HasValue && dto.PatchVersion.Value > newest.Value)
-                await _demoImportRepository.PauseAsync(dto.ParserVersion, dto.PatchVersion.Value, _time.GetUtcNow().UtcDateTime);
-        }
-
-        return await GetStatusAsync(dto.ParserVersion);
     }
 
     public async Task<Result<DemoImportPreviewDto>> PreviewAsync(string userId, int teamId, int matchId, PreviewDemoImportDto dto)
@@ -88,12 +74,15 @@ public class DemoImportService : IDemoImportService
             Players = side.Players.Select(p =>
             {
                 links.TryGetValue(p.SteamId, out var link);
+                var verified = link is { Verified: true };
                 return new DemoPlayerPreviewDto
                 {
                     SteamId = p.SteamId,
                     Name = p.Name,
-                    UserId = link?.UserId,
-                    Username = link?.Username,
+                    UserId = verified ? link!.UserId : null,
+                    Username = verified ? link!.Username : null,
+                    SuggestedUserId = verified ? null : link?.UserId,
+                    SuggestedUsername = verified ? null : link?.Username,
                     CanPlay = link?.CanPlay ?? true,
                     Kills = p.Kills,
                     Deaths = p.Deaths,
@@ -105,10 +94,20 @@ public class DemoImportService : IDemoImportService
             Coaches = side.Coaches.Select(c =>
             {
                 links.TryGetValue(c.SteamId, out var link);
-                return new DemoCoachPreviewDto { SteamId = c.SteamId, Name = c.Name, UserId = link?.UserId, Username = link?.Username };
+                var verified = link is { Verified: true };
+                return new DemoCoachPreviewDto
+                {
+                    SteamId = c.SteamId,
+                    Name = c.Name,
+                    UserId = verified ? link!.UserId : null,
+                    Username = verified ? link!.Username : null,
+                    SuggestedUserId = verified ? null : link?.UserId,
+                    SuggestedUsername = verified ? null : link?.Username
+                };
             }).ToList()
         }).ToList();
 
+        // Unverified links still count when guessing our side, since the side can be switched in the preview.
         var memberCounts = demo.Sides.Select(s => s.Players.Count(p => links.ContainsKey(p.SteamId))).ToList();
         int? ourSide = memberCounts.Max() == 0 ? null : memberCounts[0] >= memberCounts[1] ? 0 : 1;
 
@@ -171,7 +170,7 @@ public class DemoImportService : IDemoImportService
         if (dto.Players == null)
         {
             foreach (var player in ours.Players)
-                if (links.TryGetValue(player.SteamId, out var link) && link.CanPlay)
+                if (links.TryGetValue(player.SteamId, out var link) && link.Verified && link.CanPlay)
                     players.Add((player, link.UserId));
         }
         else
@@ -299,7 +298,10 @@ public class DemoImportService : IDemoImportService
             match.OpponentScore = opponent;
         }
 
-        if (!await _matchRepository.UpdateAsync(match, dto.Version))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
+        if (!write.Value)
         {
             // Lost a race: the match was removed, edited, or the same demo was imported at the same time.
             if (await _matchRepository.GetForEditAsync(teamId, matchId) == null)
@@ -312,7 +314,7 @@ public class DemoImportService : IDemoImportService
         return Result<MatchDto>.SuccessResult(MatchService.MapToDto(match, usernames));
     }
 
-    private sealed record Link(string UserId, string Username, bool CanPlay);
+    private sealed record Link(string UserId, string Username, bool CanPlay, bool Verified);
 
     private async Task<(Team? Team, Match? Match, Result<T>? Error)> LoadAsync<T>(string userId, int teamId, int matchId, DemoSummaryDto demo)
     {
@@ -320,9 +322,9 @@ public class DemoImportService : IDemoImportService
         if (team == null)
             return (null, null, Result<T>.NotFound("Team was not found."));
         if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
-            return (null, null, Result<T>.Forbidden("Only the team Owner, Captain, Officers or Coaches can import demos."));
+            return (null, null, Result<T>.Forbidden(ImportForbiddenMessage));
 
-        if (await _demoImportRepository.PausedForPatchAsync(demo.ParserVersion) != null)
+        if (_switch.IsPaused)
             return (null, null, Result<T>.Failure(PausedMessage));
 
         var match = await _matchRepository.GetForEditAsync(teamId, matchId);
@@ -335,18 +337,19 @@ public class DemoImportService : IDemoImportService
     }
 
     // Demo players who are members of this team, by Steam ID. One query for all of them.
+    // Unverified links are only used as suggestions.
     private async Task<Dictionary<string, Link>> LinkAsync(Team team, DemoSummaryDto demo)
     {
         var steamIds = demo.Sides.SelectMany(s => s.Players.Select(p => p.SteamId).Concat(s.Coaches.Select(c => c.SteamId)));
         var byUser = await _identityService.GetUserIdsBySteamIdsAsync(steamIds);
         var members = byUser
-            .Select(pair => (SteamId: pair.Key, Member: team.Members.FirstOrDefault(m => m.UserId == pair.Value)))
+            .Select(pair => (SteamId: pair.Key, pair.Value.Verified, Member: team.Members.FirstOrDefault(m => m.UserId == pair.Value.UserId)))
             .Where(x => x.Member != null)
             .ToList();
         var usernames = await _identityService.GetUsernamesByIdsAsync(members.Select(x => x.Member!.UserId));
         return members.ToDictionary(
             x => x.SteamId,
-            x => new Link(x.Member!.UserId, usernames.GetValueOrDefault(x.Member.UserId) ?? "Unknown", x.Member.Role.CanPlay()));
+            x => new Link(x.Member!.UserId, usernames.GetValueOrDefault(x.Member.UserId) ?? "Unknown", x.Member.Role.CanPlay(), x.Verified));
     }
 
     // The saved coaches plus our side's coaches from the demo, without listing anyone twice.
@@ -355,7 +358,8 @@ public class DemoImportService : IDemoImportService
         var result = saved.Select(c => new MatchCoach { Id = c.Id, UserId = c.UserId, Name = c.Name, SteamId = c.SteamId }).ToList();
         foreach (var coach in fromDemo)
         {
-            links.TryGetValue(coach.SteamId, out var link);
+            if (links.TryGetValue(coach.SteamId, out var link) && !link.Verified)
+                link = null;
             if (result.Any(c => c.SteamId == coach.SteamId || (link != null && c.UserId == link.UserId)))
                 continue;
             result.Add(new MatchCoach

@@ -116,6 +116,39 @@ test.describe('Demo import', () => {
         expect(api.requests.every(r => !JSON.stringify(r.body ?? '').includes('PBDEMS2'))).toBe(true);
     });
 
+    test('links a member with an unverified Steam link only after a confirm', async ({ page, api }) => {
+        const t = withMatch(api);
+        t.members.push(member('mika', 'Coach'));
+        const preview: DemoImportPreview = structuredClone(PREVIEW);
+        Object.assign(preview.sides[1].players[1], { suggestedUserId: 'ren', suggestedUsername: 'ren' });
+        Object.assign(preview.sides[1].coaches[0], { suggestedUserId: 'mika', suggestedUsername: 'mika' });
+        api.on('POST', /^\/DemoImport\/1\/7\/preview$/, () => ({ json: preview }));
+        api.on('POST', /^\/DemoImport\/1\/7$/, () => ({ json: { ...t.matches[0], importedMapOrders: [1], version: 2 } }));
+        await fakeReader(page, { summary: DEMO });
+        await api.install(page);
+
+        const dialog = await openImport(page);
+
+        await expect(dialog.getByRole('combobox', { name: 'Team member for szarkira' })).toContainText('Leave out');
+        await expect(dialog.getByText('Maybe ren (unverified Steam link)')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Link szarkira to ren' }).click();
+        await expect(dialog.getByRole('combobox', { name: 'Team member for szarkira' })).toContainText('ren');
+        await expect(dialog.getByRole('button', { name: 'Link szarkira to ren' })).toBeHidden();
+        await dialog.getByRole('button', { name: 'Confirm coach Kairi is mika' }).click();
+        await expect(dialog.getByRole('list', { name: 'Coaches of this match' })).toContainText('mika');
+
+        await dialog.getByRole('button', { name: 'Import stats' }).click();
+        await expect(dialog).toBeHidden();
+        const [request] = api.requestsTo('POST', /^\/DemoImport\/1\/7$/);
+        expect(request.body).toMatchObject({
+            players: [
+                { steamId: '76561198212412773', userId: 'kenji' },
+                { steamId: '76561198182462587', userId: 'ren' },
+            ],
+            coaches: [{ userId: 'mika', steamId: '76561197995658520' }],
+        });
+    });
+
     test('says so and reads nothing while import is paused', async ({ page, api }) => {
         withMatch(api);
         api.on('GET', /^\/DemoImport\/status/, () => ({ json: { paused: true, message: 'Demo import is paused after a CS2 update.' } }));
@@ -128,18 +161,15 @@ test.describe('Demo import', () => {
         expect(api.requestsTo('POST', /preview$/)).toHaveLength(0);
     });
 
-    test('reports a demo it cannot read, which can pause import after a game update', async ({ page, api }) => {
+    test('shows why a demo could not be read, without telling the server', async ({ page, api }) => {
         withMatch(api);
-        api.on('POST', /^\/DemoImport\/1\/failures$/, () => ({ json: { paused: true, message: 'Demo import is paused after a CS2 update.' } }));
         await fakeReader(page, { failure: { message: 'unknown entity class', patchVersion: 14300 } });
         await api.install(page);
 
         const dialog = await openImport(page);
 
-        await expect(dialog.getByText('Demo import is paused after a CS2 update.')).toBeVisible();
-        expect(api.requestsTo('POST', /^\/DemoImport\/1\/failures$/).map(r => r.body)).toEqual([
-            { parserVersion: 'demoinfocs-golang 5.3.0', patchVersion: 14300 },
-        ]);
+        await expect(dialog.getByText(/Couldn't read this demo: unknown entity class\. If CS2 was just updated/)).toBeVisible();
+        expect(api.requests.filter(r => r.method === 'POST')).toHaveLength(0);
     });
 
     test('shows the coaches of a match', async ({ page, api }) => {

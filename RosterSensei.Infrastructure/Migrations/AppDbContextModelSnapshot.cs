@@ -207,23 +207,6 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("AvailabilityOverrides");
                 });
 
-            modelBuilder.Entity("RosterSensei.Domain.Entities.DemoParserStatus", b =>
-                {
-                    b.Property<string>("ParserVersion")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTime>("PausedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("PausedForPatch")
-                        .HasColumnType("int");
-
-                    b.HasKey("ParserVersion");
-
-                    b.ToTable("DemoParserStatuses");
-                });
-
             modelBuilder.Entity("RosterSensei.Domain.Entities.DemoPlayerStats", b =>
                 {
                     b.Property<int>("Id")

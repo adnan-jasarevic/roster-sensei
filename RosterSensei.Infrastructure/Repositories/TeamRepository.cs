@@ -93,7 +93,7 @@ public class TeamRepository : ITeamRepository
         var result = await query.ToListAsync(cancellationToken);
 
         return result
-            .Select(x => (x.Member, x.Email, x.Username, (string?)x.SteamId, x.SteamVerified, x.SteamPersonaName, x.SteamAvatarUrl))
+            .Select(x => (x.Member, x.Email ?? string.Empty, x.Username ?? string.Empty, (string?)x.SteamId, x.SteamVerified, (string?)x.SteamPersonaName, (string?)x.SteamAvatarUrl))
             .ToList();
     }
 
@@ -102,6 +102,49 @@ public class TeamRepository : ITeamRepository
         return await _context.TeamMembers
             .Include(tm => tm.Team)
             .FirstOrDefaultAsync(tm => tm.TeamId == teamId && tm.UserId == userId, cancellationToken);
+    }
+
+    public async Task<ManagerWrite<T>> WriteAsManagerAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel = null)
+    {
+        await using var transaction = isolationLevel is { } level
+            ? await _context.Database.BeginTransactionAsync(level)
+            : await _context.Database.BeginTransactionAsync();
+        try
+        {
+            // Writing the requester's own member row (to its own value) takes its row lock until commit,
+            // and only matches while they are still a manager. A role change or removal of that member
+            // then waits for this write, or wins first and this write doesn't run.
+            // Same rule as TeamMember.CanManageTeam, written out so the database can run it.
+            var locked = await _context.TeamMembers
+                .Where(tm => tm.TeamId == teamId
+                    && tm.UserId == userId
+                    && (tm.Role == TeamRole.Captain
+                        || tm.Role == TeamRole.Officer
+                        || tm.Role == TeamRole.Coach
+                        || tm.Team.OwnerId == userId))
+                .ExecuteUpdateAsync(s => s.SetProperty(tm => tm.Role, tm => tm.Role));
+            if (locked == 0)
+                return new ManagerWrite<T>(WriteOutcome.Rejected, default);
+        }
+        catch (DbException)
+        {
+            // Deadlock victim while waiting for the member row.
+            return new ManagerWrite<T>(WriteOutcome.Conflict, default);
+        }
+
+        var value = await write();
+
+        try
+        {
+            await transaction.CommitAsync();
+            return new ManagerWrite<T>(WriteOutcome.Done, value);
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            // The database already rolled the transaction back (a deadlock inside the write), so nothing was saved.
+            _context.ChangeTracker.Clear();
+            return new ManagerWrite<T>(WriteOutcome.Conflict, default);
+        }
     }
 
     public async Task<WriteOutcome> ChangeMemberRoleAsync(int teamId, string ownerId, string memberId, TeamRole newRole)
@@ -200,10 +243,20 @@ public class TeamRepository : ITeamRepository
         return true;
     }
 
-    public async Task<TeamInvite?> GetPendingInviteAsync(int teamId, string email)
+    public async Task ExpireStaleInvitesAsync(int teamId, string targetUserId, DateTime cutoff)
+    {
+        await _context.TeamInvites
+            .Where(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending && i.CreatedAt <= cutoff)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(i => i.Status, InviteStatus.Expired)
+                .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
+    }
+
+    public async Task<TeamInvite?> GetPendingInviteAsync(int teamId, string targetUserId)
     {
         return await _context.TeamInvites
-            .FirstOrDefaultAsync(i => i.TeamId == teamId && i.TargetUserEmail == email && i.Status == InviteStatus.Pending);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending);
     }
 
     public async Task<bool> CreateInviteAsync(TeamInvite invite)
@@ -222,12 +275,22 @@ public class TeamRepository : ITeamRepository
         }
     }
 
-    public async Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId)
+    public async Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId, DateTime cutoff)
     {
         return await _context.TeamInvites
+            .AsNoTracking()
             .Include(i => i.Team)
-            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending)
+            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff)
             .ToListAsync();
+    }
+
+    public async Task<List<TeamInvite>> GetTeamPendingInvitesAsync(int teamId, DateTime cutoff, CancellationToken cancellationToken = default)
+    {
+        return await _context.TeamInvites
+            .AsNoTracking()
+            .Where(i => i.TeamId == teamId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff)
+            .OrderByDescending(i => i.CreatedAt)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<TeamInvite?> GetInviteByIdAsync(int inviteId)
@@ -239,12 +302,15 @@ public class TeamRepository : ITeamRepository
     // Moves a Pending invite to newStatus and, if given, adds the new member, all in one transaction.
     // The status change only applies while the invite is still Pending, so when two requests race,
     // exactly one wins and the other gets false.
-    public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null)
+    public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        var updated = await _context.TeamInvites
-            .Where(i => i.Id == inviteId && i.Status == InviteStatus.Pending)
+        var pending = _context.TeamInvites.Where(i => i.Id == inviteId && i.Status == InviteStatus.Pending);
+        if (sentAfter is { } cutoff)
+            pending = pending.Where(i => i.CreatedAt > cutoff);
+
+        var updated = await pending
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(i => i.Status, newStatus)
                 .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
@@ -273,5 +339,16 @@ public class TeamRepository : ITeamRepository
 
         await transaction.CommitAsync();
         return true;
+    }
+
+    // One conditional update, so a cancel racing an accept or another cancel can't both win.
+    public async Task<bool> CancelPendingInviteAsync(int teamId, int inviteId)
+    {
+        var updated = await _context.TeamInvites
+            .Where(i => i.Id == inviteId && i.TeamId == teamId && i.Status == InviteStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(i => i.Status, InviteStatus.Canceled)
+                .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
+        return updated > 0;
     }
 }

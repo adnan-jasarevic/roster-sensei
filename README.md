@@ -7,7 +7,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 ## Features
 
 - **Accounts:** register and log in with email and password (JWT authentication).
-- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. After 5 wrong passwords in a row an account waits 5 minutes, and login, sign-up, Steam sign-in and invites are rate limited.
+- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. After 5 wrong passwords in a row an account is locked for 15 minutes, and login, sign-up, Steam sign-in and invites are rate limited.
 - **Teams:** create up to 3 teams you own and switch between all the teams you're in.
 - **Roles:** every member is a Captain, Officer, Player or Coach. A team has one Captain and any number of Officers and Coaches, who have the same rights as the Captain: they invite players, record matches and manage the calendar. Coaches don't play, so they can't be put in a lineup and have no player statistics.
 - **Ownership:** each team has one Owner, who also has a role. Whoever creates a team is its Owner and Captain. Only the Owner manages roles, removes players, transfers ownership (only to an Officer or a Coach) and deletes the team.
@@ -124,22 +124,28 @@ Hosting isn't decided yet, so everything here is set through configuration (envi
 - **HTTPS:** Production redirects plain HTTP to HTTPS and sends HSTS (`Hsts:MaxAgeDays`, 365 by default). Health checks are never redirected, so a load balancer can probe over HTTP.
 - **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
 - **Behind a proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
-- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 10 an hour, refresh and logout 30 a minute per IP address; Steam sign-in 10 and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so with several API instances each counts on its own.
+- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 5 an hour, refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); starting a Steam sign-in 10 an hour and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
 
 ### Master tester tools (development only)
 
-A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first.
+A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
 
-The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in Production. Testers are listed by email in user-secrets, never in the code:
+The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by email in user-secrets, never in the code:
 
 ```bash
 dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --project RosterSensei.Api
 ```
 
-For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them.
+The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
+
+```sql
+UPDATE AspNetUsers SET EmailConfirmed = 1 WHERE Email = '<tester account email>';
+```
+
+For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them. That domain can't be used to register, and an older account on it that has a password is never used as a made-up player.
 
 ## Tests and CI
 
@@ -172,7 +178,7 @@ Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program b
 cd RosterSensei.DemoReader && go run ./cmd/native path/to/demo.dem   # prints what a demo holds
 ```
 
-When a demo from a newer CS2 patch than any imported so far can't be read, the API pauses demo import for that reader version, since a game update has most likely changed the demo format. A release with a new `DEMO_PARSER_VERSION` starts unpaused. Stats can still be typed in by hand meanwhile.
+A demo the browser can't read only shows an error to the person importing it. The `DemoImport:Paused` setting (or the `DemoImport__Paused` environment variable) turns demo import off for every team, for when a CS2 update breaks the demo reader before a fixed release ships. Stats can still be typed in by hand meanwhile.
 
 ## Roadmap
 

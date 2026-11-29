@@ -44,7 +44,7 @@ public class AuthController : ApiControllerBase
         {
             case LoginStatus.LockedOut:
                 return StatusCode(StatusCodes.Status429TooManyRequests,
-                    ProblemResponses.TooManyRequests(HttpContext, result.RetryAfter, "Too many wrong passwords."));
+                    ProblemResponses.TooManyRequests(HttpContext, result.RetryAfter, "Too many wrong passwords, so this account is locked for now."));
             case LoginStatus.Success:
                 return SessionResult(result.Session!);
             default:

@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { AppNotification, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamInvite, TeamMember, TeamOffDay, TeamStats } from '../../src/types';
+import type { AppNotification, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamInvite, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats } from '../../src/types';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
@@ -143,6 +143,8 @@ export function finishedMatch(id: number, opponentName: string, ourScore: number
 export class MockApi {
     teams: MockTeam[];
     invites: TeamInvite[] = [];
+    /** Pending invites each team has sent, by team id, as its managers see them. */
+    teamInvites: Record<number, TeamPendingInvite[]> = {};
     /** The signed-in user's linked SteamID64, or null. */
     steamId: string | null = null;
     /** Whether that link was made by signing in through Steam. */
@@ -349,7 +351,35 @@ export class MockApi {
             const t = this.findTeam(m[1]);
             if (!t) return { status: 404, json: { message: 'Team not found.' } };
             if (method === 'GET') return { json: t.members };
-            if (method === 'POST') return { json: { message: `Invite sent to ${body?.userEmail}.` } };
+            if (method === 'POST') {
+                const email = String(body?.userEmail ?? '');
+                const now = Date.now();
+                (this.teamInvites[t.id] ??= []).unshift({
+                    inviteId: this.nextId++,
+                    email,
+                    username: email.split('@')[0],
+                    senderUsername: ME.username,
+                    createdAt: new Date(now).toISOString(),
+                    expiresAt: new Date(now + 72 * 3_600_000).toISOString(),
+                });
+                return { json: { message: `Invite sent to ${email}.` } };
+            }
+        }
+
+        if ((m = path.match(/^\/Teams\/(\d+)\/invites$/)) && method === 'GET') {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 404, json: { message: 'Team not found.' } };
+            const manager = t.isOwner || t.role !== 'Player';
+            if (!manager) return { status: 403, json: { message: 'Only the team Owner, Captain, Officers or Coaches can manage invites.' } };
+            return { json: this.teamInvites[t.id] ?? [] };
+        }
+
+        if ((m = path.match(/^\/Teams\/(\d+)\/invites\/(\d+)$/)) && method === 'DELETE') {
+            const list = this.teamInvites[Number(m[1])] ?? [];
+            const index = list.findIndex(x => x.inviteId === Number(m![2]));
+            if (index < 0) return { status: 404, json: { message: 'This invite was already answered or canceled.' } };
+            list.splice(index, 1);
+            return { json: { message: 'Invite canceled.' } };
         }
 
         if ((m = path.match(/^\/Teams\/(\d+)\/members\/([^/]+)$/)) && method === 'DELETE') {

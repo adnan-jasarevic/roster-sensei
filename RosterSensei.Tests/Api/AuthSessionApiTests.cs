@@ -208,7 +208,7 @@ public class AuthSessionApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.TooManyRequests, locking.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, rightPassword.StatusCode);
-        Assert.InRange(rightPassword.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
+        Assert.InRange(rightPassword.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromMinutes(14), TimeSpan.FromMinutes(15));
         using var body = JsonDocument.Parse(await rightPassword.Content.ReadAsStringAsync());
         Assert.Equal(429, body.RootElement.GetProperty("status").GetInt32());
         Assert.Contains("Too many wrong passwords", body.RootElement.GetProperty("detail").GetString());

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import axios from 'axios';
-import { FileUp, X } from 'lucide-react';
+import { Check, FileUp, X } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
-import { DEMO_FILE_TYPES, DEMO_PARSER_VERSION, DemoReadError, demoMapName, readDemo } from '../lib/demo-reader';
+import { DEMO_FILE_TYPES, demoMapName, readDemo } from '../lib/demo-reader';
 import { formatOneDecimal } from '../lib/match-stats';
 import type {
     ApplyDemoImportRequest,
@@ -37,6 +37,8 @@ interface CoachPick {
     name?: string;
     steamId?: string;
     label: string;
+    /** A team member with an unverified link to this Steam account, offered until confirmed. */
+    suggestion?: { userId: string; username: string };
 }
 
 const LEAVE_OUT = '';
@@ -74,7 +76,13 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
         const saved = (match.coaches ?? []).map(c => ({ userId: c.userId ?? undefined, name: c.userId ? undefined : c.displayName, steamId: c.steamId ?? undefined, label: c.displayName }));
         const fromDemo = preview.sides[side].coaches
             .filter(c => !saved.some(s => s.steamId === c.steamId || (c.userId && s.userId === c.userId)))
-            .map(c => ({ userId: c.userId ?? undefined, name: c.userId ? undefined : c.name, steamId: c.steamId, label: c.username ?? c.name }));
+            .map((c): CoachPick => ({
+                userId: c.userId ?? undefined,
+                name: c.userId ? undefined : c.name,
+                steamId: c.steamId,
+                label: c.username ?? c.name,
+                suggestion: !c.userId && c.suggestedUserId ? { userId: c.suggestedUserId, username: c.suggestedUsername ?? c.name } : undefined,
+            }));
         return [...saved, ...fromDemo];
     };
 
@@ -92,7 +100,7 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
         save.reset();
 
         try {
-            const status = await api.get<DemoImportStatus>('/DemoImport/status', { params: { parserVersion: DEMO_PARSER_VERSION } });
+            const status = await api.get<DemoImportStatus>('/DemoImport/status');
             if (status.data.paused) {
                 setError(status.data.message ?? 'Demo import is paused right now.');
                 return;
@@ -112,17 +120,7 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
             if (controller.signal.aborted) return;
             setStep({ kind: 'pick' });
             const message = failure instanceof Error ? failure.message : String(failure);
-            let paused: string | null = null;
-            if (failure instanceof DemoReadError && failure.patchVersion) {
-                // Lets the server pause imports for everyone if this looks like a CS2 update.
-                try {
-                    const report = await api.post<DemoImportStatus>(`/DemoImport/${teamId}/failures`, { parserVersion: DEMO_PARSER_VERSION, patchVersion: failure.patchVersion });
-                    paused = report.data.paused ? report.data.message : null;
-                } catch {
-                    // Reporting is best effort.
-                }
-            }
-            setError(paused ?? `Couldn't read this demo: ${message}`);
+            setError(`Couldn't read this demo: ${message}. If CS2 was just updated, the demo reader may need an update first. You can still enter stats by hand.`);
             return;
         } finally {
             if (reading.current === controller) reading.current = null;
@@ -144,6 +142,16 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
     const cancelReading = () => {
         reading.current?.abort();
         setStep({ kind: 'pick' });
+    };
+
+    const confirmCoach = (index: number) => {
+        const suggestion = coaches[index]?.suggestion;
+        if (!suggestion) return;
+        if (coaches.some(c => c.userId === suggestion.userId)) {
+            setCoaches(coaches.map((c, i) => (i === index ? { ...c, suggestion: undefined } : c)));
+            return;
+        }
+        setCoaches(coaches.map((c, i) => (i === index ? { userId: suggestion.userId, steamId: c.steamId, label: suggestion.username } : c)));
     };
 
     const addCoach = (value: string) => {
@@ -272,7 +280,11 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {ours.players.map(player => (
+                                    {ours.players.map(player => {
+                                        const suggested = player.suggestedUserId && player.canPlay && !links[player.steamId] && !Object.values(links).includes(player.suggestedUserId)
+                                            ? player.suggestedUserId
+                                            : null;
+                                        return (
                                         <tr key={player.steamId}>
                                             <th scope="row" className="border-b border-line px-3 py-2 text-left font-semibold whitespace-nowrap">{player.name}</th>
                                             <td className="border-b border-line px-3 py-2 text-right tabular-nums">{player.kills} / {player.deaths} / {player.assists}</td>
@@ -286,9 +298,24 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
                                                     options={linkOptions.filter(o => o.value === LEAVE_OUT || o.value === links[player.steamId] || !Object.values(links).includes(o.value))}
                                                     onChange={value => setLinks({ ...links, [player.steamId]: value })}
                                                 />
+                                                {suggested && (
+                                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+                                                        <span>Maybe {player.suggestedUsername} (unverified Steam link)</span>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="secondary"
+                                                            aria-label={`Link ${player.name} to ${player.suggestedUsername}`}
+                                                            leftIcon={<Check className="size-3.5" aria-hidden="true" />}
+                                                            onClick={() => setLinks({ ...links, [player.steamId]: suggested })}
+                                                        >
+                                                            Confirm
+                                                        </Button>
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -305,7 +332,18 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
                                     {coaches.map((coach, index) => (
                                         <li key={`${coach.userId ?? coach.steamId ?? coach.label}-${index}`} className="flex items-center gap-1 rounded border border-line bg-sunken py-1 pr-1 pl-2 text-xs text-fg">
                                             <span className="font-semibold">{coach.label}</span>
-                                            {!coach.userId && <span className="text-fg-subtle">(not on the team)</span>}
+                                            {!coach.userId && !coach.suggestion && <span className="text-fg-subtle">(not on the team)</span>}
+                                            {!coach.userId && coach.suggestion && (
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center gap-0.5 rounded px-1 py-0.5 text-fg-muted underline hover:bg-hover"
+                                                    aria-label={`Confirm coach ${coach.label} is ${coach.suggestion.username}`}
+                                                    onClick={() => confirmCoach(index)}
+                                                >
+                                                    <Check className="size-3" aria-hidden="true" />
+                                                    {coach.suggestion.username}? (unverified Steam link)
+                                                </button>
+                                            )}
                                             <button type="button" className="rounded p-0.5 hover:bg-hover" aria-label={`Remove coach ${coach.label}`} onClick={() => setCoaches(coaches.filter((_, i) => i !== index))}>
                                                 <X className="size-3.5" aria-hidden="true" />
                                             </button>

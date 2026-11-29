@@ -4,6 +4,7 @@ using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
 using RosterSensei.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -52,22 +53,49 @@ public class AuthService : IAuthService
     {
         var user = await _userManager.FindByEmailAsync(dto.Email);
         if (user == null)
-            return new LoginResult(LoginStatus.InvalidCredentials);
+            return new LoginResult(LoginStatus.WrongCredentials);
 
-        // Identity's lockout: after Lockout:MaxFailedAttempts wrong passwords in a row the account is locked
-        // for a while, whichever IP the guesses come from. Even the right password waits it out.
-        if (await _userManager.IsLockedOutAsync(user))
-            return LockedOut(user);
+        // A locked account isn't checked at all, so guesses during the lockout learn nothing.
+        // Even the right password waits it out.
+        if (user.LockoutEnd > _time.GetUtcNow())
+            return LockedOut(user.LockoutEnd.Value);
 
         if (!await _userManager.CheckPasswordAsync(user, dto.Password))
         {
-            await _userManager.AccessFailedAsync(user);
-            return await _userManager.IsLockedOutAsync(user) ? LockedOut(user) : new LoginResult(LoginStatus.InvalidCredentials);
+            var lockoutEnd = await RecordFailedLoginAsync(user.Id);
+            return lockoutEnd.HasValue ? LockedOut(lockoutEnd.Value) : new LoginResult(LoginStatus.WrongCredentials);
         }
 
-        await _userManager.ResetAccessFailedCountAsync(user);
+        if (user.AccessFailedCount > 0)
+        {
+            await _db.Users
+                .Where(u => u.Id == user.Id && u.AccessFailedCount > 0)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, 0));
+        }
+
         var refreshToken = await _refreshTokens.IssueAsync(user.Id);
         return new LoginResult(LoginStatus.Success, Session(user, refreshToken));
+    }
+
+    // Counts a wrong password and locks the account once the count reaches Lockout:MaxFailedAttempts, for
+    // Lockout:Minutes. Both steps are single UPDATE statements, so parallel guesses can't lose a count the
+    // way a read-then-save would. Returns the lockout end when this attempt started the lockout.
+    private async Task<DateTimeOffset?> RecordFailedLoginAsync(string userId)
+    {
+        var lockout = _userManager.Options.Lockout;
+
+        await _db.Users
+            .Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, u => u.AccessFailedCount + 1));
+
+        var lockoutEnd = _time.GetUtcNow().Add(lockout.DefaultLockoutTimeSpan);
+        var locked = await _db.Users
+            .Where(u => u.Id == userId && u.AccessFailedCount >= lockout.MaxFailedAccessAttempts)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.AccessFailedCount, 0)
+                .SetProperty(u => u.LockoutEnd, lockoutEnd));
+
+        return locked > 0 ? lockoutEnd : null;
     }
 
     public async Task<AuthSession?> RefreshAsync(string refreshToken)
@@ -90,9 +118,9 @@ public class AuthService : IAuthService
 
     public Task LogoutAsync(string refreshToken) => _refreshTokens.RevokeAsync(refreshToken);
 
-    private LoginResult LockedOut(AppUser user)
+    private LoginResult LockedOut(DateTimeOffset lockoutEnd)
     {
-        var retryAfter = user.LockoutEnd.HasValue ? user.LockoutEnd.Value - _time.GetUtcNow() : TimeSpan.Zero;
+        var retryAfter = lockoutEnd - _time.GetUtcNow();
         return new LoginResult(LoginStatus.LockedOut, RetryAfter: retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.FromSeconds(1));
     }
 

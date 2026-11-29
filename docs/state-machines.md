@@ -136,9 +136,9 @@ one of the same family.
 | Active or Replaced | Revoked | Logout, or a replaced token used again after the grace period (a reuse): every token of the family is revoked. | `RevokeAsync`, `RotateAsync` |
 | any | (deleted) | Expired. Deleted hourly by `RefreshTokenCleanupService`. | `DeleteExpiredAsync` |
 
-Expired and revoked tokens are refused (401) and the cookie is cleared. Login also has Identity's
+Expired and revoked tokens are refused (401) and the cookie is cleared. Login also has a
 lockout: `Lockout:MaxFailedAttempts` (5) wrong passwords in a row lock the account for `Lockout:Minutes`
-(5), answered with 429. Tests: `RefreshTokenTests`, `AuthSessionApiTests`.
+(15), answered with 429. The count goes up in one UPDATE, so parallel guesses can't get extra tries. Tests: `RefreshTokenTests`, `AuthSessionApiTests`.
 
 ### Notification
 

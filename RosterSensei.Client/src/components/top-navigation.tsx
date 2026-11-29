@@ -7,6 +7,7 @@ import api from '../services/api';
 import { getApiErrorMessage } from '../services/errors';
 import { useTheme } from '../theme/theme-context';
 import { cx } from '../lib/cx';
+import { formatExpiresIn } from '../lib/format';
 import { describeNotification, type NotificationView } from '../lib/notifications';
 import { type AppNotification, type Team, type TeamInvite, roleLabel } from '../types';
 import { LogoMark } from './brand/logo';
@@ -225,6 +226,7 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
                                             <div className="min-w-0">
                                                 <h4 className="font-bold break-words text-fg">{invite.teamName}</h4>
                                                 <p className="text-sm text-fg-muted">Invited by <span className="font-medium text-fg">{invite.senderUsername}</span></p>
+                                                <p className="text-xs text-fg-subtle">{formatExpiresIn(invite.expiresAt)}</p>
                                             </div>
                                             <div className="flex shrink-0 gap-2">
                                                 <Button size="sm" onClick={() => handleInviteResponse(invite, true)} loading={isResponding} aria-label={`Accept invite to ${invite.teamName}`}>

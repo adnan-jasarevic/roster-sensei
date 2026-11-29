@@ -17,10 +17,10 @@ public class DemoImportController : ApiControllerBase
         _demoImportService = demoImportService;
     }
 
-    // GET: /api/DemoImport/status?parserVersion=demoparser2%200.42.3
+    // GET: /api/DemoImport/status
     [HttpGet("status")]
-    public async Task<IActionResult> GetStatus([FromQuery] string parserVersion)
-        => ToActionResult(await _demoImportService.GetStatusAsync(parserVersion ?? string.Empty));
+    public IActionResult GetStatus()
+        => ToActionResult(_demoImportService.GetStatus());
 
     // POST: /api/DemoImport/{teamId}/{matchId}/preview
     [HttpPost("{teamId}/{matchId}/preview")]
@@ -31,9 +31,4 @@ public class DemoImportController : ApiControllerBase
     [HttpPost("{teamId}/{matchId}")]
     public async Task<IActionResult> Apply(int teamId, int matchId, [FromBody] ApplyDemoImportDto dto)
         => ToActionResult(await _demoImportService.ApplyAsync(UserId, teamId, matchId, dto));
-
-    // POST: /api/DemoImport/{teamId}/failures
-    [HttpPost("{teamId}/failures")]
-    public async Task<IActionResult> ReportReadFailure(int teamId, [FromBody] DemoReadFailureDto dto)
-        => ToActionResult(await _demoImportService.ReportReadFailureAsync(UserId, teamId, dto));
 }

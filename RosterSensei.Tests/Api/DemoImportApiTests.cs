@@ -40,7 +40,7 @@ public class DemoImportApiTests : IDisposable
     {
         var client = await _api.SignedInClientAsync("alice");
 
-        var status = await client.GetFromJsonAsync<DemoImportStatusDto>("/api/DemoImport/status?parserVersion=demoparser2%200.42.3");
+        var status = await client.GetFromJsonAsync<DemoImportStatusDto>("/api/DemoImport/status");
 
         Assert.False(status!.Paused);
     }

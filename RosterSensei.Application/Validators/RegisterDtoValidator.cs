@@ -11,7 +11,8 @@ public class RegisterDtoValidator : AbstractValidator<RegisterDto>
         RuleFor(d => d.Email)
             .NotEmpty().WithMessage("The email is required.")
             .EmailAddress().WithMessage("Enter a valid email address.")
-            .MaximumLength(256).WithMessage("The email cannot exceed 256 characters.");
+            .MaximumLength(256).WithMessage("The email cannot exceed 256 characters.")
+            .Must(email => !SeedAccounts.IsSeedEmail(email)).WithMessage("This email domain is reserved.");
 
         RuleFor(d => d.Username)
             .NotEmpty().WithMessage("The username is required.")

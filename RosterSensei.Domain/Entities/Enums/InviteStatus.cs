@@ -5,5 +5,6 @@ public enum InviteStatus
     Pending = 0,
     Accepted = 1,
     Declined = 2,
-    Canceled = 3
+    Canceled = 3,
+    Expired = 4
 }

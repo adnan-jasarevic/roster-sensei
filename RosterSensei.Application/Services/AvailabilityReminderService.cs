@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Domain.Entities;
@@ -12,6 +12,8 @@ public class AvailabilityReminderService : IAvailabilityReminderService
 {
     // Players looked at per query in the weekly pass, to keep each query's list of IDs small.
     private const int UsersPerBatch = 500;
+
+    private const string RemindForbiddenMessage = "Only the Owner, Captain, Officers and Coaches can remind players.";
 
     private static readonly string CooldownMessage =
         $"Players were already reminded about this week in the last {AvailabilityReminders.NudgeCooldown.TotalHours:0} hours.";
@@ -112,23 +114,33 @@ public class AvailabilityReminderService : IAvailabilityReminderService
             return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
 
         var now = Now;
-        if (!await _notifications.TryClaimNudgeAsync(teamId, weekStart, userId, now, now - AvailabilityReminders.NudgeCooldown))
-            return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
-
         var sentBy = usernames.GetValueOrDefault(userId, string.Empty);
-        foreach (var player in targets)
+
+        // The claim and the reminders are saved together, and only while the sender is still a manager.
+        var write = await _teams.WriteAsManagerAsync(teamId, userId, async () =>
         {
-            // One per player, team and week: a second reminder brings the first back as new instead of adding another.
-            await _notifications.AddOrRenewAsync(new Notification
+            if (!await _notifications.TryClaimNudgeAsync(teamId, weekStart, userId, now, now - AvailabilityReminders.NudgeCooldown))
+                return false;
+
+            foreach (var player in targets)
             {
-                UserId = player.UserId,
-                TeamId = teamId,
-                Type = NotificationType.AvailabilityNudge,
-                Key = AvailabilityReminders.NudgeKey(teamId, weekStart),
-                Data = NotificationData.Write(new() { ["weekStart"] = WeekText(weekStart), ["sentBy"] = sentBy }),
-                CreatedAt = now
-            });
-        }
+                // One per player, team and week: a second reminder brings the first back as new instead of adding another.
+                await _notifications.AddOrRenewAsync(new Notification
+                {
+                    UserId = player.UserId,
+                    TeamId = teamId,
+                    Type = NotificationType.AvailabilityNudge,
+                    Key = AvailabilityReminders.NudgeKey(teamId, weekStart),
+                    Data = NotificationData.Write(new() { ["weekStart"] = WeekText(weekStart), ["sentBy"] = sentBy }),
+                    CreatedAt = now
+                });
+            }
+            return true;
+        });
+        if (!write.Done)
+            return ManagerWriteResults.Failure<AvailabilityRemindersSentDto>(write.Outcome, RemindForbiddenMessage);
+        if (!write.Value)
+            return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
 
         var (after, _) = await StatusAsync(teamId, weekStart);
         return Result<AvailabilityRemindersSentDto>.SuccessResult(new AvailabilityRemindersSentDto { Reminded = targets.Count, Status = after });
@@ -142,7 +154,7 @@ public class AvailabilityReminderService : IAvailabilityReminderService
 
         var member = await _teams.GetTeamMemberAsync(teamId, userId, cancellationToken);
         if (member == null || !member.CanManageTeam)
-            return ("Only the Owner, Captain, Officers and Coaches can remind players.", ErrorType.Forbidden);
+            return (RemindForbiddenMessage, ErrorType.Forbidden);
 
         // A day of slack either side of the UTC date, for every time zone's idea of "today".
         var today = DateOnly.FromDateTime(Now);

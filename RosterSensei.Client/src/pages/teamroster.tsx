@@ -1,9 +1,10 @@
 ﻿import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRightLeft, EllipsisVertical, Gamepad2, LogOut, MailPlus, Shield, ShieldAlert, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+import { ArrowRightLeft, EllipsisVertical, Gamepad2, LogOut, MailPlus, MailX, Shield, ShieldAlert, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
-import { useResource, type ResourceLoader } from '../hooks/use-resource';
-import { TEAM_ROLES, type Team, type TeamMember, type TeamRole, canManageTeam, canReceiveOwnership } from '../types';
+import { useResource, type Resource, type ResourceLoader } from '../hooks/use-resource';
+import { TEAM_ROLES, type Team, type TeamMember, type TeamPendingInvite, type TeamRole, canManageTeam, canReceiveOwnership } from '../types';
+import { formatExpiresIn } from '../lib/format';
 import { OwnerBadge, RoleBadge } from '../components/domain-badges';
 import { useLayoutContext } from '../components/layout-context';
 import PageHeader, { PageContainer } from '../components/page-header';
@@ -63,12 +64,21 @@ function RosterContent({ team }: { team: Team }) {
     );
     const { data: members, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load team members.');
 
+    // Only managers may list invites; for everyone else the request is skipped.
+    const canInvite = canManageTeam(team);
+    const loadInvites = useCallback<ResourceLoader<TeamPendingInvite[]>>(
+        signal => canInvite
+            ? api.get<TeamPendingInvite[]>(`/Teams/${team.id}/invites`, { signal }).then(response => response.data)
+            : Promise.resolve([]),
+        [team.id, canInvite],
+    );
+    const invites = useResource(loadInvites, 'Failed to load pending invites.');
+
     const [dialog, setDialog] = useState<Dialog>(NO_DIALOG);
     // The request of whichever confirmation or role dialog is open. The invite dialog keeps its own.
     const action = useAction();
 
     const isOwner = team.isOwner;
-    const canInvite = canManageTeam(team);
 
     // Focus returns to a removed player's menu button when the dialog closes, and the button then
     // disappears with their row once the list refreshes. Keep keyboard users in the page.
@@ -200,7 +210,7 @@ function RosterContent({ team }: { team: Team }) {
                                                         </a>
                                                     )}
                                                 </p>
-                                                <p className="truncate text-xs text-fg-subtle">{member.email}</p>
+                                                {member.email && <p className="truncate text-xs text-fg-subtle">{member.email}</p>}
                                             </div>
                                         </div>
                                     </td>
@@ -244,6 +254,8 @@ function RosterContent({ team }: { team: Team }) {
                     </table>
                 )}
             </Card>
+
+            {canInvite && <PendingInvites teamId={team.id} resource={invites} />}
 
             <Card className="mt-6">
                 <CardHeader title="Team settings" />
@@ -294,7 +306,7 @@ function RosterContent({ team }: { team: Team }) {
                     onClose={closeDialog}
                     onInvited={email => {
                         toast.success(`Invite sent to ${email}.`);
-                        reload();
+                        invites.reload();
                     }}
                 />
             )}
@@ -409,6 +421,67 @@ function RosterSkeleton() {
     );
 }
 
+interface PendingInvitesProps {
+    teamId: number;
+    resource: Resource<TeamPendingInvite[]>;
+}
+
+// The team's open invites. Each one can be canceled until it is answered or expires.
+function PendingInvites({ teamId, resource }: PendingInvitesProps) {
+    const { data, error, isLoading, reload } = resource;
+    const toast = useToast();
+    const cancel = useAction();
+    const [cancelingId, setCancelingId] = useState<number | null>(null);
+
+    const cancelInvite = async (invite: TeamPendingInvite) => {
+        if (cancel.isRunning) return;
+        setCancelingId(invite.inviteId);
+        const result = await cancel.run(() => api.delete(`/Teams/${teamId}/invites/${invite.inviteId}`), 'Failed to cancel the invite.');
+        setCancelingId(null);
+        // Refresh either way: a failure usually means it was just answered, and the list may now be empty.
+        reload();
+        if (result.ok) toast.success(`Canceled the invite to ${invite.email}.`);
+        else if (!result.ignored) toast.error(result.message);
+    };
+
+    if (isLoading || (!error && (!data || data.length === 0))) return null;
+
+    return (
+        <Card className="mt-6 overflow-hidden">
+            <CardHeader title="Pending invites" />
+            {error && !data && <div className="px-5 pb-4"><Alert tone="danger">{error}</Alert></div>}
+            {data && data.length > 0 && (
+                <ul className="divide-y divide-line border-t border-line">
+                    {data.map(invite => (
+                        <li key={invite.inviteId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0">
+                                <p className="truncate font-semibold text-fg">{invite.username}</p>
+                                <p className="truncate text-xs text-fg-subtle">{invite.email}</p>
+                                <p className="text-xs text-fg-subtle">
+                                    Invited by {invite.senderUsername} · <time dateTime={invite.expiresAt} title={new Date(invite.expiresAt).toLocaleString()}>{formatExpiresIn(invite.expiresAt)}</time>
+                                </p>
+                            </div>
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                className="shrink-0"
+                                onClick={() => cancelInvite(invite)}
+                                loading={cancelingId === invite.inviteId}
+                                loadingText="Canceling..."
+                                disabled={cancel.isRunning && cancelingId !== invite.inviteId}
+                                aria-label={`Cancel invite to ${invite.email}`}
+                                leftIcon={<MailX className="size-4" aria-hidden="true" />}
+                            >
+                                Cancel invite
+                            </Button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Card>
+    );
+}
+
 interface InviteDialogProps {
     teamId: number;
     onClose: () => void;
@@ -451,7 +524,7 @@ function InviteDialog({ teamId, onClose, onInvited }: InviteDialogProps) {
         >
             <form id="invite-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
                 {send.error && <Alert tone="danger">{send.error}</Alert>}
-                <Field label="Email address" hint="They'll see the invite the next time they open Roster Sensei.">
+                <Field label="Email address" hint="They'll see the invite the next time they open Roster Sensei. It expires after 3 days.">
                     <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="player@example.com" autoComplete="off" required data-autofocus />
                 </Field>
             </form>

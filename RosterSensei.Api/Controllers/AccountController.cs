@@ -32,7 +32,6 @@ public class AccountController : ApiControllerBase
     // Not cancelled when the browser goes away: the one-time sign-in is already used up by then,
     // so finishing the link is better than leaving the user to start over.
     [HttpPost("steam/sign-in/complete")]
-    [EnableRateLimiting(RateLimits.Steam)]
     public async Task<IActionResult> CompleteSteamSignIn([FromBody] CompleteSteamSignInDto dto)
         => ToActionResult(await _accountService.CompleteSteamSignInAsync(UserId, dto));
 

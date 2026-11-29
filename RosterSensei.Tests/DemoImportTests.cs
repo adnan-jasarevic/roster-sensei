@@ -145,6 +145,67 @@ public class DemoImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Preview_only_suggests_members_whose_Steam_link_is_unverified()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        _db.SetSteamId(_coach, "76561197995658520", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+
+        var preview = (await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = Scrim() })).Data!;
+
+        Assert.Equal(1, preview.OurSide);
+        var muciek = preview.Sides[1].Players[1];
+        Assert.Null(muciek.UserId);
+        Assert.Null(muciek.Username);
+        Assert.Equal(_muciek, muciek.SuggestedUserId);
+        Assert.Equal("muciek", muciek.SuggestedUsername);
+        var maze = preview.Sides[1].Players[0];
+        Assert.Equal(_maze, maze.UserId);
+        Assert.Null(maze.SuggestedUserId);
+
+        var kairi = preview.Sides[1].Coaches[0];
+        Assert.Null(kairi.UserId);
+        Assert.Equal(_coach, kairi.SuggestedUserId);
+        Assert.Null(preview.Coaches[0].UserId);
+        Assert.Equal("COACH Kairi", preview.Coaches[0].DisplayName);
+    }
+
+    [Fact]
+    public async Task Import_without_picks_leaves_out_players_whose_Steam_link_is_unverified()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+
+        var match = await Import(matchId);
+
+        Assert.Equal(new[] { _maze, _altekz }.OrderBy(x => x), match.Lineup.Select(p => p.UserId).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task Import_links_an_unverified_player_once_the_importer_confirms_them()
+    {
+        _db.SetSteamId(_muciek, "76561198259230534", verified: false);
+        var matchId = AddMatch(maps: "Mirage");
+        var version = (await Match(matchId)).Version;
+
+        var result = await _db.DemoImportService().ApplyAsync(_owner, _teamId, matchId, new ApplyDemoImportDto
+        {
+            Demo = Scrim(),
+            OurSide = 1,
+            MapOrder = 1,
+            Version = version,
+            Players = new()
+            {
+                new DemoPlayerLinkDto { SteamId = "76561198212412773", UserId = _maze },
+                new DemoPlayerLinkDto { SteamId = "76561198259230534", UserId = _muciek }
+            }
+        });
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(92.8m, result.Data!.Lineup.Single(p => p.UserId == _muciek).Adr);
+    }
+
+    [Fact]
     public async Task Preview_has_no_side_when_nobody_from_the_team_is_in_the_demo()
     {
         var matchId = AddMatch();
@@ -427,48 +488,25 @@ public class DemoImportTests : IDisposable
     }
 
     [Fact]
-    public async Task A_read_failure_on_a_newer_patch_pauses_that_parser_version()
+    public async Task The_server_switch_pauses_import_for_every_team()
     {
         var matchId = AddMatch();
-        await Import(matchId);
-        var service = _db.DemoImportService();
+        Assert.False(_db.DemoImportService().GetStatus().Data!.Paused);
 
-        // A broken file on a patch already imported from doesn't pause anything.
-        var sameP = await service.ReportReadFailureAsync(_owner, _teamId, new DemoReadFailureDto { ParserVersion = Parser, PatchVersion = 14175 });
-        Assert.False(sameP.Data!.Paused);
+        _db.DemoImportSwitch.IsPaused = true;
 
-        var newer = await _db.DemoImportService().ReportReadFailureAsync(_owner, _teamId, new DemoReadFailureDto { ParserVersion = Parser, PatchVersion = 14200 });
-        Assert.True(newer.Data!.Paused);
-        Assert.True((await _db.DemoImportService().GetStatusAsync(Parser)).Data!.Paused);
+        var status = _db.DemoImportService().GetStatus().Data!;
+        Assert.True(status.Paused);
+        Assert.Equal(DemoImportService.PausedMessage, status.Message);
+        var preview = await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = Scrim() });
+        Assert.Equal(DemoImportService.PausedMessage, preview.ErrorMessage);
+        var apply = await _db.DemoImportService().ApplyAsync(_owner, _teamId, matchId,
+            new ApplyDemoImportDto { Demo = Scrim(), MapOrder = 1, OurSide = 0, Version = 1 });
+        Assert.Equal(DemoImportService.PausedMessage, apply.ErrorMessage);
 
-        var other = AddMatch();
-        var refused = await _db.DemoImportService().PreviewAsync(_owner, _teamId, other, new PreviewDemoImportDto { Demo = Scrim(fingerprint: new string('c', 64)) });
-        Assert.Equal(DemoImportService.PausedMessage, refused.ErrorMessage);
+        _db.DemoImportSwitch.IsPaused = false;
 
-        // A new release with an updated parser starts unpaused.
-        Assert.False((await _db.DemoImportService().GetStatusAsync("demoparser2 0.43.0")).Data!.Paused);
-    }
-
-    [Fact]
-    public async Task Reporting_a_failure_twice_at_once_keeps_one_pause()
-    {
-        await Import(AddMatch());
-        var report = new DemoReadFailureDto { ParserVersion = Parser, PatchVersion = 15000 };
-
-        await Task.WhenAll(
-            _db.DemoImportService().ReportReadFailureAsync(_owner, _teamId, report),
-            _db.DemoImportService().ReportReadFailureAsync(_owner, _teamId, report));
-
-        using var context = _db.CreateContext();
-        Assert.Equal(1, await context.DemoParserStatuses.CountAsync());
-    }
-
-    [Fact]
-    public async Task Only_team_managers_can_report_failures()
-    {
-        var result = await _db.DemoImportService().ReportReadFailureAsync(_player, _teamId, new DemoReadFailureDto { ParserVersion = Parser, PatchVersion = 1 });
-
-        Assert.Equal(Application.Common.ErrorType.Forbidden, result.ErrorType);
+        Assert.True((await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = Scrim() })).Success);
     }
 
     [Theory]

@@ -1,4 +1,4 @@
-using RosterSensei.Application.Interfaces;
+﻿using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Services;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
@@ -29,17 +29,44 @@ public sealed class TestDatabase : IDisposable
     public AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
 
+    // Runs once, just before the next manager write starts, as if another request changed the team
+    // between the service's own role check and its save.
+    public Action? BeforeNextManagerWrite { get; set; }
+
+    private ITeamRepository Teams(AppDbContext context) =>
+        RaceTeamRepository.Wrap(new TeamRepository(context), () =>
+        {
+            var action = BeforeNextManagerWrite;
+            BeforeNextManagerWrite = null;
+            action?.Invoke();
+        });
+
+    public void SetRole(int teamId, string userId, TeamRole role)
+    {
+        using var context = CreateContext();
+        context.TeamMembers.Single(m => m.TeamId == teamId && m.UserId == userId).Role = role;
+        context.SaveChanges();
+    }
+
+    public void RemoveMember(int teamId, string userId)
+    {
+        using var context = CreateContext();
+        context.TeamMembers.Remove(context.TeamMembers.Single(m => m.TeamId == teamId && m.UserId == userId));
+        context.SaveChanges();
+    }
+
     // Services get a fresh context each time, like one HTTP request in the API.
     public TeamService TeamService()
     {
         var context = CreateContext();
-        return new TeamService(new TeamRepository(context), new FakeIdentityService(context));
+        return new TeamService(Teams(context), new FakeIdentityService(context), Time);
     }
 
     // Steam stand-ins shared by every service this database hands out.
     public FakeSteamOpenIdVerifier SteamOpenId { get; } = new();
     public FakeSteamProfiles SteamProfiles { get; } = new();
     public FakeTime Time { get; } = new();
+    public FakeDemoImportSwitch DemoImportSwitch { get; } = new();
     public const string FrontendOrigin = "http://localhost:5173";
 
     public SteamSignInStateStore SteamStates() => new(CreateContext(), Time);
@@ -63,44 +90,46 @@ public sealed class TestDatabase : IDisposable
     public DemoImportService DemoImportService()
     {
         var context = CreateContext();
-        return new DemoImportService(new MatchRepository(context), new TeamRepository(context), new DemoImportRepository(context), new FakeIdentityService(context), Time);
+        return new DemoImportService(new MatchRepository(context), Teams(context), new DemoImportRepository(context), new FakeIdentityService(context), DemoImportSwitch, Time);
     }
 
-    public void SetSteamId(string userId, string steamId)
+    public void SetSteamId(string userId, string steamId, bool verified = true)
     {
         using var context = CreateContext();
-        context.Users.Single(u => u.Id == userId).SteamId = steamId;
+        var user = context.Users.Single(u => u.Id == userId);
+        user.SteamId = steamId;
+        user.SteamVerified = verified;
         context.SaveChanges();
     }
 
     public MatchService MatchService()
     {
         var context = CreateContext();
-        return new MatchService(new MatchRepository(context), new TeamRepository(context), new FakeIdentityService(context));
+        return new MatchService(new MatchRepository(context), Teams(context), new FakeIdentityService(context));
     }
 
     public TeamEventService EventService()
     {
         var context = CreateContext();
-        return new TeamEventService(new TeamEventRepository(context), new TeamRepository(context));
+        return new TeamEventService(new TeamEventRepository(context), Teams(context));
     }
 
     public TeamEventTypeService EventTypeService()
     {
         var context = CreateContext();
-        return new TeamEventTypeService(new TeamEventTypeRepository(context), new TeamRepository(context));
+        return new TeamEventTypeService(new TeamEventTypeRepository(context), Teams(context));
     }
 
     public TeamOffDayService OffDayService()
     {
         var context = CreateContext();
-        return new TeamOffDayService(new TeamOffDayRepository(context), new TeamRepository(context));
+        return new TeamOffDayService(new TeamOffDayRepository(context), Teams(context));
     }
 
     public AvailabilityService AvailabilityService()
     {
         var context = CreateContext();
-        return new AvailabilityService(new AvailabilityRepository(context), new TeamRepository(context), Time);
+        return new AvailabilityService(new AvailabilityRepository(context), Teams(context), Time);
     }
 
     public NotificationService NotificationService() => new(new NotificationRepository(CreateContext()), Time);
@@ -108,13 +137,13 @@ public sealed class TestDatabase : IDisposable
     public AvailabilityReminderService ReminderService()
     {
         var context = CreateContext();
-        return new AvailabilityReminderService(new NotificationRepository(context), new AvailabilityRepository(context), new TeamRepository(context), Time);
+        return new AvailabilityReminderService(new NotificationRepository(context), new AvailabilityRepository(context), Teams(context), Time);
     }
 
     public MapPoolService MapPoolService()
     {
         var context = CreateContext();
-        return new MapPoolService(new MapRatingRepository(context), new TeamRepository(context));
+        return new MapPoolService(new MapRatingRepository(context), Teams(context));
     }
 
     // The ID of the team's type made from the given premade type.
@@ -208,12 +237,12 @@ public sealed class TestDatabase : IDisposable
                 .ToDictionary(u => u.Id, u => u.UserName ?? string.Empty));
         }
 
-        public Task<Dictionary<string, string>> GetUserIdsBySteamIdsAsync(IEnumerable<string> steamIds)
+        public Task<Dictionary<string, SteamAccountLink>> GetUserIdsBySteamIdsAsync(IEnumerable<string> steamIds)
         {
             var ids = steamIds.ToList();
             return Task.FromResult(_context.Users
                 .Where(u => u.SteamId != null && ids.Contains(u.SteamId))
-                .ToDictionary(u => u.SteamId!, u => u.Id));
+                .ToDictionary(u => u.SteamId!, u => new SteamAccountLink(u.Id, u.SteamVerified)));
         }
     }
 }

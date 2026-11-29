@@ -10,7 +10,7 @@ public record AuthSession(AuthResponseDto Response, string RefreshToken, DateTim
 public enum LoginStatus
 {
     Success,
-    InvalidCredentials,
+    WrongCredentials,
     // Too many wrong passwords in a row; RetryAfter says for how long.
     LockedOut
 }

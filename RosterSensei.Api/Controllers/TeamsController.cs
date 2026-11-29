@@ -64,6 +64,14 @@ public class TeamsController : ApiControllerBase
     public async Task<IActionResult> GetMyPendingInvites()
         => Ok(await _teamService.GetMyPendingInvitesAsync(UserId));
 
+    [HttpGet("{teamId}/invites")]
+    public async Task<IActionResult> GetTeamInvites(int teamId, CancellationToken cancellationToken)
+        => ToActionResult(await _teamService.GetTeamInvitesAsync(teamId, UserId, cancellationToken));
+
+    [HttpDelete("{teamId}/invites/{inviteId}")]
+    public async Task<IActionResult> CancelInvite(int teamId, int inviteId)
+        => ToMessageResult(await _teamService.CancelInviteAsync(teamId, UserId, inviteId));
+
     [HttpPost("invites/{inviteId}/respond")]
     public async Task<IActionResult> RespondToInvite(int inviteId, [FromBody] bool isAccepted)
         => ToMessageResult(await _teamService.RespondToInviteAsync(inviteId, UserId, isAccepted));
