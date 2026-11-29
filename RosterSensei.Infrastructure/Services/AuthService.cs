@@ -3,6 +3,7 @@ using RosterSensei.Application.Interfaces;
 using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -37,18 +38,57 @@ public class AuthService : IAuthService
         return result.Errors.Select(e => new AuthError(e.Code, e.Description)).ToList();
     }
 
-    public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
+    // After this many wrong passwords in a row the account is locked for LockoutDuration.
+    public const int MaxFailedLogins = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    public async Task<LoginResult> LoginAsync(LoginDto dto)
     {
         var user = await _userManager.FindByEmailAsync(dto.Email);
+        if (user == null)
+            return new LoginResult(LoginStatus.WrongCredentials);
 
-        if (user == null || !await _userManager.CheckPasswordAsync(user, dto.Password))
-            return null;
+        // A locked account isn't checked at all, so guesses during the lockout learn nothing.
+        if (user.LockoutEnd > DateTimeOffset.UtcNow)
+            return new LoginResult(LoginStatus.LockedOut);
 
-        return new AuthResponseDto
+        if (!await _userManager.CheckPasswordAsync(user, dto.Password))
+        {
+            var locked = await RecordFailedLoginAsync(user.Id);
+            return new LoginResult(locked ? LoginStatus.LockedOut : LoginStatus.WrongCredentials);
+        }
+
+        if (user.AccessFailedCount > 0)
+        {
+            await _db.Users
+                .Where(u => u.Id == user.Id && u.AccessFailedCount > 0)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, 0));
+        }
+
+        return new LoginResult(LoginStatus.Success, new AuthResponseDto
         {
             Token = GenerateJwtToken(user),
             Username = user.UserName!
-        };
+        });
+    }
+
+    // Counts a wrong password and locks the account once the count reaches MaxFailedLogins. Both steps
+    // are single UPDATE statements, so parallel guesses can't lose a count the way a read-then-save would.
+    // Returns true when this attempt started the lockout.
+    private async Task<bool> RecordFailedLoginAsync(string userId)
+    {
+        await _db.Users
+            .Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, u => u.AccessFailedCount + 1));
+
+        var lockoutEnd = DateTimeOffset.UtcNow.Add(LockoutDuration);
+        var locked = await _db.Users
+            .Where(u => u.Id == userId && u.AccessFailedCount >= MaxFailedLogins)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.AccessFailedCount, 0)
+                .SetProperty(u => u.LockoutEnd, lockoutEnd));
+
+        return locked > 0;
     }
 
     private string GenerateJwtToken(AppUser user)
