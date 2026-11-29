@@ -123,7 +123,7 @@ The tools are only switched on in Development (`MasterTester:Enabled` in `appset
 dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --project RosterSensei.Api
 ```
 
-The tester account's email must also be confirmed. The app doesn't send confirmation emails yet, so set it in the database:
+The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
 
 ```sql
 UPDATE AspNetUsers SET EmailConfirmed = 1 WHERE Email = '<tester account email>';
