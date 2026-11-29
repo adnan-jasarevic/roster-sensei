@@ -70,7 +70,8 @@ public class MatchRepository : IMatchRepository
 
     public async Task<LineupWriteOutcome> ReplaceLineupAsync(int teamId, int matchId, List<MatchParticipation> lineup, bool requireFinished = false)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        // Joins a manager write's transaction when there is one.
+        await using var transaction = await _context.Database.BeginOrJoinTransactionAsync();
         try
         {
             // Writing the match row (to its own value) takes its row lock until commit, so two
@@ -114,7 +115,8 @@ public class MatchRepository : IMatchRepository
             _context.Set<MatchParticipation>().AddRange(lineup);
             await _context.SaveChangesAsync();
 
-            await transaction.CommitAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return LineupWriteOutcome.Done;
         }
         // A duplicate player (refused by the unique index) or a deadlock: nothing was saved.

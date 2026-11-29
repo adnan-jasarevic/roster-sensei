@@ -1,5 +1,6 @@
 ﻿using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
+using System.Data;
 
 namespace RosterSensei.Application.Interfaces;
 
@@ -18,6 +19,12 @@ public interface ITeamRepository
     Task<List<Match>> GetTeamMatchesAsync(int teamId, CancellationToken cancellationToken = default);
     Task<List<(TeamMember Member, string Email, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default);
     Task<TeamMember?> GetTeamMemberAsync(int teamId, string userId, CancellationToken cancellationToken = default);
+
+    // Runs a write for a manager (the Owner, or a Captain, Officer or Coach) in one transaction that first
+    // checks and locks userId's membership, so a demotion or removal can't land between the check and the write.
+    // Rejected: userId isn't a manager of the team (any more), and write didn't run.
+    // Conflict: the transaction lost a race (for example a deadlock) and nothing was saved.
+    Task<ManagerWrite<T>> WriteAsManagerAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel = null);
 
     // Sets a member's role, only while ownerId still owns the team.
     // Rejected: the team already has a Captain. Conflict: ownership changed or the member left meanwhile.

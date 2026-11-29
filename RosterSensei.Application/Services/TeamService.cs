@@ -70,6 +70,8 @@ public class TeamService : ITeamService
         }).ToList();
     }
 
+    private const string InviteForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can invite new players.";
+
     public async Task<Result<string>> InviteMemberAsync(int teamId, string senderUserId, string targetEmail)
     {
         var (exists, targetUserId) = await _identityService.CheckUserExistsAndGetIdAsync(targetEmail);
@@ -81,7 +83,7 @@ public class TeamService : ITeamService
 
         var sender = await _teamRepository.GetTeamMemberAsync(teamId, senderUserId);
         if (sender == null || !sender.CanManageTeam)
-            return Result<string>.Forbidden("Only the team Owner, Captain, Officers or Coaches can invite new players.");
+            return Result<string>.Forbidden(InviteForbiddenMessage);
 
         var existingMember = await _teamRepository.GetTeamMemberAsync(teamId, targetUserId);
         if (existingMember != null)
@@ -101,7 +103,10 @@ public class TeamService : ITeamService
             CreatedAt = DateTime.UtcNow
         };
 
-        if (!await _teamRepository.CreateInviteAsync(invite))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, senderUserId, () => _teamRepository.CreateInviteAsync(invite));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, InviteForbiddenMessage);
+        if (!write.Value)
             return Result<string>.Failure("An active invite has already been sent to this user.");
 
         return Result<string>.SuccessResult("Invite sent successfully.");

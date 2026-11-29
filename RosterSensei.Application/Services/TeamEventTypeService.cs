@@ -1,7 +1,8 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Domain.Entities;
+using System.Data;
 
 namespace RosterSensei.Application.Services;
 
@@ -46,7 +47,7 @@ public class TeamEventTypeService : ITeamEventTypeService
             return Result<TeamEventTypeDto>.Forbidden(ManageForbiddenMessage);
 
         var type = new TeamEventType { TeamId = teamId, Name = dto.Name.Trim(), Color = NormalizeColor(dto.Color) };
-        return await AddAsync(teamId, type);
+        return await AddAsync(userId, teamId, type);
     }
 
     public async Task<Result<TeamEventTypeDto>> AddPresetAsync(string userId, int teamId, string preset)
@@ -63,7 +64,7 @@ public class TeamEventTypeService : ITeamEventTypeService
 
         var type = EventTypeCatalog.Create(parsed);
         type.TeamId = teamId;
-        return await AddAsync(teamId, type, types);
+        return await AddAsync(userId, teamId, type, types);
     }
 
     public async Task<Result<TeamEventTypeDto>> UpdateAsync(string userId, int teamId, int typeId, SaveTeamEventTypeDto dto)
@@ -83,7 +84,10 @@ public class TeamEventTypeService : ITeamEventTypeService
             return Result<TeamEventTypeDto>.Failure(DuplicateNameMessage(name));
 
         var color = NormalizeColor(dto.Color);
-        var outcome = await _typeRepository.UpdateAsync(teamId, typeId, name, color);
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _typeRepository.UpdateAsync(teamId, typeId, name, color));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<TeamEventTypeDto>(write.Outcome, ManageForbiddenMessage);
+        var outcome = write.Value;
         if (outcome == WriteOutcome.Rejected)
             return Result<TeamEventTypeDto>.NotFound("Event type was not found. It may have just been removed.");
         if (outcome == WriteOutcome.Conflict)
@@ -105,7 +109,12 @@ public class TeamEventTypeService : ITeamEventTypeService
         if (type.IsOther)
             return Result<string>.Failure(OtherLockedMessage);
 
-        return await _typeRepository.DeleteAsync(teamId, typeId) switch
+        // Serializable, which the type removal needs; see TeamEventTypeRepository.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _typeRepository.DeleteAsync(teamId, typeId), IsolationLevel.Serializable);
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, ManageForbiddenMessage);
+
+        return write.Value switch
         {
             WriteOutcome.Done => Result<string>.SuccessResult($"{type.Name} removed. Its events are now under Other."),
             WriteOutcome.Rejected => Result<string>.NotFound("Event type was not found. It may have just been removed."),
@@ -118,7 +127,10 @@ public class TeamEventTypeService : ITeamEventTypeService
         if (!await CanManageAsync(teamId, userId))
             return Result<string>.Forbidden(ManageForbiddenMessage);
 
-        var removed = await _typeRepository.DeleteAllExceptOtherAsync(teamId);
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _typeRepository.DeleteAllExceptOtherAsync(teamId), IsolationLevel.Serializable);
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, ManageForbiddenMessage);
+        var removed = write.Value;
         if (removed == null)
             return Result<string>.Conflict("Someone else changed the calendar at the same moment. Try again.");
 
@@ -127,7 +139,7 @@ public class TeamEventTypeService : ITeamEventTypeService
             : "All event types removed except Other. Every event is now under Other.");
     }
 
-    private async Task<Result<TeamEventTypeDto>> AddAsync(int teamId, TeamEventType type, List<TeamEventType>? existing = null)
+    private async Task<Result<TeamEventTypeDto>> AddAsync(string userId, int teamId, TeamEventType type, List<TeamEventType>? existing = null)
     {
         existing ??= await _typeRepository.GetByTeamAsync(teamId);
         if (existing.Count >= MaxTypesPerTeam)
@@ -136,7 +148,10 @@ public class TeamEventTypeService : ITeamEventTypeService
             return Result<TeamEventTypeDto>.Failure(DuplicateNameMessage(type.Name));
 
         // The unique indexes catch a duplicate added by a simultaneous request.
-        if (await _typeRepository.AddAsync(type) != WriteOutcome.Done)
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _typeRepository.AddAsync(type));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<TeamEventTypeDto>(write.Outcome, ManageForbiddenMessage);
+        if (write.Value != WriteOutcome.Done)
             return Result<TeamEventTypeDto>.Conflict(DuplicateNameMessage(type.Name));
 
         return Result<TeamEventTypeDto>.SuccessResult(ToDto(type));

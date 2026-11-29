@@ -15,6 +15,10 @@ public class TeamEventService : ITeamEventService
     private const string EditConflictMessage =
         "Someone else changed this event while you were editing it. Open it again to see their changes.";
 
+    private const string AddForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can add events.";
+    private const string EditForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can edit events.";
+    private const string DeleteForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can delete events.";
+
     private const string TypeRemovedMessage =
         "That event type was just removed. Pick another type and save again.";
 
@@ -44,7 +48,7 @@ public class TeamEventService : ITeamEventService
     public async Task<Result<TeamEventDto>> CreateEventAsync(string userId, int teamId, SaveTeamEventDto dto)
     {
         if (!await CanManageAsync(teamId, userId))
-            return Result<TeamEventDto>.Forbidden("Only the team Owner, Captain, Officers or Coaches can add events.");
+            return Result<TeamEventDto>.Forbidden(AddForbiddenMessage);
 
         var problem = await CheckTypeAndDayAsync(teamId, dto, timesChanged: true);
         if (problem != null)
@@ -57,7 +61,10 @@ public class TeamEventService : ITeamEventService
         };
         Apply(teamEvent, dto);
 
-        var saved = await _eventRepository.AddAsync(teamEvent);
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.AddAsync(teamEvent));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<TeamEventDto>(write.Outcome, AddForbiddenMessage);
+        var saved = write.Value;
         if (saved == null)
             return Result<TeamEventDto>.Conflict(TypeRemovedMessage);
 
@@ -67,7 +74,7 @@ public class TeamEventService : ITeamEventService
     public async Task<Result<TeamEventDto>> UpdateEventAsync(string userId, int teamId, int eventId, SaveTeamEventDto dto)
     {
         if (!await CanManageAsync(teamId, userId))
-            return Result<TeamEventDto>.Forbidden("Only the team Owner, Captain, Officers or Coaches can edit events.");
+            return Result<TeamEventDto>.Forbidden(EditForbiddenMessage);
 
         if (dto.Version == null)
             return Result<TeamEventDto>.Failure("The event version is required when editing.");
@@ -86,7 +93,11 @@ public class TeamEventService : ITeamEventService
             return Result<TeamEventDto>.Failure(problem);
 
         Apply(teamEvent, dto);
-        if (!await _eventRepository.UpdateAsync(teamEvent, dto.Version.Value))
+        var version = dto.Version.Value;
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.UpdateAsync(teamEvent, version));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<TeamEventDto>(write.Outcome, EditForbiddenMessage);
+        if (!write.Value)
         {
             // Lost the race between loading and saving: tell a deleted event, a removed type and a newer edit apart.
             if (await _eventRepository.GetByIdAsync(teamId, eventId) == null)
@@ -102,10 +113,13 @@ public class TeamEventService : ITeamEventService
     public async Task<Result<string>> DeleteEventAsync(string userId, int teamId, int eventId)
     {
         if (!await CanManageAsync(teamId, userId))
-            return Result<string>.Forbidden("Only the team Owner, Captain, Officers or Coaches can delete events.");
+            return Result<string>.Forbidden(DeleteForbiddenMessage);
 
         // One conditional delete, so two people deleting the same event at once get a 404 instead of an error.
-        if (!await _eventRepository.DeleteAsync(teamId, eventId))
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.DeleteAsync(teamId, eventId));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<string>(write.Outcome, DeleteForbiddenMessage);
+        if (!write.Value)
             return Result<string>.NotFound("Event was not found.");
 
         return Result<string>.SuccessResult("Event deleted.");

@@ -104,6 +104,49 @@ public class TeamRepository : ITeamRepository
             .FirstOrDefaultAsync(tm => tm.TeamId == teamId && tm.UserId == userId, cancellationToken);
     }
 
+    public async Task<ManagerWrite<T>> WriteAsManagerAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel = null)
+    {
+        await using var transaction = isolationLevel is { } level
+            ? await _context.Database.BeginTransactionAsync(level)
+            : await _context.Database.BeginTransactionAsync();
+        try
+        {
+            // Writing the requester's own member row (to its own value) takes its row lock until commit,
+            // and only matches while they are still a manager. A role change or removal of that member
+            // then waits for this write, or wins first and this write doesn't run.
+            // Same rule as TeamMember.CanManageTeam, written out so the database can run it.
+            var locked = await _context.TeamMembers
+                .Where(tm => tm.TeamId == teamId
+                    && tm.UserId == userId
+                    && (tm.Role == TeamRole.Captain
+                        || tm.Role == TeamRole.Officer
+                        || tm.Role == TeamRole.Coach
+                        || tm.Team.OwnerId == userId))
+                .ExecuteUpdateAsync(s => s.SetProperty(tm => tm.Role, tm => tm.Role));
+            if (locked == 0)
+                return new ManagerWrite<T>(WriteOutcome.Rejected, default);
+        }
+        catch (DbException)
+        {
+            // Deadlock victim while waiting for the member row.
+            return new ManagerWrite<T>(WriteOutcome.Conflict, default);
+        }
+
+        var value = await write();
+
+        try
+        {
+            await transaction.CommitAsync();
+            return new ManagerWrite<T>(WriteOutcome.Done, value);
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            // The database already rolled the transaction back (a deadlock inside the write), so nothing was saved.
+            _context.ChangeTracker.Clear();
+            return new ManagerWrite<T>(WriteOutcome.Conflict, default);
+        }
+    }
+
     public async Task<WriteOutcome> ChangeMemberRoleAsync(int teamId, string ownerId, string memberId, TeamRole newRole)
     {
         try

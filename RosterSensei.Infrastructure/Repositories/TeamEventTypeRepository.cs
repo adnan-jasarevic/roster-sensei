@@ -1,4 +1,4 @@
-using RosterSensei.Application.Interfaces;
+﻿using RosterSensei.Application.Interfaces;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -87,7 +87,8 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
     // saved with a removed type at the same moment fails its foreign key check instead of being orphaned.
     private async Task<int?> RemoveTypesAsync(int teamId, int? typeId)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        // Joins a manager write's transaction when there is one; that one is then started as serializable too.
+        await using var transaction = await _context.Database.BeginOrJoinTransactionAsync(IsolationLevel.Serializable);
         try
         {
             var otherId = await _context.TeamEventTypes
@@ -98,7 +99,6 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
             if (otherId == null)
             {
                 // Every team gets "Other" when it's created; without it there's nowhere to move the events.
-                await transaction.RollbackAsync();
                 return 0;
             }
 
@@ -115,7 +115,8 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
 
             var deleted = await types.ExecuteDeleteAsync();
 
-            await transaction.CommitAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return deleted;
         }
         catch (Exception ex) when (ex is DbUpdateException or DbException)
