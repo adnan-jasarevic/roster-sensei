@@ -121,7 +121,7 @@ public class DemoImportService : IDemoImportService
             }).ToList()
         }).ToList();
 
-        // Unverified links still help guess which side is ours; the importer can switch sides anyway.
+        // Unverified links still count when guessing our side, since the side can be switched in the preview.
         var memberCounts = demo.Sides.Select(s => s.Players.Count(p => links.ContainsKey(p.SteamId))).ToList();
         int? ourSide = memberCounts.Max() == 0 ? null : memberCounts[0] >= memberCounts[1] ? 0 : 1;
 
@@ -347,8 +347,8 @@ public class DemoImportService : IDemoImportService
         return (team, match, null);
     }
 
-    // Demo players who are members of this team, by Steam ID. One query for all of them. Only links made
-    // through Steam sign-in are trusted; an unverified one is only offered as a suggestion.
+    // Demo players who are members of this team, by Steam ID. One query for all of them.
+    // Unverified links are only used as suggestions.
     private async Task<Dictionary<string, Link>> LinkAsync(Team team, DemoSummaryDto demo)
     {
         var steamIds = demo.Sides.SelectMany(s => s.Players.Select(p => p.SteamId).Concat(s.Coaches.Select(c => c.SteamId)));

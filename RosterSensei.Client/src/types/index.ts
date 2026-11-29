@@ -142,10 +142,7 @@ export interface DemoImportPreview {
         score: number;
         firstHalf: number;
         secondHalf: number;
-        /**
-         * userId is set only for a member who signed in with this Steam account. A member whose Steam link
-         * is unverified comes as suggestedUserId instead, and is linked only once the importer confirms it.
-         */
+        /** userId only for verified Steam links; unverified ones come as suggestedUserId. */
         players: (Omit<DemoPlayer, 'damage' | 'headshotKills'> & DemoMemberMatch & { canPlay: boolean; adr: number; headshotPercentage: number })[];
         coaches: ({ steamId: string; name: string } & DemoMemberMatch)[];
     }[];

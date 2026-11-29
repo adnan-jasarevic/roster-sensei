@@ -12,6 +12,5 @@ public interface IIdentityService
     Task<Dictionary<string, SteamAccountLink>> GetUserIdsBySteamIdsAsync(IEnumerable<string> steamIds);
 }
 
-// A user's linked Steam account. Verified is false for an old link that was pasted in before Steam
-// sign-in existed, so nobody has proved they own that Steam account.
+// Verified is false for old links pasted in before Steam sign-in existed.
 public sealed record SteamAccountLink(string UserId, bool Verified);
