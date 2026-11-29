@@ -40,6 +40,7 @@ public sealed class TestDatabase : IDisposable
     public FakeSteamOpenIdVerifier SteamOpenId { get; } = new();
     public FakeSteamProfiles SteamProfiles { get; } = new();
     public FakeTime Time { get; } = new();
+    public FakeDemoImportSwitch DemoImportSwitch { get; } = new();
     public const string FrontendOrigin = "http://localhost:5173";
 
     public SteamSignInStateStore SteamStates() => new(CreateContext(), Time);
@@ -60,7 +61,7 @@ public sealed class TestDatabase : IDisposable
     public DemoImportService DemoImportService()
     {
         var context = CreateContext();
-        return new DemoImportService(new MatchRepository(context), new TeamRepository(context), new DemoImportRepository(context), new FakeIdentityService(context), Time);
+        return new DemoImportService(new MatchRepository(context), new TeamRepository(context), new DemoImportRepository(context), new FakeIdentityService(context), DemoImportSwitch, Time);
     }
 
     public void SetSteamId(string userId, string steamId, bool verified = true)

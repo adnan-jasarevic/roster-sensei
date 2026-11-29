@@ -86,6 +86,8 @@ builder.Services.AddScoped<IMatchRepository, MatchRepository>();
 builder.Services.AddScoped<IMatchService, MatchService>();
 builder.Services.AddScoped<IDemoImportRepository, DemoImportRepository>();
 builder.Services.AddScoped<IDemoImportService, DemoImportService>();
+// DemoImport:Paused turns demo import off for every team, for example after a CS2 update breaks the demo reader.
+builder.Services.AddSingleton<IDemoImportSwitch, RosterSensei.Infrastructure.Services.ConfigurationDemoImportSwitch>();
 builder.Services.AddScoped<ITeamEventRepository, TeamEventRepository>();
 builder.Services.AddScoped<ITeamEventService, TeamEventService>();
 builder.Services.AddScoped<ITeamEventTypeRepository, TeamEventTypeRepository>();

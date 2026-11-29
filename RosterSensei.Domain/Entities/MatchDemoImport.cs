@@ -49,13 +49,3 @@ public class DemoPlayerStats
     public int Damage { get; set; }
     public int HeadshotKills { get; set; }
 }
-
-// Demo import is paused for a parser version once it fails on a CS2 patch newer than any imported
-// so far, which usually means a game update changed the demo format. A new parser version (a new
-// release of the app) starts unpaused.
-public class DemoParserStatus
-{
-    public string ParserVersion { get; set; } = string.Empty;
-    public int PausedForPatch { get; set; }
-    public DateTime PausedAt { get; set; }
-}
