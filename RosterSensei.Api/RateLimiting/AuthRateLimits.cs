@@ -8,7 +8,7 @@ namespace RosterSensei.Api.RateLimiting;
 
 // Limits for the endpoints that can be hammered without a team: login and register per IP address,
 // starting a Steam sign-in per account. Everything is kept in memory, so the counts reset when the API
-// restarts and are not shared between instances. The numbers can be changed under "RateLimits".
+// restarts and are not shared between instances. Limits come from the "RateLimits" config section.
 public static class AuthRateLimits
 {
     public const string Login = "login";
@@ -60,7 +60,7 @@ public static class AuthRateLimits
 
     // The address the request came from. One IPv6 user usually gets a whole /64, so IPv6 addresses are
     // grouped by that prefix; otherwise every address in it would get its own allowance.
-    // Behind a reverse proxy this is the proxy's address unless forwarded headers are set up for it.
+    // No forwarded headers are read yet, so behind a reverse proxy this is the proxy's address.
     internal static string ClientAddress(HttpContext http)
     {
         var address = http.Connection.RemoteIpAddress;
