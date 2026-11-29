@@ -1,11 +1,14 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+﻿import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Bell, LogOut, Mail, Moon, Sun, UserRound } from 'lucide-react';
+import { format } from 'date-fns';
+import { Bell, CalendarClock, LogOut, Mail, Moon, Sun, UserRound, X } from 'lucide-react';
 import api from '../services/api';
 import { getApiErrorMessage } from '../services/errors';
 import { useTheme } from '../theme/theme-context';
-import { type Team, type TeamInvite, roleLabel } from '../types';
+import { cx } from '../lib/cx';
+import { describeNotification, type NotificationView } from '../lib/notifications';
+import { type AppNotification, type Team, type TeamInvite, roleLabel } from '../types';
 import { LogoMark } from './brand/logo';
 import { Alert, Button, EmptyState, Field, IconButton, Modal, Select } from './ui';
 
@@ -15,16 +18,23 @@ interface TopNavigationProps {
     onSelectTeam: (teamId: number) => void;
     onInviteAccepted: () => void;
     onLogout: () => void;
+    /** Changes when the bell should load again, e.g. after the master tester sent test data. */
+    refreshKey?: number;
 }
 
 type Feedback = { type: 'success' | 'error'; text: string } | null;
 
-export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInviteAccepted, onLogout }: TopNavigationProps) {
+/** A notification the bell knows how to show. */
+type ShownNotification = AppNotification & { view: NotificationView };
+
+export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInviteAccepted, onLogout, refreshKey }: TopNavigationProps) {
     const location = useLocation();
+    const navigate = useNavigate();
     const { theme, toggleTheme } = useTheme();
 
     const [invites, setInvites] = useState<TeamInvite[]>([]);
-    const [showInviteModal, setShowInviteModal] = useState(false);
+    const [notifications, setNotifications] = useState<AppNotification[]>([]);
+    const [showModal, setShowModal] = useState(false);
     const [respondingIds, setRespondingIds] = useState<number[]>([]);
     const [feedback, setFeedback] = useState<Feedback>(null);
 
@@ -35,31 +45,40 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
     const respondingRef = useRef(new Set<number>());
     const bellRef = useRef<HTMLButtonElement>(null);
 
-    const fetchInvites = useCallback(async () => {
+    const fetchBell = useCallback(async () => {
         fetchController.current?.abort();
         const controller = new AbortController();
         fetchController.current = controller;
-        try {
-            const response = await api.get<TeamInvite[]>('/Teams/my-invites', { signal: controller.signal });
-            if (!controller.signal.aborted) setInvites(response.data);
-        } catch {
-            // Keep showing the last list that loaded; the next refresh tries again.
-        }
+        // Each list keeps the last one that loaded if its request fails; the next refresh tries again.
+        const [invitesResult, notificationsResult] = await Promise.allSettled([
+            api.get<TeamInvite[]>('/Teams/my-invites', { signal: controller.signal }),
+            api.get<AppNotification[]>('/notifications', { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        if (invitesResult.status === 'fulfilled') setInvites(invitesResult.value.data);
+        if (notificationsResult.status === 'fulfilled') setNotifications(notificationsResult.value.data);
     }, []);
 
     useEffect(() => {
-        fetchInvites();
-    }, [location.pathname, fetchInvites]);
+        fetchBell();
+    }, [location.pathname, refreshKey, fetchBell]);
 
     useEffect(() => () => fetchController.current?.abort(), []);
 
+    const shown: ShownNotification[] = notifications.flatMap(n => {
+        const view = describeNotification(n);
+        return view ? [{ ...n, view }] : [];
+    });
+    const unread = shown.filter(n => !n.readAt).length;
+    const total = invites.length + unread;
+
     const openModal = () => {
         setFeedback(null);
-        setShowInviteModal(true);
+        setShowModal(true);
     };
 
     const closeModal = () => {
-        setShowInviteModal(false);
+        setShowModal(false);
         setFeedback(null);
     };
 
@@ -87,14 +106,52 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
             // A 400, 403 or 404 means the invite is no longer answerable (already answered, already a
             // member, deleted...), so reload the list instead of leaving a stale invite on screen.
             const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-            if (status === 400 || status === 403 || status === 404) fetchInvites();
+            if (status === 400 || status === 403 || status === 404) fetchBell();
         } finally {
             respondingRef.current.delete(invite.inviteId);
             setRespondingIds(ids => ids.filter(id => id !== invite.inviteId));
         }
     };
 
+    // Reading is shown at once; a failed request only means it shows as unread again on the next load.
+    const markRead = (ids: number[]) => {
+        const now = new Date().toISOString();
+        setNotifications(list => list.map(n => (ids.includes(n.id) && !n.readAt ? { ...n, readAt: now } : n)));
+    };
+
+    const openNotification = (notification: ShownNotification) => {
+        if (!notification.readAt) {
+            markRead([notification.id]);
+            api.post(`/notifications/${notification.id}/read`).catch(() => undefined);
+        }
+        if (notification.teamId != null && notification.teamId !== selectedTeam?.id && teams.some(t => t.id === notification.teamId)) {
+            onSelectTeam(notification.teamId);
+        }
+        closeModal();
+        navigate(notification.view.to);
+    };
+
+    const markAllRead = () => {
+        setFeedback(null);
+        markRead(shown.map(n => n.id));
+        api.post('/notifications/read-all').catch(() => undefined);
+    };
+
+    const dismiss = async (notification: ShownNotification) => {
+        setFeedback(null);
+        setNotifications(list => list.filter(n => n.id !== notification.id));
+        try {
+            await api.delete(`/notifications/${notification.id}`);
+        } catch (err) {
+            const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+            // Already gone is what was asked for.
+            if (status !== 404) setFeedback({ type: 'error', text: getApiErrorMessage(err, "Couldn't dismiss the notification.") });
+            fetchBell();
+        }
+    };
+
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    const isEmpty = invites.length === 0 && shown.length === 0;
 
     return (
         <>
@@ -117,9 +174,9 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
                     <IconButton
                         ref={bellRef}
                         onClick={openModal}
-                        label={invites.length > 0 ? `View invites, ${invites.length} pending` : 'View invites'}
+                        label={total > 0 ? `Notifications, ${total} new` : 'Notifications'}
                         icon={<Bell className="size-5" aria-hidden="true" />}
-                        badge={invites.length}
+                        badge={total}
                     />
                     <IconButton
                         onClick={toggleTheme}
@@ -149,37 +206,89 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
                 </section>
             )}
 
-            <Modal open={showInviteModal} onClose={closeModal} title="Pending team invites" returnFocusRef={bellRef}>
-                <div className="flex flex-col gap-4">
+            <Modal open={showModal} onClose={closeModal} title="Notifications" returnFocusRef={bellRef}>
+                <div className="flex flex-col gap-5">
                     {feedback && <Alert tone={feedback.type === 'error' ? 'danger' : 'success'}>{feedback.text}</Alert>}
 
-                    {invites.length === 0 ? (
-                        <EmptyState compact icon={<Mail />} title="No pending invites" description="When a team invites you, it shows up here." />
-                    ) : (
-                        <ul className="flex flex-col gap-3">
-                            {invites.map(invite => {
-                                const isResponding = respondingIds.includes(invite.inviteId);
-                                return (
-                                    <li key={invite.inviteId} className="flex flex-col justify-between gap-3 rounded-md border border-line bg-sunken p-4 sm:flex-row sm:items-center">
-                                        <div className="min-w-0">
-                                            <h3 className="font-bold break-words text-fg">{invite.teamName}</h3>
-                                            <p className="text-sm text-fg-muted">Invited by <span className="font-medium text-fg">{invite.senderUsername}</span></p>
-                                        </div>
-                                        <div className="flex shrink-0 gap-2">
-                                            <Button size="sm" onClick={() => handleInviteResponse(invite, true)} loading={isResponding} aria-label={`Accept invite to ${invite.teamName}`}>
-                                                Accept
-                                            </Button>
-                                            <Button size="sm" variant="secondary" onClick={() => handleInviteResponse(invite, false)} disabled={isResponding} aria-label={`Decline invite to ${invite.teamName}`}>
-                                                Decline
-                                            </Button>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                    {isEmpty && (
+                        <EmptyState compact icon={<Bell />} title="You're all caught up" description="Team invites and availability reminders show up here." />
+                    )}
+
+                    {invites.length > 0 && (
+                        <section aria-labelledby="bell-invites" className="flex flex-col gap-3">
+                            <h3 id="bell-invites" className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Team invites</h3>
+                            <ul className="flex flex-col gap-3">
+                                {invites.map(invite => {
+                                    const isResponding = respondingIds.includes(invite.inviteId);
+                                    return (
+                                        <li key={invite.inviteId} className="flex flex-col justify-between gap-3 rounded-md border border-line bg-sunken p-4 sm:flex-row sm:items-center">
+                                            <div className="min-w-0">
+                                                <h4 className="font-bold break-words text-fg">{invite.teamName}</h4>
+                                                <p className="text-sm text-fg-muted">Invited by <span className="font-medium text-fg">{invite.senderUsername}</span></p>
+                                            </div>
+                                            <div className="flex shrink-0 gap-2">
+                                                <Button size="sm" onClick={() => handleInviteResponse(invite, true)} loading={isResponding} aria-label={`Accept invite to ${invite.teamName}`}>
+                                                    Accept
+                                                </Button>
+                                                <Button size="sm" variant="secondary" onClick={() => handleInviteResponse(invite, false)} disabled={isResponding} aria-label={`Decline invite to ${invite.teamName}`}>
+                                                    Decline
+                                                </Button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    )}
+
+                    {shown.length > 0 && (
+                        <section aria-labelledby="bell-reminders" className="flex flex-col gap-3">
+                            <div className="flex min-h-9 items-center justify-between gap-3">
+                                <h3 id="bell-reminders" className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Reminders</h3>
+                                {unread > 0 && <Button size="sm" variant="ghost" onClick={markAllRead}>Mark all as read</Button>}
+                            </div>
+                            <ul className="flex flex-col gap-2">
+                                {shown.map(notification => (
+                                    <NotificationItem
+                                        key={notification.id}
+                                        notification={notification}
+                                        onOpen={() => openNotification(notification)}
+                                        onDismiss={() => dismiss(notification)}
+                                    />
+                                ))}
+                            </ul>
+                        </section>
                     )}
                 </div>
             </Modal>
         </>
+    );
+}
+
+function NotificationItem({ notification, onOpen, onDismiss }: { notification: ShownNotification; onOpen: () => void; onDismiss: () => void }) {
+    const messageId = useId();
+    const isUnread = !notification.readAt;
+    return (
+        <li className={cx('flex items-start gap-3 rounded-md border p-3', isUnread ? 'border-line-strong bg-raised' : 'border-line bg-sunken')}>
+            <span aria-hidden="true" className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text">
+                <CalendarClock className="size-4" />
+            </span>
+            <button
+                type="button"
+                onClick={onOpen}
+                className="min-w-0 flex-1 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--rs-focus)"
+            >
+                <span id={messageId} className={cx('block text-sm break-words', isUnread ? 'font-semibold text-fg' : 'text-fg-muted')}>
+                    {notification.view.message}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-fg-subtle">
+                    {notification.teamName && <span className="font-medium">{notification.teamName}</span>}
+                    <time dateTime={notification.createdAt} className="tabular-nums">{format(new Date(notification.createdAt), 'd MMM, HH:mm')}</time>
+                    {isUnread && <span className="sr-only">Unread</span>}
+                </span>
+            </button>
+            {isUnread && <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-accent" />}
+            <IconButton size="sm" label="Dismiss" aria-describedby={messageId} icon={<X className="size-4" aria-hidden="true" />} onClick={onDismiss} />
+        </li>
     );
 }

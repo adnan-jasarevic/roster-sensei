@@ -122,6 +122,38 @@ Tests: `EventTypeAndOffDayTests`, `ConcurrentChangeTests`, `e2e/calendar.spec.ts
 | Steam link | Unlinked or linked | Unlinking twice is not an error. An ID linked to another user is a 409. `AccountService` |
 | Availability day | Follows the usual week, or overridden | Saving an override creates the user's availability if needed; resetting a day that isn't overridden is a 404. Overrides of past dates are pruned a week later. `AvailabilityService` |
 
+### Notification
+
+`Notification` in `RosterSensei.Domain/Entities/Notification.cs`, typed by `NotificationType`
+(AvailabilityReminder, AvailabilityNudge). Read and dismissed are two timestamps, `ReadAt` and
+`DismissedAt`, not a status column.
+
+| From | To | When | Enforced in |
+|---|---|---|---|
+| (none) | Unread | The weekly job or a manager's reminder sends it. | `AvailabilityReminderService` |
+| Unread | Read | The user opens it or marks all as read. Marking a read one again is not an error. | `NotificationRepository.MarkReadAsync`, `MarkAllReadAsync` |
+| Unread or Read | Dismissed | The user dismisses it. It is hidden but kept, so its key still stops a resend. | `NotificationRepository.DismissAsync` |
+| Read or Dismissed | Deleted | 30 days after it was sent. Any notification is deleted after 90 days. | `NotificationService.DeleteOldAsync`, run by `AvailabilityReminderJob` |
+| Read or Dismissed | Unread | A manager reminds the same week again: the player's existing reminder comes back as new instead of a second one. | `NotificationRepository.AddOrRenewAsync` |
+
+A notification about a team the user is no longer in is left out of the list and the count. Deleting
+the team or the account deletes its notifications. Tests: `AvailabilityReminderTests`, `NotificationApiTests`.
+
+### Availability reminder
+
+Constants in `RosterSensei.Application/Common/AvailabilityReminders.cs`. Only players count; coaches
+are never reminded. A player has filled in a week when their usual week has free time, or they changed
+any day in it (even to all busy).
+
+| Reminder | When | At most | Enforced in |
+|---|---|---|---|
+| Weekly | From Friday noon in the player's time zone (UTC if they never saved availability) until Monday, for the coming week | Once per player, team and week | `Key` with a unique (UserId, Key) index; `AddOnceAsync` |
+| From a manager | The Owner, Captain, Officers or Coaches press **Remind players** for a week that isn't over. The sender isn't reminded. Nothing is sent, and the limit isn't used, when no other player is missing. | Once every 12 hours per team and week | `AvailabilityNudge` row, claimed with a conditional update (`TryClaimNudgeAsync`) |
+
+A player a manager already reminded about a week doesn't also get the weekly reminder for it.
+`AvailabilityReminderJob` runs the weekly pass every 15 minutes; it is safe to run again at any
+time and on several API instances.
+
 ### Results of a write
 
 Services return `Result<T>` with an `ErrorType`, which `ApiControllerBase` turns into 400, 403, 404
@@ -176,7 +208,8 @@ with several actions (the event dialog has save, delete and "make it an off day"
 any of them runs. Tests: `e2e/modals.spec.ts`, `e2e/calendar.spec.ts`.
 
 Two places keep their own version on purpose, because they run several requests side by side:
-the invite list in `top-navigation.tsx` (one per invite) and `event-types-modal.tsx` (one at a
+the invite list in `top-navigation.tsx` (one per invite; reading and dismissing reminders there show
+at once and reload the list if the request fails) and `event-types-modal.tsx` (one at a
 time for the whole dialog, keyed by which button started it).
 
 ### Which dialog is open
@@ -212,6 +245,7 @@ content with `key={team.id}`, so switching teams starts every machine on the pag
 |---|---|
 | Dragged event (`PendingMove` in `calendar.tsx`) | saving, saved and waiting for the reload, dropped |
 | Availability saves (`MyAvailabilityEditor` in `availability.tsx`) | idle, saving, saved, failed. Saves queue one after another, so the last paint wins; when the queue empties after a failure, the grid reloads what the server has. |
+| Remind players (`RemindPlayers` in `availability.tsx`) | loading, can remind, nothing to remind (everyone filled in), waiting until `nextAllowedAt`, sending (a `useAction`), failed |
 | Register page | form, submitting, registered (then redirects after 2 seconds) |
 | Add match form | The status picks the fields: Finished shows a series score, or map scores once maps are picked. Best-of caps the maps. |
 | Toast (`ui/toast.tsx`) | counting down, paused while hovered or focused; errors never count down |

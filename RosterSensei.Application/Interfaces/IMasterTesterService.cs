@@ -17,6 +17,9 @@ public interface IMasterTesterService
 
     // Sends the tester pending invites from made-up teams, for testing the notification bell.
     Task<Result<SeedResultDto>> SendInvitesAsync(string userId, SeedSectionDto dto);
+
+    // Sends the tester sample availability reminders for their first teams, for testing the bell.
+    Task<Result<SeedResultDto>> SendNotificationsAsync(string userId, SeedSectionDto dto);
 }
 
 public static class MasterTesterSections

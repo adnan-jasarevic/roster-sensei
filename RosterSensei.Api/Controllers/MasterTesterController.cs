@@ -53,4 +53,9 @@ public class MasterTesterController : ApiControllerBase, IAsyncActionFilter
     [HttpPost("invites")]
     public async Task<IActionResult> SendInvites([FromBody] SeedSectionDto dto)
         => ToActionResult(await _service.SendInvitesAsync(UserId, dto));
+
+    // POST: /api/master-tester/notifications  { "mode": "add" | "replace", "timeZone": "..." }
+    [HttpPost("notifications")]
+    public async Task<IActionResult> SendNotifications([FromBody] SeedSectionDto dto)
+        => ToActionResult(await _service.SendNotificationsAsync(UserId, dto));
 }

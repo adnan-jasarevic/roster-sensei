@@ -1,6 +1,7 @@
 ﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
+using RosterSensei.Application.Services;
 using RosterSensei.Application.Validators;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
@@ -203,6 +204,55 @@ public class MasterTesterService : IMasterTesterService
         return Result<SeedResultDto>.SuccessResult(new SeedResultDto
         {
             Message = replace ? "Replaced your pending invites with 2 new ones." : "Sent you 2 invites. Check the bell."
+        });
+    }
+
+    public async Task<Result<SeedResultDto>> SendNotificationsAsync(string userId, SeedSectionDto dto)
+    {
+        if (!TryReadMode(dto.Mode, out var replace))
+            return Result<SeedResultDto>.Failure("Mode must be \"add\" or \"replace\".");
+
+        var teamIds = await _db.TeamMembers
+            .Where(m => m.UserId == userId)
+            .OrderBy(m => m.JoinedAt)
+            .Select(m => m.TeamId)
+            .Take(2)
+            .ToListAsync();
+        if (teamIds.Count == 0)
+            return Result<SeedResultDto>.Failure("Create or join a team first.");
+
+        if (replace)
+            await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
+
+        // No Key, so these never stop a real reminder from being sent.
+        var timeZone = ResolveTimeZone(dto.TimeZone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone));
+        var thisWeek = AvailabilityReminders.MondayOf(today);
+        var now = DateTime.UtcNow;
+        foreach (var teamId in teamIds)
+        {
+            _db.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                TeamId = teamId,
+                Type = NotificationType.AvailabilityReminder,
+                Data = NotificationData.Write(new() { ["weekStart"] = thisWeek.AddDays(7).ToString("yyyy-MM-dd") }),
+                CreatedAt = now.AddMinutes(-90)
+            });
+            _db.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                TeamId = teamId,
+                Type = NotificationType.AvailabilityNudge,
+                Data = NotificationData.Write(new() { ["weekStart"] = thisWeek.ToString("yyyy-MM-dd"), ["sentBy"] = SeedPlayers[0].Name }),
+                CreatedAt = now
+            });
+        }
+        await _db.SaveChangesAsync();
+
+        return Result<SeedResultDto>.SuccessResult(new SeedResultDto
+        {
+            Message = replace ? "Replaced your notifications with availability reminders. Check the bell." : "Sent you availability reminders. Check the bell."
         });
     }
 

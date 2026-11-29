@@ -264,4 +264,20 @@ public class MasterTesterApiTests : IDisposable
         (await tester.PostAsJsonAsync("/api/master-tester/invites", Replace)).EnsureSuccessStatusCode();
         Assert.Equal(2, (await tester.GetFromJsonAsync<List<TeamInviteDto>>("/api/Teams/my-invites"))!.Count);
     }
+
+    [Fact]
+    public async Task Sample_reminders_arrive_in_the_testers_bell()
+    {
+        var tester = await _api.SignedInClientAsync("tester");
+        Assert.Equal(HttpStatusCode.BadRequest, (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).StatusCode);
+        await CreateFullTeamAsync(tester);
+
+        (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).EnsureSuccessStatusCode();
+        (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).EnsureSuccessStatusCode();
+        Assert.Equal(4, (await tester.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!.Count);
+
+        (await tester.PostAsJsonAsync("/api/master-tester/notifications", Replace)).EnsureSuccessStatusCode();
+        var bell = (await tester.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!;
+        Assert.Equal(["AvailabilityNudge", "AvailabilityReminder"], bell.Select(n => n.Type));
+    }
 }

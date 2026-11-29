@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FlaskConical, Mail, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { BellRing, FlaskConical, Mail, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { type Team } from '../types';
@@ -113,6 +113,13 @@ function TesterTools({ selectedTeam, onTeamCreated, onDataChanged }: MasterTeste
             'Failed to send the invites.',
         );
 
+    const sendNotifications = (mode: Mode) =>
+        void run(
+            `notifications:${mode}`,
+            () => api.post<SeedResult>('/master-tester/notifications', { mode, timeZone: timeZone() }).then(r => r.data),
+            'Failed to send the reminders.',
+        );
+
     return (
         <>
             <button
@@ -172,7 +179,7 @@ function TesterTools({ selectedTeam, onTeamCreated, onDataChanged }: MasterTeste
 
                     <section aria-labelledby="tester-invites" className="flex flex-col gap-3">
                         <h3 id="tester-invites" className="text-sm font-bold text-fg">Your account</h3>
-                        <ul className="flex flex-col rounded-md border border-line">
+                        <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
                             <SectionRow
                                 label="Invites"
                                 icon={<Mail className="size-4" aria-hidden="true" />}
@@ -180,6 +187,14 @@ function TesterTools({ selectedTeam, onTeamCreated, onDataChanged }: MasterTeste
                                 busy={action.isRunning}
                                 isLoading={mode => isLoading(`invites:${mode}`)}
                                 onRun={sendInvites}
+                            />
+                            <SectionRow
+                                label="Reminders"
+                                icon={<BellRing className="size-4" aria-hidden="true" />}
+                                description="An availability reminder and a reminder from a manager for each of your first 2 teams, for testing the bell. Replace clears your old notifications."
+                                busy={action.isRunning}
+                                isLoading={mode => isLoading(`notifications:${mode}`)}
+                                onRun={sendNotifications}
                             />
                         </ul>
                     </section>

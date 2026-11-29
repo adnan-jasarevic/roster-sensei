@@ -53,6 +53,22 @@ test.describe('Master tester panel', () => {
         expect(request.body).toEqual({ mode: 'replace', timeZone: 'Europe/Sarajevo' });
     });
 
+    test('sends sample reminders and the bell shows them', async ({ page, api }) => {
+        api.on('GET', /^\/master-tester$/, () => ({ json: { sections: [] } }));
+        api.on('POST', /^\/master-tester\/notifications$/, () => {
+            api.notifications = [{ id: 1, type: 'AvailabilityReminder', teamId: 1, teamName: 'Tokyo Ronin', data: { weekStart: '2026-11-16' }, createdAt: '2026-11-11T08:00:00Z', readAt: null }];
+            return { json: { message: 'Sent you availability reminders. Check the bell.' } };
+        });
+        await api.install(page);
+        await page.goto('/dashboard');
+
+        await page.getByRole('button', { name: 'Tester' }).click();
+        await page.getByRole('dialog', { name: 'Master tester' }).getByRole('button', { name: 'Add reminders' }).click();
+
+        await expect(page.getByText('Sent you availability reminders. Check the bell.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Notifications, 1 new' })).toBeVisible();
+    });
+
     test('shows the error when generating fails', async ({ page, api }) => {
         api.on('GET', /^\/master-tester$/, () => ({ json: { sections: [] } }));
         api.fail('POST', /^\/master-tester\/teams\/1\/roster$/, 403, 'You are not in this team.');
