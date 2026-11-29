@@ -109,7 +109,7 @@ public class TeamEventTypeService : ITeamEventTypeService
         if (type.IsOther)
             return Result<string>.Failure(OtherLockedMessage);
 
-        // Serializable, which the type removal needs; see TeamEventTypeRepository.
+        // Serializable, because removing types moves their events (TeamEventTypeRepository.RemoveTypesAsync).
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _typeRepository.DeleteAsync(teamId, typeId), IsolationLevel.Serializable);
         if (!write.Done)
             return ManagerWriteResults.Failure<string>(write.Outcome, ManageForbiddenMessage);
