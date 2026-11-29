@@ -1,7 +1,7 @@
 import { MAP_POOL } from '../constants/maps';
 import type { DemoSummary } from '../types';
 
-/** Sent with every import, so a CS2 update that breaks this reader pauses only this version. */
+/** Saved with every import, so it is known which reader version read each demo. */
 export const DEMO_PARSER_VERSION = 'demoinfocs-golang 5.3.0';
 
 /** The biggest file the reader accepts, packed or not. */

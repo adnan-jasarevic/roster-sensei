@@ -4,7 +4,7 @@ import { FileUp, X } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
-import { DEMO_FILE_TYPES, DEMO_PARSER_VERSION, DemoReadError, demoMapName, readDemo } from '../lib/demo-reader';
+import { DEMO_FILE_TYPES, demoMapName, readDemo } from '../lib/demo-reader';
 import { formatOneDecimal } from '../lib/match-stats';
 import type {
     ApplyDemoImportRequest,
@@ -92,7 +92,7 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
         save.reset();
 
         try {
-            const status = await api.get<DemoImportStatus>('/DemoImport/status', { params: { parserVersion: DEMO_PARSER_VERSION } });
+            const status = await api.get<DemoImportStatus>('/DemoImport/status');
             if (status.data.paused) {
                 setError(status.data.message ?? 'Demo import is paused right now.');
                 return;
@@ -112,17 +112,7 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
             if (controller.signal.aborted) return;
             setStep({ kind: 'pick' });
             const message = failure instanceof Error ? failure.message : String(failure);
-            let paused: string | null = null;
-            if (failure instanceof DemoReadError && failure.patchVersion) {
-                // Lets the server pause imports for everyone if this looks like a CS2 update.
-                try {
-                    const report = await api.post<DemoImportStatus>(`/DemoImport/${teamId}/failures`, { parserVersion: DEMO_PARSER_VERSION, patchVersion: failure.patchVersion });
-                    paused = report.data.paused ? report.data.message : null;
-                } catch {
-                    // Reporting is best effort.
-                }
-            }
-            setError(paused ?? `Couldn't read this demo: ${message}`);
+            setError(`Couldn't read this demo: ${message}. If CS2 was just updated, the demo reader may need an update first. You can still enter stats by hand.`);
             return;
         } finally {
             if (reading.current === controller) reading.current = null;

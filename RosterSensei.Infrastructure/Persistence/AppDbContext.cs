@@ -15,7 +15,6 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<MatchMap> MatchMaps { get; set; }
     public DbSet<MatchCoach> MatchCoaches { get; set; }
     public DbSet<MatchDemoImport> MatchDemoImports { get; set; }
-    public DbSet<DemoParserStatus> DemoParserStatuses { get; set; }
     public DbSet<TeamMember> TeamMembers { get; set; }
     public DbSet<TeamInvite> TeamInvites { get; set; }
     public DbSet<TeamEvent> TeamEvents { get; set; }
@@ -427,12 +426,6 @@ public class AppDbContext : IdentityDbContext<AppUser>
 
             stats.HasIndex(s => new { s.MatchDemoImportId, s.UserId })
                 .IsUnique();
-        });
-
-        builder.Entity<DemoParserStatus>(status =>
-        {
-            status.HasKey(s => s.ParserVersion);
-            status.Property(s => s.ParserVersion).HasMaxLength(50);
         });
 
         builder.Entity<Team>(team =>

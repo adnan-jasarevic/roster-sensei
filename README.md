@@ -156,7 +156,7 @@ Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program b
 cd RosterSensei.DemoReader && go run ./cmd/native path/to/demo.dem   # prints what a demo holds
 ```
 
-When a demo from a newer CS2 patch than any imported so far can't be read, the API pauses demo import for that reader version, since a game update has most likely changed the demo format. A release with a new `DEMO_PARSER_VERSION` starts unpaused. Stats can still be typed in by hand meanwhile.
+A demo the browser can't read only shows an error to the person importing it. When a CS2 update breaks the demo reader, set `DemoImport:Paused` to `true` (or the `DemoImport__Paused` environment variable) to turn demo import off for every team until a fixed release ships. Stats can still be typed in by hand meanwhile.
 
 ## Roadmap
 

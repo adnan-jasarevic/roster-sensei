@@ -128,18 +128,15 @@ test.describe('Demo import', () => {
         expect(api.requestsTo('POST', /preview$/)).toHaveLength(0);
     });
 
-    test('reports a demo it cannot read, which can pause import after a game update', async ({ page, api }) => {
+    test('shows why a demo could not be read, without telling the server', async ({ page, api }) => {
         withMatch(api);
-        api.on('POST', /^\/DemoImport\/1\/failures$/, () => ({ json: { paused: true, message: 'Demo import is paused after a CS2 update.' } }));
         await fakeReader(page, { failure: { message: 'unknown entity class', patchVersion: 14300 } });
         await api.install(page);
 
         const dialog = await openImport(page);
 
-        await expect(dialog.getByText('Demo import is paused after a CS2 update.')).toBeVisible();
-        expect(api.requestsTo('POST', /^\/DemoImport\/1\/failures$/).map(r => r.body)).toEqual([
-            { parserVersion: 'demoinfocs-golang 5.3.0', patchVersion: 14300 },
-        ]);
+        await expect(dialog.getByText(/Couldn't read this demo: unknown entity class\. If CS2 was just updated/)).toBeVisible();
+        expect(api.requests.filter(r => r.method === 'POST')).toHaveLength(0);
     });
 
     test('shows the coaches of a match', async ({ page, api }) => {
