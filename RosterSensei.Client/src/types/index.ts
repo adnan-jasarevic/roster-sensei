@@ -230,7 +230,8 @@ export interface TeamDashboardData {
 
 export interface TeamMember {
     id: string;
-    email: string;
+    /** Only sent to managers, and to Players for their own row. */
+    email?: string | null;
     username: string;
     role: TeamRole;
     isOwner: boolean;
