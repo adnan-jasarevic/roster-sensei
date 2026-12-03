@@ -34,8 +34,8 @@ public class TeamRepository : ITeamRepository
 
     public async Task<WriteOutcome> AddOwnedTeamAsync(Team team, int maxOwnedTeams)
     {
-        // Serializable keeps the counted range locked until commit, so a second create for the same
-        // user waits or becomes the deadlock victim instead of also passing the check.
+        // Serializable: when two creates for the same user overlap, the database fails one of them
+        // (a serialization failure) instead of letting both pass the check.
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
         {
@@ -128,7 +128,7 @@ public class TeamRepository : ITeamRepository
         }
         catch (DbException)
         {
-            // Deadlock victim while waiting for the member row.
+            // Lost a race for the member row (deadlock or serialization failure).
             return new ManagerWrite<T>(WriteOutcome.Conflict, default);
         }
 
@@ -141,7 +141,7 @@ public class TeamRepository : ITeamRepository
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
-            // The database already rolled the transaction back (a deadlock inside the write), so nothing was saved.
+            // The database refused the commit (a deadlock or serialization failure inside the write), so nothing was saved.
             _context.ChangeTracker.Clear();
             return new ManagerWrite<T>(WriteOutcome.Conflict, default);
         }
@@ -191,7 +191,7 @@ public class TeamRepository : ITeamRepository
         }
         catch (DbException)
         {
-            // Deadlock victim of a concurrent transfer or create for the same user.
+            // Lost a race with a concurrent transfer or create for the same user (serialization failure).
             return WriteOutcome.Conflict;
         }
     }

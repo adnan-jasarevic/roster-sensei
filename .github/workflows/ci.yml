@@ -30,6 +30,41 @@ jobs:
       - name: Run tests
         run: dotnet test RosterSensei.Tests/RosterSensei.Tests.csproj --configuration Release --logger "console;verbosity=normal"
 
+  backend-postgres:
+    name: Backend tests on Postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=ci-only-password;Maximum Pool Size=20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run tests on Postgres
+        run: dotnet test RosterSensei.Tests/RosterSensei.Tests.csproj --configuration Release
+
+      # The model and the migrations must agree, or the next database update would miss a change.
+      - name: Check for model changes without a migration
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.*
+          dotnet ef migrations has-pending-model-changes --project RosterSensei.Infrastructure --startup-project RosterSensei.Api
+        env:
+          Jwt__Key: ci-only-signing-key-that-is-long-enough-for-hs256
+
   demo-reader:
     name: Demo reader build check
     runs-on: ubuntu-latest

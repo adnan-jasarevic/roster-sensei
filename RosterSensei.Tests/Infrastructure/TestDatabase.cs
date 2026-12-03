@@ -11,23 +11,29 @@ using Microsoft.EntityFrameworkCore;
 
 namespace RosterSensei.Tests.Infrastructure;
 
-// A throwaway SQLite database in memory, built from the real AppDbContext model, so the services run
-// against the real repositories, unique indexes and transactions. Each test class instance gets its own.
+// A throwaway database built from the real AppDbContext model, so the services run against the real
+// repositories, unique indexes and transactions. In-memory SQLite, or Postgres when TEST_POSTGRES is set
+// (see TestPostgres). Each test class instance gets its own.
 public sealed class TestDatabase : IDisposable
 {
-    private readonly SqliteConnection _connection;
+    private readonly SqliteConnection? _connection;
+    private readonly string? _postgres = TestPostgres.Server is null ? null : TestPostgres.NewDatabase();
 
     public TestDatabase()
     {
-        _connection = new SqliteConnection("DataSource=:memory:");
-        _connection.Open();
+        if (_postgres is null)
+        {
+            _connection = new SqliteConnection("DataSource=:memory:");
+            _connection.Open();
+        }
 
         using var context = CreateContext();
         context.Database.EnsureCreated();
     }
 
-    public AppDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+    public AppDbContext CreateContext() => new(_postgres is null
+        ? new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection!).Options
+        : new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres).Options);
 
     // Runs once, just before the next manager write starts, as if another request changed the team
     // between the service's own role check and its save.
@@ -212,7 +218,17 @@ public sealed class TestDatabase : IDisposable
         return context.Teams.Where(t => t.Id == teamId).Select(t => t.OwnerId).Single();
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        if (_connection is not null)
+        {
+            _connection.Dispose();
+            return;
+        }
+
+        using var context = CreateContext();
+        context.Database.EnsureDeleted();
+    }
 
     private sealed class FakeIdentityService : IIdentityService
     {

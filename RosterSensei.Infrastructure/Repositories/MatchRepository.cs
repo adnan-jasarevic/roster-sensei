@@ -76,7 +76,7 @@ public class MatchRepository : IMatchRepository
         {
             // Writing the match row (to its own value) takes its row lock until commit, so two
             // replacements of the same lineup run one after the other and can't end in a mix of both.
-            // Only the match row is locked, so reading lineups isn't blocked by range locks.
+            // Only the match row is locked, so reading lineups isn't blocked.
             var locked = await _context.Matches
                 .Where(m => m.Id == matchId && m.TeamId == teamId)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.TeamId, m => m.TeamId));
@@ -119,7 +119,7 @@ public class MatchRepository : IMatchRepository
                 await transaction.CommitAsync();
             return LineupWriteOutcome.Done;
         }
-        // A duplicate player (refused by the unique index) or a deadlock: nothing was saved.
+        // A duplicate player (refused by the unique index), a deadlock or a serialization failure: nothing was saved.
         catch (Exception ex) when (ex is DbUpdateException or DbException)
         {
             _context.ChangeTracker.Clear();
