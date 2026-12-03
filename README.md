@@ -124,7 +124,7 @@ Open http://localhost:5173. The frontend calls `https://localhost:7185/api` by d
 
 ### Running in production
 
-Hosting isn't decided yet, so everything here is set through configuration (environment variables like `Jwt__Key` work too) and nothing depends on one host.
+Everything here is set through configuration (environment variables like `Jwt__Key` work too). The `deploy` folder runs the whole app on one Linux server with Docker; see [Deploying](#deploying) below.
 
 - **Startup checks:** in Production the API refuses to start if `Jwt:Key` is missing or shorter than 32 bytes, `Cors:AllowedOrigins` is empty or lists anything but https origins, `MasterTester:Enabled` is true, or `RefreshTokens:CookieSameSite` isn't Strict, Lax or None. The error lists every problem at once.
 - **HTTPS:** Production redirects plain HTTP to HTTPS and sends HSTS (`Hsts:MaxAgeDays`, 365 by default). Health checks are never redirected, so a load balancer can probe over HTTP.
@@ -134,6 +134,29 @@ Hosting isn't decided yet, so everything here is set through configuration (envi
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
+
+### Deploying
+
+The `deploy` folder holds a Docker Compose stack for one server: Caddy serves the website and passes `/api` and `/health` to the API, and Postgres runs next to it with no published port. Site and API share one address, so the refresh cookie stays `SameSite=Strict`.
+
+| File | What it is |
+| --- | --- |
+| `api.Dockerfile` | The API, plus `efbundle`, an EF migration bundle that applies missing migrations and exits |
+| `web.Dockerfile` | The Vite build (with `VITE_API_BASE_URL=/api` and `VITE_SITE_URL` from the `SITE_URL` build argument) inside a Caddy image |
+| `web/Caddyfile` | HTTPS from Let's Encrypt, the routes, caching, and the site's security headers. `web/csp.mjs` builds the Content-Security-Policy, allowing the inline theme script by its hash |
+| `docker-compose.yml` | Caddy, API and Postgres. The API trusts `X-Forwarded-For` only from Caddy's fixed address, so rate limits see each visitor's own IP |
+| `.env.example` | Settings and secrets for the server's `.env` |
+| `deploy.sh` | Pulls an image tag, runs `efbundle`, then restarts the containers. If the pull or a migration fails, the running version stays up |
+| `backup.sh`, `restore.sh` | Nightly `pg_dump` (last 7 kept, optionally copied to an Object Storage bucket) and restoring one |
+
+Both images are built for the server's CPU from any machine, for example for an ARM server:
+
+```bash
+docker buildx build --platform linux/arm64 -f deploy/api.Dockerfile -t ghcr.io/adnan-jasarevic/roster-sensei-api:<tag> .
+docker buildx build --platform linux/arm64 -f deploy/web.Dockerfile --build-arg SITE_URL=https://<site address> -t ghcr.io/adnan-jasarevic/roster-sensei-web:<tag> .
+```
+
+On the server, `/opt/rostersensei` holds `docker-compose.yml`, the three scripts and `.env` (readable by its owner only). `./deploy.sh <tag>` rolls the stack to that tag. Ports 80 and 443 must be open; Postgres is only reachable from the API.
 
 ### Master tester tools (development only)
 
@@ -196,4 +219,4 @@ A demo the browser can't read only shows an error to the person importing it. Th
 
 Planned features:
 
-- Keeping the last 10 imported demos so they can be downloaded again, once hosting is decided
+- Keeping the last 10 imported demos so they can be downloaded again (Object Storage next to the server)

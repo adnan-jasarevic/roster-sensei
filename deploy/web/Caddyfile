@@ -1,0 +1,47 @@
+# SITE_ADDRESS is the public host name, e.g. rostersensei.duckdns.org. Caddy gets and renews its
+# HTTPS certificate from Let's Encrypt on its own; ACME_EMAIL is where expiry warnings go.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Caddy is the first hop from the internet, so it ignores any X-Forwarded-For a visitor sends and
+	# writes the visitor's real address. The API trusts that header only from Caddy's Docker network.
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle /health* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		import /etc/caddy/csp.caddy
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy strict-origin-when-cross-origin
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			Strict-Transport-Security "max-age=31536000"
+		}
+
+		# Vite puts a content hash in every file name under /assets, so those never change.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		# Everything else (index.html, the demo reader, icons) is checked with the server on each load.
+		@unhashed not path /assets/*
+		header @unhashed Cache-Control "no-cache"
+
+		# Client-side routes like /teams/3 all load the app.
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
