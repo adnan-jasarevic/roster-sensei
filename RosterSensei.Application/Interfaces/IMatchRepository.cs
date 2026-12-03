@@ -13,7 +13,7 @@ public enum LineupWriteOutcome
     NotTeamMembers,
     // A Coach was added who wasn't already in this lineup.
     CoachInLineup,
-    // The database gave up on the write, e.g. as a deadlock victim. Retrying may work.
+    // The database gave up on the write, e.g. after a deadlock or serialization failure. Retrying may work.
     Conflict
 }
 

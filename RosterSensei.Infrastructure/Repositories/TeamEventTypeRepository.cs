@@ -83,7 +83,7 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
     public Task<int?> DeleteAllExceptOtherAsync(int teamId) => RemoveTypesAsync(teamId, typeId: null);
 
     // Moves the events of one type (or of every type but "Other" when typeId is null) to "Other",
-    // then deletes those types. Serializable keeps the moved range locked until commit, so an event
+    // then deletes those types. Serializable makes the database fail one side when they overlap, so an event
     // saved with a removed type at the same moment fails its foreign key check instead of being orphaned.
     private async Task<int?> RemoveTypesAsync(int teamId, int? typeId)
     {
@@ -121,7 +121,7 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
         }
         catch (Exception ex) when (ex is DbUpdateException or DbException)
         {
-            // A deadlock with a simultaneous write, or an event added with the type after it was moved.
+            // A serialization failure with a simultaneous write, or an event added with the type after it was moved.
             return null;
         }
     }

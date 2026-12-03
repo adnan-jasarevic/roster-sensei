@@ -1,4 +1,4 @@
-using RosterSensei.Application.Common;
+﻿using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Domain.Entities;
@@ -284,7 +284,9 @@ public class EventTypeAndOffDayTests : IDisposable
 
     private static SaveTeamEventDto NewEvent(string title, int typeId, DateTime? start = null)
     {
-        var from = start ?? DateTime.UtcNow.AddDays(1);
+        // Whole seconds, so the time reads back unchanged on Postgres, which keeps microseconds, not ticks.
+        var now = DateTime.UtcNow;
+        var from = start ?? new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc).AddDays(1);
         return new SaveTeamEventDto { Title = title, StartTime = from, EndTime = from.AddHours(2), EventTypeId = typeId };
     }
 }

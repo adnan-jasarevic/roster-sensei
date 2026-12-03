@@ -29,6 +29,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
 
 
+    private const string CaseInsensitiveCollation = "case_insensitive";
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // All DateTime values are stored in UTC. Reading them back as DateTimeKind.Utc makes the API
@@ -51,6 +53,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
     {
         base.OnModelCreating(builder);
 
+        // Postgres compares text case-sensitively. Event type names use this collation so the unique index
+        // treats "Scrim" and "scrim" as the same name, matching the check in TeamEventTypeService.
+        var postgres = Database.IsNpgsql();
+        if (postgres)
+            builder.HasCollation(CaseInsensitiveCollation, locale: "und-u-ks-level2", provider: "icu", deterministic: false);
+
         // A Steam account can be linked to one user at most, even when two users link it at the same time.
         builder.Entity<AppUser>(user =>
         {
@@ -60,7 +68,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
 
             user.HasIndex(u => u.SteamId)
                 .IsUnique()
-                .HasFilter("[SteamId] IS NOT NULL");
+                .HasFilter("\"SteamId\" IS NOT NULL");
 
             user.Property(u => u.SteamVerified).HasDefaultValue(false);
 
@@ -74,7 +82,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             user.HasIndex(u => u.NormalizedEmail)
                 .HasDatabaseName("EmailIndex")
                 .IsUnique()
-                .HasFilter("[NormalizedEmail] IS NOT NULL");
+                .HasFilter("\"NormalizedEmail\" IS NOT NULL");
         });
 
         // Steam sign-ins waiting for the user to come back from Steam. Shared through the database, so a
@@ -120,7 +128,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         builder.Entity<TeamMember>()
             .HasIndex(tm => tm.TeamId, "IX_TeamMembers_OneCaptainPerTeam")
             .IsUnique()
-            .HasFilter("[Role] = 1");
+            .HasFilter("\"Role\" = 1");
 
         // At most one pending invite per user per team, even when two invites are sent at the same time.
         builder.Entity<TeamInvite>(invite =>
@@ -133,7 +141,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
 
             invite.HasIndex(i => new { i.TeamId, i.TargetUserId }, "IX_TeamInvites_OnePendingPerUser")
                 .IsUnique()
-                .HasFilter("[Status] = 0 AND [TargetUserId] IS NOT NULL");
+                .HasFilter("\"Status\" = 0 AND \"TargetUserId\" IS NOT NULL");
         });
 
         builder.Entity<TeamMember>()
@@ -221,9 +229,11 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 .HasForeignKey(t => t.TeamId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            type.Property(t => t.Name)
+            var name = type.Property(t => t.Name)
                 .IsRequired()
                 .HasMaxLength(50);
+            if (postgres)
+                name.UseCollation(CaseInsensitiveCollation);
 
             type.Property(t => t.Color)
                 .IsRequired()
@@ -233,7 +243,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // requests add a premade type at the same time.
             type.HasIndex(t => new { t.TeamId, t.Preset }, "IX_TeamEventTypes_OnePresetPerTeam")
                 .IsUnique()
-                .HasFilter("[Preset] IS NOT NULL");
+                .HasFilter("\"Preset\" IS NOT NULL");
 
             type.HasIndex(t => new { t.TeamId, t.Name })
                 .IsUnique();
@@ -325,7 +335,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // A keyed notification exists at most once per user, even when two API instances send it at once.
             notification.HasIndex(n => new { n.UserId, n.Key })
                 .IsUnique()
-                .HasFilter("[Key] IS NOT NULL");
+                .HasFilter("\"Key\" IS NOT NULL");
 
             // For the cleanup of old ones.
             notification.HasIndex(n => n.CreatedAt);
@@ -403,10 +413,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // Not a foreign key: a coach who deletes their account stays in the match's history by name.
             coach.HasIndex(c => new { c.MatchId, c.UserId })
                 .IsUnique()
-                .HasFilter("[UserId] IS NOT NULL");
+                .HasFilter("\"UserId\" IS NOT NULL");
             coach.HasIndex(c => new { c.MatchId, c.SteamId })
                 .IsUnique()
-                .HasFilter("[SteamId] IS NOT NULL");
+                .HasFilter("\"SteamId\" IS NOT NULL");
         });
 
         builder.Entity<MatchDemoImport>(import =>

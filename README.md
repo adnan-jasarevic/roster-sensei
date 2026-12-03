@@ -1,4 +1,4 @@
-# Roster Sensei
+﻿# Roster Sensei
 
 A web app for amateur Counter-Strike 2 teams to manage their roster, schedule matches and track results.
 
@@ -36,7 +36,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 
 | Layer | Technology |
 | --- | --- |
-| Backend | ASP.NET Core 10 Web API, Entity Framework Core 10, SQL Server |
+| Backend | ASP.NET Core 10 Web API, Entity Framework Core 10, PostgreSQL |
 | Auth | ASP.NET Core Identity, JWT bearer tokens, rotating refresh tokens in an HttpOnly cookie |
 | Validation | FluentValidation, applied by a global action filter |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router 7, Axios |
@@ -62,7 +62,11 @@ RosterSensei.Tests             xUnit tests for the services and the HTTP API, ru
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Node.js](https://nodejs.org/) 20 or newer
-- SQL Server. The default connection string uses LocalDB (`(localdb)\mssqllocaldb`), which ships with Visual Studio on Windows. On macOS or Linux, run SQL Server in Docker and override the connection string (see below).
+- PostgreSQL 16 or newer. The default connection string points at `localhost:5432`, database `rostersensei`, user `postgres`, with the password set in user secrets (see below). The quickest way to get one:
+
+  ```bash
+  docker run -d --name rostersensei-db -p 5432:5432 -e POSTGRES_PASSWORD=<password> postgres:17
+  ```
 - The EF Core CLI, for applying migrations: `dotnet tool install --global dotnet-ef`
 
 ### 1. Configure the API
@@ -73,11 +77,13 @@ The JWT signing key is not committed. Set one of at least 32 characters with use
 dotnet user-secrets set "Jwt:Key" "<at least 32 random characters>" --project RosterSensei.Api
 ```
 
-To use a database other than LocalDB, override the connection string the same way:
+The database password goes in user secrets as part of the full connection string:
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<your connection string>" --project RosterSensei.Api
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=rostersensei;Username=postgres;Password=<password>;Maximum Pool Size=20" --project RosterSensei.Api
 ```
+
+`Maximum Pool Size` caps the connections one API instance opens. Postgres allows 100 by default, so 20 leaves room for migrations, backups and a second instance during a deploy.
 
 The API only accepts browser requests from origins listed under `Cors:AllowedOrigins`. In Development that's `http://localhost:5173`, the Vite dev server (see `appsettings.Development.json`). Steam sign-in only returns users to these origins too, so add your production frontend there.
 
@@ -142,17 +148,23 @@ dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --proje
 The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
 
 ```sql
-UPDATE AspNetUsers SET EmailConfirmed = 1 WHERE Email = '<tester account email>';
+UPDATE "AspNetUsers" SET "EmailConfirmed" = true WHERE "Email" = '<tester account email>';
 ```
 
 For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them. That domain can't be used to register, and an older account on it that has a password is never used as a made-up player.
 
 ## Tests and CI
 
-The backend tests run the real services and repositories against an in-memory SQLite database, so they need no SQL Server:
+The backend tests run the real services and repositories against an in-memory SQLite database, so they need no database server:
 
 ```bash
 dotnet test RosterSensei.Tests
+```
+
+To run the same tests on Postgres, set `TEST_POSTGRES` to a connection string without a database name. Each test class then gets its own database on that server, deleted afterwards:
+
+```bash
+TEST_POSTGRES="Host=localhost;Username=postgres;Password=<password>" dotnet test RosterSensei.Tests
 ```
 
 They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
@@ -167,7 +179,7 @@ npm run test:e2e
 
 They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
-GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests.
+GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests.
 
 ### Demo reader
 

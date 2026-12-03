@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -7,22 +7,25 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using RosterSensei.Infrastructure.Persistence;
+using RosterSensei.Tests.Infrastructure;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using RosterSensei.Application.DTOs;
 
 namespace RosterSensei.Tests.Api;
 
-// Runs the real API (routing, JWT auth, validation filter, error mapping) in memory, with SQL Server
-// swapped for a private SQLite database. Each test class instance gets its own database.
+// Runs the real API (routing, JWT auth, validation filter, error mapping) in memory, with a private
+// database: SQLite, or Postgres when TEST_POSTGRES is set (see TestPostgres). Each test class instance gets its own.
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     // A shared-cache in-memory database lives as long as one connection to it stays open. Every
-    // DbContext opens and closes its own connection, like the pooled SQL Server connections in production,
+    // DbContext opens and closes its own connection, like the pooled Postgres connections in production,
     // so parallel requests never share one SqliteConnection. No pooling: handing a connection back to the
     // pool can fail with "unable to delete/modify collation sequence" while parallel requests run queries.
-    private readonly string _connectionString = $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False";
-    private readonly SqliteConnection _keepAlive;
+    private readonly string _connectionString = TestPostgres.Server is null
+        ? $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False"
+        : TestPostgres.NewDatabase();
+    private readonly SqliteConnection? _keepAlive;
 
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly Action<IServiceCollection>? _configureServices;
@@ -36,8 +39,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         _settings = settings ?? new Dictionary<string, string>();
         _configureServices = configureServices;
         _environment = environment;
-        _keepAlive = new SqliteConnection(_connectionString);
-        _keepAlive.Open();
+        if (TestPostgres.Server is null)
+        {
+            _keepAlive = new SqliteConnection(_connectionString);
+            _keepAlive.Open();
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -54,7 +60,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connectionString));
+            services.AddDbContext<AppDbContext>(options =>
+            {
+                if (TestPostgres.Server is null)
+                    options.UseSqlite(_connectionString);
+                else
+                    options.UseNpgsql(_connectionString);
+            });
             // No background jobs while a test runs; SteamProfileRefreshTests, AvailabilityReminderTests and
             // RefreshTokenTests run them by hand.
             var jobs = new[]
@@ -108,8 +120,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing && TestPostgres.Server is not null)
+        {
+            using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options);
+            context.Database.EnsureDeleted();
+        }
         base.Dispose(disposing);
         if (disposing)
-            _keepAlive.Dispose();
+            _keepAlive?.Dispose();
     }
 }
