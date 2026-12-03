@@ -158,6 +158,16 @@ docker buildx build --platform linux/arm64 -f deploy/web.Dockerfile --build-arg 
 
 On the server, `/opt/rostersensei` holds `docker-compose.yml`, the three scripts and `.env` (readable by its owner only). `./deploy.sh <tag>` rolls the stack to that tag. Ports 80 and 443 must be open; Postgres is only reachable from the API.
 
+One-time server setup, as the user that runs the stack (it needs to be in the `docker` group):
+
+```bash
+sudo install -d -o "$USER" -m 700 /opt/rostersensei
+cp deploy/.env.example /opt/rostersensei/.env && chmod 600 /opt/rostersensei/.env   # then fill it in
+(crontab -l 2>/dev/null; echo '15 3 * * * /opt/rostersensei/backup.sh >> /opt/rostersensei/backups/backup.log 2>&1') | crontab -
+```
+
+The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds both images for `linux/arm64`, pushes them to GitHub Container Registry tagged with the commit, copies the stack files to the server and runs `deploy.sh` there over SSH. The server logs in to the registry with the job's own token for the length of the deploy only. It reads the repository variable `SITE_ADDRESS` and the secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan <host>`), and is skipped while `SITE_ADDRESS` isn't set. Rolling back is running the workflow on an older commit, or `./deploy.sh <older tag>` on the server; migrations only ever add, so an older API still runs on a newer schema.
+
 ### Master tester tools (development only)
 
 A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
@@ -202,7 +212,7 @@ npm run test:e2e
 
 They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
-GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests.
+GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build.
 
 ### Demo reader
 
