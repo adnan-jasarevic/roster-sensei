@@ -108,7 +108,9 @@ jobs:
       # Type-checks with tsc (app and tests), then bundles with Vite.
       - run: npm run build
       - name: Write the Cloudflare Pages headers file
-        run: node ../deploy/cloudflare/headers.mjs dist && grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
+        run: |
+          node ../deploy/cloudflare/headers.mjs dist
+          grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
 
       # Browser tests against a mocked API; see RosterSensei.Client/e2e.
       - name: Install Playwright's Chromium
