@@ -167,6 +167,10 @@ public sealed class TestDatabase : IDisposable
         new RosterSensei.Application.Common.SteamSignInSettings([FrontendOrigin]),
         Time);
 
+    public FakeActiveUsers ActiveUsers { get; } = new();
+
+    public RosterSensei.Infrastructure.Services.AccountDataService AccountDataService() => new(CreateContext(), ActiveUsers, Time);
+
     public string AddUser(string name)
     {
         using var context = CreateContext();

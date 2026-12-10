@@ -20,6 +20,10 @@ public class AppUser : IdentityUser
     // When the background refresh should next look this user's Steam profile up. Null means as soon as possible.
     public DateTime? SteamProfileRefreshDueAt { get; set; }
 
+    // Set when the user deleted their account. The row stays, emptied of everything personal and named
+    // "Deleted player", so match stats and history that point at it keep working.
+    public DateTime? DeletedAt { get; set; }
+
     public ICollection<TeamMember> TeamMemberships { get; set; } = new List<TeamMember>();
     public ICollection<MatchParticipation> MatchParticipations { get; set; } = new List<MatchParticipation>();
 }

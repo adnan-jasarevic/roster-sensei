@@ -1,0 +1,112 @@
+import { useEffect, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { Logo } from '../components/brand/logo';
+import { isSignedIn } from '../services/session';
+
+export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
+const LAST_UPDATED = '10 December 2026';
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-bold tracking-tight text-fg">{title}</h2>
+            {children}
+        </section>
+    );
+}
+
+const mail = <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-accent-text underline-offset-4 hover:underline">{CONTACT_EMAIL}</a>;
+
+// Reachable signed in or out, so it can be read before creating an account.
+export default function Privacy() {
+    useEffect(() => {
+        document.title = 'Privacy · Roster Sensei';
+    }, []);
+
+    const back = isSignedIn() ? { to: '/account', label: 'Back to your account' } : { to: '/login', label: 'Back to sign in' };
+
+    return (
+        <div className="min-h-dvh bg-canvas text-fg">
+            <main className="mx-auto flex max-w-2xl flex-col gap-8 px-5 py-10 text-sm leading-relaxed text-fg-muted sm:px-8">
+                <div className="flex items-center justify-between gap-4">
+                    <Logo />
+                    <Link to={back.to} className="inline-flex items-center gap-1.5 font-semibold text-accent-text underline-offset-4 hover:underline">
+                        <ArrowLeft className="size-4" aria-hidden="true" />
+                        {back.label}
+                    </Link>
+                </div>
+
+                <header>
+                    <h1 className="text-3xl font-black tracking-tight text-fg">Privacy</h1>
+                    <p className="mt-1 text-fg-subtle">Last updated {LAST_UPDATED}</p>
+                </header>
+
+                <p>
+                    Roster Sensei is a free hobby project for amateur Counter-Strike 2 teams, run by Adnan Jasarevic.
+                    This page explains what it stores about you, why, and what you can do about it.
+                    Questions or requests: {mail}.
+                </p>
+
+                <Section title="What is stored">
+                    <ul className="flex list-disc flex-col gap-2 pl-5">
+                        <li><strong className="text-fg">Your account:</strong> your Steam ID, and the name and avatar from your public Steam profile, refreshed about once a week. Accounts made before Steam sign-in also have an email address and a username.</li>
+                        <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role and when you joined.</li>
+                        <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, and anything you add to matches and the calendar.</li>
+                        <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
+                        <li><strong className="text-fg">Notifications</strong> such as availability reminders and team invites.</li>
+                        <li><strong className="text-fg">Technical data:</strong> a sign-in cookie that keeps you signed in, and short-lived server logs of requests (page, time and account ID) used to find bugs and stop abuse. Your IP address is used to rate-limit sign-ins and is not stored.</li>
+                    </ul>
+                    <p>There are no ads, no analytics and no tracking cookies. Your data is never sold or shared for marketing.</p>
+                </Section>
+
+                <Section title="Why">
+                    <p>
+                        The data is used only to run Roster Sensei for you and your team: showing your roster, schedule, availability and stats.
+                        That is the legal basis under the GDPR (performance of the service you signed up for, Art. 6(1)(b)).
+                        Logs and rate limits are kept to keep the service secure (legitimate interest, Art. 6(1)(f)).
+                    </p>
+                </Section>
+
+                <Section title="Who can see it">
+                    <p>
+                        Members of your teams see your name, Steam profile, role, availability, map ratings and match stats.
+                        Nobody outside your teams sees them. Adnan can access the database to run and fix the service.
+                    </p>
+                </Section>
+
+                <Section title="Where it is kept">
+                    <p>Roster Sensei uses these services to run, and they process the data only on its behalf:</p>
+                    <ul className="flex list-disc flex-col gap-2 pl-5">
+                        <li><strong className="text-fg">Render</strong> runs the server, in Frankfurt, Germany.</li>
+                        <li><strong className="text-fg">Neon</strong> hosts the database, in Frankfurt, Germany.</li>
+                        <li><strong className="text-fg">Cloudflare</strong> delivers the website through its worldwide network.</li>
+                        <li><strong className="text-fg">GitHub</strong> stores encrypted database backups.</li>
+                        <li><strong className="text-fg">Steam (Valve)</strong> confirms who you are when you sign in. Roster Sensei never sees your Steam password.</li>
+                    </ul>
+                    <p>Some of these companies are based in the United States and use the EU's standard contractual clauses or the EU-US Data Privacy Framework for transfers.</p>
+                </Section>
+
+                <Section title="How long">
+                    <p>
+                        Your data is kept while you have an account. When you delete your account, your personal data is removed straight away.
+                        Match stats you were part of stay in your teams' history, shown as "Deleted player" and no longer linked to you or your Steam account.
+                        Encrypted backups roll over and are gone within 90 days. Server logs are kept for a few days.
+                    </p>
+                </Section>
+
+                <Section title="Your rights">
+                    <p>
+                        You can get a copy of your data at any time with <strong className="text-fg">Download my data</strong>, and delete your account with <strong className="text-fg">Delete my account</strong>, both on the Account page.
+                        You can also ask for your data to be corrected, ask for its use to be limited, or object to it, by emailing {mail}.
+                        If you think your data is handled wrongly, you can complain to your local data protection authority.
+                    </p>
+                </Section>
+
+                <Section title="Changes">
+                    <p>If this page changes in a way that matters, the date at the top changes too.</p>
+                </Section>
+            </main>
+        </div>
+    );
+}
