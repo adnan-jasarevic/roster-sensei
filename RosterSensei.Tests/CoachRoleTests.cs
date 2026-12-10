@@ -80,7 +80,7 @@ public class CoachRoleTests : IDisposable
     [Fact]
     public async Task Coach_can_manage_the_team_like_a_Captain()
     {
-        var invite = await _db.TeamService().InviteMemberAsync(_teamId, _coach, TestDatabase.EmailOf(_db.AddUser("invitee")));
+        var invite = await _db.TeamService().CreateInviteAsync(_teamId, _coach);
         Assert.True(invite.Success, invite.ErrorMessage);
 
         var pending = await _db.TeamService().GetTeamInvitesAsync(_teamId, _coach);

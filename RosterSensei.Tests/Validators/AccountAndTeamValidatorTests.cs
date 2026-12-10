@@ -4,7 +4,7 @@ using RosterSensei.Application.Validators;
 
 namespace RosterSensei.Tests.Validators;
 
-// The request rules for sign-up, login and the roster endpoints. The API runs these before any controller.
+// The request rules for the account and roster endpoints. The API runs these before any controller.
 public class AccountAndTeamValidatorTests
 {
     [Theory]
@@ -30,52 +30,31 @@ public class AccountAndTeamValidatorTests
         AssertInvalid(new CreateTeamDtoValidator(), new CreateTeamDto { Name = new string('a', 51) }, nameof(CreateTeamDto.Name));
     }
 
-    [Fact]
-    public void A_complete_sign_up_is_valid() =>
-        AssertValid(new RegisterDtoValidator(), new RegisterDto { Email = "alice@example.com", Username = "alice", Password = "x" });
-
     [Theory]
-    [InlineData("", "alice", "pw", nameof(RegisterDto.Email))]
-    [InlineData("not-an-email", "alice", "pw", nameof(RegisterDto.Email))]
-    [InlineData("alice@example.com", "", "pw", nameof(RegisterDto.Username))]
-    [InlineData("alice@example.com", "al", "pw", nameof(RegisterDto.Username))]
-    [InlineData("alice@example.com", "alice", "", nameof(RegisterDto.Password))]
-    public void A_sign_up_with_a_missing_or_bad_field_is_rejected(string email, string username, string password, string field) =>
-        AssertInvalid(new RegisterDtoValidator(), new RegisterDto { Email = email, Username = username, Password = password }, field);
-
-    [Fact]
-    public void A_username_can_be_32_characters_but_not_33()
-    {
-        AssertValid(new RegisterDtoValidator(), new RegisterDto { Email = "a@example.com", Username = new string('a', 32), Password = "x" });
-        AssertInvalid(new RegisterDtoValidator(), new RegisterDto { Email = "a@example.com", Username = new string('a', 33), Password = "x" }, nameof(RegisterDto.Username));
-    }
-
-    [Fact]
-    public void An_email_longer_than_256_characters_is_rejected() =>
-        AssertInvalid(new RegisterDtoValidator(),
-            new RegisterDto { Email = new string('a', 245) + "@example.com", Username = "alice", Password = "x" },
-            nameof(RegisterDto.Email));
-
-    [Theory]
-    [InlineData("", "pw", nameof(LoginDto.Email))]
-    [InlineData("alice", "pw", nameof(LoginDto.Email))]
-    [InlineData("alice@example.com", "", nameof(LoginDto.Password))]
-    public void A_login_with_a_missing_or_bad_field_is_rejected(string email, string password, string field) =>
-        AssertInvalid(new LoginDtoValidator(), new LoginDto { Email = email, Password = password }, field);
-
-    [Fact]
-    public void A_complete_login_is_valid() =>
-        AssertValid(new LoginDtoValidator(), new LoginDto { Email = "alice@example.com", Password = "pw" });
+    [InlineData("alice")]
+    [InlineData("s1mple")]
+    [InlineData("Ninjas in Pyjamas")]
+    [InlineData("  padded  ")]
+    [InlineData("Ünïcödé ✓")]
+    [InlineData("🦊🦊🦊")]
+    public void A_display_name_with_any_visible_characters_is_valid(string name) =>
+        AssertValid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = name });
 
     [Theory]
     [InlineData("")]
-    [InlineData("bob")]
-    public void Inviting_needs_a_valid_email(string email) =>
-        AssertInvalid(new AddTeamMemberDtoValidator(), new AddTeamMemberDto { UserEmail = email }, nameof(AddTeamMemberDto.UserEmail));
+    [InlineData("   ")]
+    [InlineData("ab")]
+    [InlineData("a\u0000bc")]
+    [InlineData("ali\u200Bce")]
+    public void A_bad_display_name_is_rejected(string name) =>
+        AssertInvalid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = name }, nameof(ChangeDisplayNameDto.DisplayName));
 
     [Fact]
-    public void Inviting_by_email_is_valid() =>
-        AssertValid(new AddTeamMemberDtoValidator(), new AddTeamMemberDto { UserEmail = "bob@example.com" });
+    public void A_display_name_can_be_32_characters_but_not_33()
+    {
+        AssertValid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = new string('a', 32) });
+        AssertInvalid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = new string('a', 33) }, nameof(ChangeDisplayNameDto.DisplayName));
+    }
 
     [Theory]
     [InlineData("Captain")]

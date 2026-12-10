@@ -16,7 +16,7 @@ public class TrustedProxyApiTests : IDisposable
     {
         ["TrustedProxy:Secret"] = Secret,
         ["RateLimiting:Enabled"] = "true",
-        ["RateLimiting:Login:PermitLimit"] = "1",
+        ["RateLimiting:SignIn:PermitLimit"] = "1",
         ["RateLimiting:Global:PermitLimit"] = "50",
     });
 
@@ -31,10 +31,11 @@ public class TrustedProxyApiTests : IDisposable
         return request;
     }
 
+    // Steam sign-in's first step, refused by validation; the rate limit counts it anyway.
     private Task<HttpResponseMessage> LogInAsync(string clientIp)
     {
-        var request = ViaProxy(HttpMethod.Post, "/api/Auth/login", clientIp);
-        request.Content = JsonContent.Create(new LoginDto { Email = "nobody@example.com", Password = "Wr0ng!Password" });
+        var request = ViaProxy(HttpMethod.Post, "/api/Auth/steam", clientIp);
+        request.Content = JsonContent.Create(new StartSteamSignInDto { ReturnUrl = "" });
         return _api.CreateClient().SendAsync(request);
     }
 
@@ -73,10 +74,10 @@ public class TrustedProxyApiTests : IDisposable
     [Fact]
     public async Task Rate_limits_count_the_visitor_ip_the_proxy_sends()
     {
-        Assert.Equal(HttpStatusCode.Unauthorized, (await LogInAsync("203.0.113.1")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await LogInAsync("203.0.113.1")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await LogInAsync("203.0.113.1")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await LogInAsync("203.0.113.2")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await LogInAsync("203.0.113.2")).StatusCode);
     }
 
     [Fact]

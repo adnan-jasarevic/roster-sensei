@@ -74,7 +74,7 @@ public class TeamRepository : ITeamRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<List<(TeamMember Member, string Email, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default)
+    public async Task<List<(TeamMember Member, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default)
     {
         var query = from tm in _context.TeamMembers
                     join user in _context.Users on tm.UserId equals user.Id
@@ -82,7 +82,6 @@ public class TeamRepository : ITeamRepository
                     select new
                     {
                         Member = tm,
-                        Email = user.Email,
                         Username = user.UserName,
                         user.SteamId,
                         user.SteamVerified,
@@ -93,7 +92,7 @@ public class TeamRepository : ITeamRepository
         var result = await query.ToListAsync(cancellationToken);
 
         return result
-            .Select(x => (x.Member, x.Email ?? string.Empty, x.Username ?? string.Empty, (string?)x.SteamId, x.SteamVerified, (string?)x.SteamPersonaName, (string?)x.SteamAvatarUrl))
+            .Select(x => (x.Member, x.Username ?? string.Empty, (string?)x.SteamId, x.SteamVerified, (string?)x.SteamPersonaName, (string?)x.SteamAvatarUrl))
             .ToList();
     }
 
@@ -243,45 +242,25 @@ public class TeamRepository : ITeamRepository
         return true;
     }
 
-    public async Task ExpireStaleInvitesAsync(int teamId, string targetUserId, DateTime cutoff)
+    public async Task<int> CountActiveInvitesAsync(int teamId, DateTime cutoff)
+    {
+        return await _context.TeamInvites
+            .CountAsync(i => i.TeamId == teamId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff);
+    }
+
+    public async Task ExpireStaleInvitesAsync(int teamId, DateTime cutoff)
     {
         await _context.TeamInvites
-            .Where(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending && i.CreatedAt <= cutoff)
+            .Where(i => i.TeamId == teamId && i.Status == InviteStatus.Pending && i.CreatedAt <= cutoff)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(i => i.Status, InviteStatus.Expired)
                 .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
     }
 
-    public async Task<TeamInvite?> GetPendingInviteAsync(int teamId, string targetUserId)
-    {
-        return await _context.TeamInvites
-            .AsNoTracking()
-            .FirstOrDefaultAsync(i => i.TeamId == teamId && i.TargetUserId == targetUserId && i.Status == InviteStatus.Pending);
-    }
-
-    public async Task<bool> CreateInviteAsync(TeamInvite invite)
+    public async Task CreateInviteAsync(TeamInvite invite)
     {
         _context.TeamInvites.Add(invite);
-        try
-        {
-            await _context.SaveChangesAsync();
-            return true;
-        }
-        catch (DbUpdateException)
-        {
-            // The one-pending-invite index rejected a duplicate sent at the same time.
-            _context.Entry(invite).State = EntityState.Detached;
-            return false;
-        }
-    }
-
-    public async Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId, DateTime cutoff)
-    {
-        return await _context.TeamInvites
-            .AsNoTracking()
-            .Include(i => i.Team)
-            .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending && i.CreatedAt > cutoff)
-            .ToListAsync();
+        await _context.SaveChangesAsync();
     }
 
     public async Task<List<TeamInvite>> GetTeamPendingInvitesAsync(int teamId, DateTime cutoff, CancellationToken cancellationToken = default)
@@ -293,13 +272,16 @@ public class TeamRepository : ITeamRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<TeamInvite?> GetInviteByIdAsync(int inviteId)
+    public async Task<TeamInvite?> GetInviteByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
     {
         return await _context.TeamInvites
-            .FirstOrDefaultAsync(i => i.Id == inviteId);
+            .AsNoTracking()
+            .Include(i => i.Team)
+            .FirstOrDefaultAsync(i => i.TokenHash == tokenHash, cancellationToken);
     }
 
-    // Moves a Pending invite to newStatus and, if given, adds the new member, all in one transaction.
+    // Moves a Pending invite to newStatus and, if given, adds the new member (and records who used the link),
+    // all in one transaction.
     // The status change only applies while the invite is still Pending, so when two requests race,
     // exactly one wins and the other gets false.
     public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null)
@@ -310,9 +292,11 @@ public class TeamRepository : ITeamRepository
         if (sentAfter is { } cutoff)
             pending = pending.Where(i => i.CreatedAt > cutoff);
 
+        var acceptedBy = newMember?.UserId;
         var updated = await pending
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(i => i.Status, newStatus)
+                .SetProperty(i => i.AcceptedByUserId, acceptedBy)
                 .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
 
         if (updated == 0)

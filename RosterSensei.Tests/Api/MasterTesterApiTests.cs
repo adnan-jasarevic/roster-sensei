@@ -17,23 +17,15 @@ public class MasterTesterApiTests : IDisposable
     private static Dictionary<string, string> TesterSettings(bool enabled = true) => new()
     {
         ["MasterTester:Enabled"] = enabled ? "true" : "false",
-        ["MasterTester:Emails:0"] = ApiFactory.EmailOf("tester"),
+        ["MasterTester:SteamIds:0"] = ApiFactory.SteamIdOf("tester"),
     };
 
     private readonly ApiFactory _api = new(TesterSettings(), environment: "Development");
 
     public void Dispose() => _api.Dispose();
 
-    // Registers the tester like anyone else, then confirms their email, which the tools require.
-    private static async Task<HttpClient> SignedInTesterAsync(ApiFactory api)
-    {
-        var client = await api.SignedInClientAsync("tester");
-        using var scope = api.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var email = ApiFactory.EmailOf("tester");
-        await db.Users.Where(u => u.Email == email).ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true));
-        return client;
-    }
+    // The tester signs in through Steam like anyone else; their Steam ID is the one listed.
+    private static Task<HttpClient> SignedInTesterAsync(ApiFactory api) => api.SignedInClientAsync("tester");
 
     private Task<HttpClient> SignedInTesterAsync() => SignedInTesterAsync(_api);
 
@@ -54,7 +46,6 @@ public class MasterTesterApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, (await alice.GetAsync("/api/master-tester")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await alice.PostAsJsonAsync("/api/master-tester/teams", new SeedTeamDto())).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await alice.PostAsJsonAsync("/api/master-tester/invites", Add)).StatusCode);
     }
 
     [Fact]
@@ -80,28 +71,17 @@ public class MasterTesterApiTests : IDisposable
     }
 
     [Fact]
-    public async Task A_listed_email_that_is_not_confirmed_does_not_get_the_tools()
+    public async Task A_listed_Steam_ID_that_was_only_pasted_in_does_not_get_the_tools()
     {
         var tester = await _api.SignedInClientAsync("tester");
+        using (var scope = _api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Users.ExecuteUpdateAsync(s => s.SetProperty(u => u.SteamVerified, false));
+        }
 
         Assert.Equal(HttpStatusCode.NotFound, (await tester.GetAsync("/api/master-tester")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await tester.PostAsJsonAsync("/api/master-tester/teams", new SeedTeamDto())).StatusCode);
-    }
-
-    [Theory]
-    [InlineData("seed-kaiser@rostersensei.test")]
-    [InlineData("Seed-Nyx@RosterSensei.TEST")]
-    [InlineData("someone@mail.rostersensei.test")]
-    public async Task Nobody_can_register_an_email_on_the_made_up_players_domain(string email)
-    {
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/register", new RegisterDto
-        {
-            Email = email,
-            Username = "kaiser",
-            Password = ApiFactory.Password
-        });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -111,9 +91,7 @@ public class MasterTesterApiTests : IDisposable
         var alice = await _api.SignedInClientAsync("alice");
         var created = await alice.PostAsJsonAsync("/api/Teams", new CreateTeamDto { Name = "Alpha Team" });
         var teamId = (await created.Content.ReadFromJsonAsync<TeamDto>())!.Id;
-        (await alice.PostAsJsonAsync($"/api/Teams/{teamId}/members", new AddTeamMemberDto { UserEmail = ApiFactory.EmailOf("tester") })).EnsureSuccessStatusCode();
-        var invite = Assert.Single((await tester.GetFromJsonAsync<List<TeamInviteDto>>("/api/Teams/my-invites"))!);
-        (await tester.PostAsJsonAsync($"/api/Teams/invites/{invite.InviteId}/respond", true)).EnsureSuccessStatusCode();
+        await ApiFactory.JoinTeamAsync(alice, tester, teamId);
 
         (await tester.PostAsJsonAsync($"/api/master-tester/teams/{teamId}/matches", Add)).EnsureSuccessStatusCode();
         var matches = (await alice.GetFromJsonAsync<List<MatchDto>>($"/api/Matches/{teamId}"))!.Count;
@@ -136,16 +114,15 @@ public class MasterTesterApiTests : IDisposable
         {
             var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<RosterSensei.Infrastructure.Identity.AppUser>>();
             var squatter = new RosterSensei.Infrastructure.Identity.AppUser { Email = "seed-kaiser@rostersensei.test", UserName = "squatter" };
-            Assert.True((await users.CreateAsync(squatter, ApiFactory.Password)).Succeeded);
+            Assert.True((await users.CreateAsync(squatter, "Str0ng!Passw0rd")).Succeeded);
         }
         var tester = await SignedInTesterAsync();
 
         var teamId = await CreateFullTeamAsync(tester);
-        (await tester.PostAsJsonAsync("/api/master-tester/invites", Add)).EnsureSuccessStatusCode();
         (await tester.PostAsJsonAsync($"/api/master-tester/teams/{teamId}/roster", Add)).EnsureSuccessStatusCode();
 
         var members = (await tester.GetFromJsonAsync<List<TeamMemberDto>>($"/api/Teams/{teamId}/members"))!;
-        Assert.DoesNotContain(members, m => m.Email == "seed-kaiser@rostersensei.test");
+        Assert.DoesNotContain(members, m => m.Username == "squatter");
         Assert.Single(members, m => m.Role == "Officer");
         using (var scope = _api.Services.CreateScope())
         {
@@ -245,7 +222,7 @@ public class MasterTesterApiTests : IDisposable
         (await tester.PostAsJsonAsync($"/api/master-tester/teams/{teamId}/roster", Replace)).EnsureSuccessStatusCode();
         var members = (await tester.GetFromJsonAsync<List<TeamMemberDto>>($"/api/Teams/{teamId}/members"))!;
         Assert.Equal(7, members.Count);
-        Assert.Contains(members, m => m.IsOwner && m.Email == ApiFactory.EmailOf("tester"));
+        Assert.Contains(members, m => m.IsOwner && m.Username == "tester");
     }
 
     private async Task<TeamAvailabilityDto> TeamAvailabilityAsync(HttpClient tester, int teamId)
@@ -353,18 +330,6 @@ public class MasterTesterApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, (await tester.PostAsJsonAsync($"/api/master-tester/teams/{teamId}/trophies", Add)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await tester.PostAsJsonAsync($"/api/master-tester/teams/{teamId}/matches", new SeedSectionDto { Mode = "wipe" })).StatusCode);
-    }
-
-    [Fact]
-    public async Task Invites_arrive_in_the_testers_bell()
-    {
-        var tester = await SignedInTesterAsync();
-
-        (await tester.PostAsJsonAsync("/api/master-tester/invites", Add)).EnsureSuccessStatusCode();
-        Assert.Equal(2, (await tester.GetFromJsonAsync<List<TeamInviteDto>>("/api/Teams/my-invites"))!.Count);
-
-        (await tester.PostAsJsonAsync("/api/master-tester/invites", Replace)).EnsureSuccessStatusCode();
-        Assert.Equal(2, (await tester.GetFromJsonAsync<List<TeamInviteDto>>("/api/Teams/my-invites"))!.Count);
     }
 
     [Fact]

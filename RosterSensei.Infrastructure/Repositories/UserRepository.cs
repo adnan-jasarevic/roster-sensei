@@ -1,5 +1,6 @@
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Data.Common;
 
@@ -8,77 +9,45 @@ namespace RosterSensei.Infrastructure.Repositories;
 public class UserRepository : IUserRepository
 {
     private readonly AppDbContext _context;
+    private readonly ILookupNormalizer _normalizer;
 
-    public UserRepository(AppDbContext context)
+    public UserRepository(AppDbContext context, ILookupNormalizer normalizer)
     {
         _context = context;
+        _normalizer = normalizer;
     }
 
-    public async Task<bool> UserExistsAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        return await _context.Users.AnyAsync(u => u.Id == userId, cancellationToken);
-    }
-
-    public async Task<SteamLink?> GetSteamLinkAsync(string userId, CancellationToken cancellationToken = default)
+    public async Task<AccountDetails?> GetAccountAsync(string userId, CancellationToken cancellationToken = default)
     {
         return await _context.Users
             .Where(u => u.Id == userId)
-            .Select(u => new SteamLink(u.SteamId, u.SteamVerified, u.SteamPersonaName, u.SteamAvatarUrl))
+            .Select(u => new AccountDetails(u.UserName ?? string.Empty, new SteamLink(u.SteamId, u.SteamVerified, u.SteamPersonaName, u.SteamAvatarUrl)))
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<WriteOutcome> LinkVerifiedSteamIdAsync(string userId, string steamId)
+    public async Task<WriteOutcome> SetDisplayNameAsync(string userId, string displayName)
     {
-        // Single-column UPDATEs: they don't load the user, so they can't overwrite a concurrent password or
-        // profile change, and they don't trip Identity's ConcurrencyStamp check. The transaction makes
-        // "free the unverified claim, then link" one step.
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        // The name is Identity's UserName, so its unique index on the normalized name keeps names unique,
+        // also when two users pick the same new name at the same moment. A single UPDATE: nothing else on
+        // the user can be overwritten.
+        var normalized = _normalizer.NormalizeName(displayName);
         try
         {
-            await _context.Users
-                .Where(u => u.SteamId == steamId && u.Id != userId && !u.SteamVerified)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(u => u.SteamId, (string?)null)
-                    .SetProperty(u => u.SteamPersonaName, (string?)null)
-                    .SetProperty(u => u.SteamAvatarUrl, (string?)null)
-                    .SetProperty(u => u.SteamProfileRefreshDueAt, (DateTime?)null));
+            if (await _context.Users.AnyAsync(u => u.NormalizedUserName == normalized && u.Id != userId))
+                return WriteOutcome.Conflict;
 
-            // A different account than before loses the old name and avatar; the same one keeps them.
-            // Either way the background refresh picks it up soon, in case the lookup after sign-in fails.
             var updated = await _context.Users
                 .Where(u => u.Id == userId)
                 .ExecuteUpdateAsync(s => s
-                    .SetProperty(u => u.SteamPersonaName, u => u.SteamId == steamId ? u.SteamPersonaName : null)
-                    .SetProperty(u => u.SteamAvatarUrl, u => u.SteamId == steamId ? u.SteamAvatarUrl : null)
-                    .SetProperty(u => u.SteamProfileRefreshDueAt, (DateTime?)null)
-                    .SetProperty(u => u.SteamId, steamId)
-                    .SetProperty(u => u.SteamVerified, true));
-
-            if (updated != 1)
-                return WriteOutcome.Rejected;
-
-            await transaction.CommitAsync();
-            return WriteOutcome.Done;
+                    .SetProperty(u => u.UserName, displayName)
+                    .SetProperty(u => u.NormalizedUserName, normalized)
+                    .SetProperty(u => u.ConcurrencyStamp, Guid.NewGuid().ToString()));
+            return updated == 1 ? WriteOutcome.Done : WriteOutcome.Rejected;
         }
-        // The unique index on SteamId: another user has this account verified, or linked it at the same moment.
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (DbException)
         {
             return WriteOutcome.Conflict;
         }
-    }
-
-    public async Task<WriteOutcome> ClearSteamIdAsync(string userId)
-    {
-        var updated = await _context.Users
-            .Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.SteamId, (string?)null)
-                .SetProperty(u => u.SteamVerified, false)
-                .SetProperty(u => u.SteamPersonaName, (string?)null)
-                .SetProperty(u => u.SteamAvatarUrl, (string?)null)
-                .SetProperty(u => u.SteamProfileRefreshDueAt, (DateTime?)null));
-
-        return updated == 1 ? WriteOutcome.Done : WriteOutcome.Rejected;
     }
 
     public async Task SaveSteamProfileAsync(string userId, string steamId, SteamProfile? profile, DateTime nextRefreshAt)

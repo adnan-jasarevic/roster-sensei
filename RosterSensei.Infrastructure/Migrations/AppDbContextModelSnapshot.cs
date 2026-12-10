@@ -718,6 +718,10 @@ namespace RosterSensei.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AcceptedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -731,24 +735,21 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<string>("TargetUserEmail")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("TargetUserId")
-                        .HasMaxLength(450)
-                        .HasColumnType("character varying(450)");
-
                     b.Property<int>("TeamId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("TeamId");
 
-                    b.HasIndex(new[] { "TeamId", "TargetUserId" }, "IX_TeamInvites_OnePendingPerUser")
+                    b.HasIndex("TokenHash")
                         .IsUnique()
-                        .HasFilter("\"Status\" = 0 AND \"TargetUserId\" IS NOT NULL");
+                        .HasFilter("\"TokenHash\" IS NOT NULL");
 
                     b.ToTable("TeamInvites");
                 });
@@ -990,6 +991,12 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsUnicode(false)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("BrowserKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -998,16 +1005,9 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("character varying(450)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAt");
-
-                    b.HasIndex("UserId");
 
                     b.ToTable("SteamSignInStates");
                 });
@@ -1271,15 +1271,6 @@ namespace RosterSensei.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("RosterSensei.Infrastructure.Persistence.RefreshToken", b =>
-                {
-                    b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("RosterSensei.Infrastructure.Persistence.SteamSignInState", b =>
                 {
                     b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
                         .WithMany()

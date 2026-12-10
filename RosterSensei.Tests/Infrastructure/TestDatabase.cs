@@ -89,7 +89,7 @@ public sealed class TestDatabase : IDisposable
     public SteamProfileRefresher SteamProfileRefresher()
     {
         var context = CreateContext();
-        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context), new SteamSignInStateStore(context, Time), Time,
+        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context, new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()), new SteamSignInStateStore(context, Time), Time,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SteamProfileRefresher>.Instance);
     }
 
@@ -159,13 +159,8 @@ public sealed class TestDatabase : IDisposable
         return context.TeamEventTypes.Where(t => t.TeamId == teamId && t.Preset == preset).Select(t => t.Id).Single();
     }
 
-    public AccountService AccountService() => new(
-        new UserRepository(CreateContext()),
-        SteamOpenId,
-        SteamProfiles,
-        SteamStates(),
-        new RosterSensei.Application.Common.SteamSignInSettings([FrontendOrigin]),
-        Time);
+    public AccountService AccountService() =>
+        new(new UserRepository(CreateContext(), new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()));
 
     public string AddUser(string name)
     {
@@ -235,12 +230,6 @@ public sealed class TestDatabase : IDisposable
         private readonly AppDbContext _context;
 
         public FakeIdentityService(AppDbContext context) => _context = context;
-
-        public Task<(bool Exists, string UserId)> CheckUserExistsAndGetIdAsync(string email)
-        {
-            var user = _context.Users.FirstOrDefault(u => u.Email == email);
-            return Task.FromResult(user == null ? (false, string.Empty) : (true, user.Id));
-        }
 
         public Task<string> GetUsernameByIdAsync(string userId) =>
             Task.FromResult(_context.Users.FirstOrDefault(u => u.Id == userId)?.UserName ?? "Unknown");
