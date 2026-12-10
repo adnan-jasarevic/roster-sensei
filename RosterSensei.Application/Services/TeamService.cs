@@ -79,51 +79,48 @@ public class TeamService : ITeamService
 
     private const string InviteForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can invite new players.";
 
-    public async Task<Result<string>> InviteMemberAsync(int teamId, string senderUserId, string targetEmail)
+    // Enough for a whole roster at once; stops a loop from filling the table.
+    public const int MaxActiveInvites = 20;
+
+    public async Task<Result<CreatedInviteDto>> CreateInviteAsync(int teamId, string userId)
     {
-        // Rights come first: the email is only looked up for someone who may invite to this team.
-        var sender = await _teamRepository.GetTeamMemberAsync(teamId, senderUserId);
+        var sender = await _teamRepository.GetTeamMemberAsync(teamId, userId);
         if (sender == null || !sender.CanManageTeam)
-            return Result<string>.Forbidden(InviteForbiddenMessage);
+            return Result<CreatedInviteDto>.Forbidden(InviteForbiddenMessage);
 
-        var (exists, targetUserId) = await _identityService.CheckUserExistsAndGetIdAsync(targetEmail);
-        if (!exists)
-            return Result<string>.NotFound("A user with this email does not exist. They must register first.");
+        var cutoff = InviteCutoff;
+        await _teamRepository.ExpireStaleInvitesAsync(teamId, cutoff);
+        if (await _teamRepository.CountActiveInvitesAsync(teamId, cutoff) >= MaxActiveInvites)
+            return Result<CreatedInviteDto>.Failure($"This team already has {MaxActiveInvites} unused invite links. Cancel some before making more.");
 
-        if (senderUserId == targetUserId)
-            return Result<string>.Failure("You cannot invite yourself to the team.");
-
-        var existingMember = await _teamRepository.GetTeamMemberAsync(teamId, targetUserId);
-        if (existingMember != null)
-            return Result<string>.Failure("This user is already a member of the team.");
-
-        // An expired invite still counts as pending in the one-pending-invite index, so close it first.
-        await _teamRepository.ExpireStaleInvitesAsync(teamId, targetUserId, InviteCutoff);
-
-        var existingInvite = await _teamRepository.GetPendingInviteAsync(teamId, targetUserId);
-        if (existingInvite != null)
-            return Result<string>.Failure("An active invite has already been sent to this user.");
-
+        var token = InviteToken.New();
         var invite = new TeamInvite
         {
             TeamId = teamId,
-            TargetUserEmail = targetEmail,
-            TargetUserId = targetUserId,
-            SenderUserId = senderUserId,
+            TokenHash = InviteToken.Hash(token),
+            SenderUserId = userId,
             Status = InviteStatus.Pending,
             CreatedAt = UtcNow
         };
 
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, senderUserId, () => _teamRepository.CreateInviteAsync(invite));
+        // Written while holding the sender's member row, so a sender who loses their role at the same moment
+        // can't still make a link.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            await _teamRepository.CreateInviteAsync(invite);
+            return true;
+        });
         if (!write.Done)
-            return ManagerWriteResults.Failure<string>(write.Outcome, InviteForbiddenMessage);
-        if (!write.Value)
-            return Result<string>.Failure("An active invite has already been sent to this user.");
+            return ManagerWriteResults.Failure<CreatedInviteDto>(write.Outcome, InviteForbiddenMessage);
 
-        return Result<string>.SuccessResult("Invite sent successfully.");
+        return Result<CreatedInviteDto>.SuccessResult(new CreatedInviteDto
+        {
+            InviteId = invite.Id,
+            Token = token,
+            CreatedAt = invite.CreatedAt,
+            ExpiresAt = invite.ExpiresAt
+        });
     }
-
-
 
     public async Task<Result<string>> RemoveMemberAsync(int teamId, string ownerId, string memberIdToRemove)
     {
@@ -254,15 +251,12 @@ public class TeamService : ITeamService
         if (requester == null)
             return Result<List<TeamMemberDto>>.Forbidden("You are not a member of this team.");
 
-        // Emails are for the people who run the team. Players only see their own.
-        var canSeeEmails = requester.CanManageTeam;
         var ownerId = requester.Team.OwnerId;
         var membersData = await _teamRepository.GetTeamMembersWithUserDetailsAsync(teamId, cancellationToken);
 
         var dtoList = membersData.Select(data => new TeamMemberDto
         {
             Id = data.Member.UserId,
-            Email = canSeeEmails || data.Member.UserId == userId ? data.Email : null,
             Username = data.Username ?? "Unknown",
             Role = data.Member.Role.ToString(),
             IsOwner = data.Member.UserId == ownerId,
@@ -338,76 +332,67 @@ public class TeamService : ITeamService
         return Result<string>.SuccessResult("Ownership transferred successfully.");
     }
 
-    public async Task<List<TeamInviteDto>> GetMyPendingInvitesAsync(string userId)
+    private const string InviteNotValid = "This invite link isn't valid anymore. Ask the team for a new one.";
+
+    public async Task<Result<InvitePreviewDto>> GetInviteAsync(string token, string userId, CancellationToken cancellationToken = default)
     {
-        var invites = await _teamRepository.GetUserPendingInvitesAsync(userId, InviteCutoff);
+        var invite = await FindUsableInviteAsync(token, cancellationToken);
+        if (invite == null)
+            return Result<InvitePreviewDto>.NotFound(InviteNotValid);
 
-        // One query for all senders instead of one per invite. This list loads on every page change.
-        var senderNames = await _identityService.GetUsernamesByIdsAsync(invites.Select(i => i.SenderUserId));
-
-        return invites.Select(invite => new TeamInviteDto
+        var sender = await _identityService.GetUsernamesByIdsAsync([invite.SenderUserId]);
+        return Result<InvitePreviewDto>.SuccessResult(new InvitePreviewDto
         {
-            InviteId = invite.Id,
             TeamId = invite.TeamId,
-            TeamName = invite.Team?.Name ?? "Unknown Team",
-            SenderUsername = senderNames.GetValueOrDefault(invite.SenderUserId) ?? "Team Owner",
-            CreatedAt = invite.CreatedAt,
-            ExpiresAt = invite.ExpiresAt
-        }).ToList();
+            TeamName = invite.Team.Name,
+            SenderUsername = sender.GetValueOrDefault(invite.SenderUserId) ?? "A team manager",
+            ExpiresAt = invite.ExpiresAt,
+            AlreadyMember = await _teamRepository.IsUserInTeamAsync(invite.TeamId, userId)
+        });
     }
 
-    public async Task<Result<string>> RespondToInviteAsync(int inviteId, string userId, bool isAccepted)
+    public async Task<Result<JoinedTeamDto>> AcceptInviteAsync(string token, string userId)
     {
-        var invite = await _teamRepository.GetInviteByIdAsync(inviteId);
-
+        var invite = await FindUsableInviteAsync(token);
         if (invite == null)
-            return Result<string>.NotFound("Invite not found.");
+            return Result<JoinedTeamDto>.NotFound(InviteNotValid);
 
-        if (invite.TargetUserId != userId)
-            return Result<string>.Forbidden("You are not authorized to respond to this invite.");
-
-        if (invite.Status == InviteStatus.Expired)
-            return Result<string>.Failure(InviteExpired);
-
-        if (invite.Status != InviteStatus.Pending)
-            return Result<string>.Failure("This invite has already been responded to.");
-
-        var cutoff = InviteCutoff;
-        if (invite.CreatedAt <= cutoff)
-        {
-            await _teamRepository.CompletePendingInviteAsync(inviteId, InviteStatus.Expired);
-            return Result<string>.Failure(InviteExpired);
-        }
-
-        if (!isAccepted)
-        {
-            if (!await _teamRepository.CompletePendingInviteAsync(inviteId, InviteStatus.Declined, sentAfter: cutoff))
-                return Result<string>.Failure("This invite has already been responded to.");
-
-            return Result<string>.SuccessResult("Invite declined successfully.");
-        }
-
+        // Someone already on the team doesn't use the link up, so it still works for the player it was meant for.
         if (await _teamRepository.IsUserInTeamAsync(invite.TeamId, userId))
-        {
-            await _teamRepository.CompletePendingInviteAsync(inviteId, InviteStatus.Canceled);
-            return Result<string>.Failure("You are already a member of this team.");
-        }
+            return Result<JoinedTeamDto>.Failure("You're already on this team.");
 
         var newMember = new TeamMember
         {
             TeamId = invite.TeamId,
             UserId = userId,
             Role = TeamRole.Player,
-            JoinedAt = DateTime.UtcNow
+            JoinedAt = UtcNow
         };
 
-        if (!await _teamRepository.CompletePendingInviteAsync(inviteId, InviteStatus.Accepted, newMember, sentAfter: cutoff))
-            return Result<string>.Failure("This invite has already been responded to.");
+        // One conditional update decides who gets the link when two people open it at once, and the cutoff
+        // check in it means the link can't expire between the check above and this write.
+        if (!await _teamRepository.CompletePendingInviteAsync(invite.Id, InviteStatus.Accepted, newMember, sentAfter: InviteCutoff))
+        {
+            return await _teamRepository.IsUserInTeamAsync(invite.TeamId, userId)
+                ? Result<JoinedTeamDto>.Failure("You're already on this team.")
+                : Result<JoinedTeamDto>.NotFound(InviteNotValid);
+        }
 
-        return Result<string>.SuccessResult("Welcome to the team!");
+        return Result<JoinedTeamDto>.SuccessResult(new JoinedTeamDto { TeamId = invite.TeamId, TeamName = invite.Team.Name });
     }
 
-    private const string InviteExpired = "This invite has expired. Ask the team for a new one.";
+    // The pending, unexpired invite for this token, or null. Anything that isn't a well-formed token is
+    // refused without a database lookup.
+    private async Task<TeamInvite?> FindUsableInviteAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (!InviteToken.IsWellFormed(token))
+            return null;
+
+        var invite = await _teamRepository.GetInviteByTokenHashAsync(InviteToken.Hash(token), cancellationToken);
+        if (invite == null || invite.Status != InviteStatus.Pending || invite.CreatedAt <= InviteCutoff)
+            return null;
+        return invite;
+    }
 
     public async Task<Result<List<TeamPendingInviteDto>>> GetTeamInvitesAsync(int teamId, string userId, CancellationToken cancellationToken = default)
     {
@@ -416,16 +401,11 @@ public class TeamService : ITeamService
             return Result<List<TeamPendingInviteDto>>.Forbidden(CannotManageInvites);
 
         var invites = await _teamRepository.GetTeamPendingInvitesAsync(teamId, InviteCutoff, cancellationToken);
-
-        var userIds = invites.Select(i => i.SenderUserId)
-            .Concat(invites.Select(i => i.TargetUserId).OfType<string>());
-        var names = await _identityService.GetUsernamesByIdsAsync(userIds);
+        var names = await _identityService.GetUsernamesByIdsAsync(invites.Select(i => i.SenderUserId));
 
         var dtos = invites.Select(invite => new TeamPendingInviteDto
         {
             InviteId = invite.Id,
-            Email = invite.TargetUserEmail,
-            Username = (invite.TargetUserId == null ? null : names.GetValueOrDefault(invite.TargetUserId)) ?? invite.TargetUserEmail,
             SenderUsername = names.GetValueOrDefault(invite.SenderUserId) ?? "Unknown",
             CreatedAt = invite.CreatedAt,
             ExpiresAt = invite.ExpiresAt
@@ -444,9 +424,9 @@ public class TeamService : ITeamService
         if (!write.Done)
             return ManagerWriteResults.Failure<string>(write.Outcome, CannotManageInvites);
         if (!write.Value)
-            return Result<string>.NotFound("This invite was already answered or canceled.");
+            return Result<string>.NotFound("This invite link was already used or canceled.");
 
-        return Result<string>.SuccessResult("Invite canceled.");
+        return Result<string>.SuccessResult("Invite link canceled.");
     }
 
 

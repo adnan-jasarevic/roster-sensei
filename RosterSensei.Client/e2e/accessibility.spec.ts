@@ -4,8 +4,7 @@ import { test, expect, hasHorizontalScroll } from './support/fixtures';
 import { finishedMatch, freeDay, freeSlots, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
-    { path: '/login', heading: 'Welcome back', signedIn: false },
-    { path: '/register', heading: 'Create your account', signedIn: false },
+    { path: '/login', heading: 'Sign in', signedIn: false },
     { path: '/dashboard', heading: 'Dashboard', signedIn: true },
     { path: '/team', heading: 'Team roster', signedIn: true },
     { path: '/calendar', heading: 'Calendar', signedIn: true },
@@ -86,7 +85,6 @@ for (const theme of ['dark', 'light'] as const) {
 
         test('the notifications dialog', async ({ page, api }) => {
             withData(api);
-            api.invites = [{ inviteId: 7, teamId: 9, teamName: 'Kyoto Kitsune', senderUsername: 'kitsune', createdAt: '2026-11-10T12:00:00Z', expiresAt: '2099-11-13T12:00:00Z' }];
             api.notifications = [
                 { id: 1, type: 'AvailabilityNudge', teamId: 1, teamName: 'Tokyo Ronin', data: { weekStart: '2026-11-16', sentBy: 'kenji' }, createdAt: '2026-11-11T08:00:00Z', readAt: null },
                 { id: 2, type: 'AvailabilityReminder', teamId: 1, teamName: 'Tokyo Ronin', data: { weekStart: '2026-11-09' }, createdAt: '2026-11-06T12:00:00Z', readAt: '2026-11-07T12:00:00Z' },

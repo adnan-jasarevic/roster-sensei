@@ -13,20 +13,16 @@ namespace RosterSensei.Api.RateLimiting;
 // counts on its own.
 public static class RateLimits
 {
-    // Per IP.
-    public const string Login = "login";
-    public const string Register = "register";
+    // Per IP. Starting and finishing a Steam sign-in share one count, so one sign-in uses two.
+    public const string SignIn = "signIn";
     public const string Refresh = "refresh";
     // Per signed-in user (per IP when there is none).
-    public const string Steam = "steam";
     public const string Invites = "invites";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
-        (Login, false, 10, 60),
-        (Register, false, 5, 3600),
+        (SignIn, false, 20, 600),
         (Refresh, false, 30, 60),
-        (Steam, true, 10, 3600),
         (Invites, true, 30, 60),
     ];
 

@@ -1,9 +1,11 @@
 using RosterSensei.Application.Common;
+using RosterSensei.Application.Services;
 using RosterSensei.Domain.Enums;
 using RosterSensei.Tests.Infrastructure;
 
 namespace RosterSensei.Tests;
 
+// Invite links: a manager makes one and sends it; whoever opens it first while it's valid joins as a Player.
 public class InviteTests : IDisposable
 {
     private readonly TestDatabase _db = new();
@@ -20,266 +22,202 @@ public class InviteTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private async Task<int> SendInviteAsync()
+    private async Task<string> CreateLinkAsync(string? by = null)
     {
-        var sent = await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(_invitee));
-        Assert.True(sent.Success, sent.ErrorMessage);
-
-        var pending = await _db.TeamService().GetMyPendingInvitesAsync(_invitee);
-        return Assert.Single(pending).InviteId;
+        var created = await _db.TeamService().CreateInviteAsync(_teamId, by ?? _owner);
+        Assert.True(created.Success, created.ErrorMessage);
+        Assert.True(InviteToken.IsWellFormed(created.Data!.Token));
+        return created.Data.Token;
     }
 
     [Fact]
-    public async Task Invite_shows_up_for_the_invitee_with_team_and_sender()
+    public async Task A_link_shows_the_team_and_who_made_it()
     {
-        await SendInviteAsync();
+        var token = await CreateLinkAsync();
 
-        var invite = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-        Assert.Equal(_teamId, invite.TeamId);
-        Assert.Equal("Team of owner", invite.TeamName);
-        Assert.Equal("owner", invite.SenderUsername);
+        var preview = await _db.TeamService().GetInviteAsync(token, _invitee);
+
+        Assert.True(preview.Success, preview.ErrorMessage);
+        Assert.Equal(_teamId, preview.Data!.TeamId);
+        Assert.Equal("Team of owner", preview.Data.TeamName);
+        Assert.Equal("owner", preview.Data.SenderUsername);
+        Assert.False(preview.Data.AlreadyMember);
+        Assert.Equal(_db.Time.GetUtcNow().UtcDateTime + TimeSpan.FromHours(72), preview.Data.ExpiresAt);
     }
 
     [Fact]
-    public async Task Accepting_joins_the_team_as_a_Player()
+    public async Task Accepting_joins_the_team_as_a_Player_and_uses_the_link_up()
     {
-        var inviteId = await SendInviteAsync();
+        var token = await CreateLinkAsync();
 
-        var result = await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: true);
+        var result = await _db.TeamService().AcceptInviteAsync(token, _invitee);
 
         Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(_teamId, result.Data!.TeamId);
         Assert.Equal(TeamRole.Player, _db.RoleOf(_teamId, _invitee));
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-    }
-
-    [Fact]
-    public async Task Declining_does_not_join_the_team()
-    {
-        var inviteId = await SendInviteAsync();
-
-        var result = await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: false);
-
-        Assert.True(result.Success, result.ErrorMessage);
-        Assert.Null(_db.RoleOf(_teamId, _invitee));
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-    }
-
-    [Fact]
-    public async Task Declined_user_can_be_invited_again()
-    {
-        var inviteId = await SendInviteAsync();
-        await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: false);
-
-        await SendInviteAsync();
-    }
-
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    public async Task An_invite_can_only_be_answered_once(bool first, bool second)
-    {
-        var inviteId = await SendInviteAsync();
-        Assert.True((await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, first)).Success);
-
-        var again = await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, second);
-
-        Assert.False(again.Success);
-        Assert.Equal(ErrorType.Validation, again.ErrorType);
-        Assert.Equal(first ? TeamRole.Player : null, _db.RoleOf(_teamId, _invitee));
-    }
-
-    [Fact]
-    public async Task Only_the_invitee_can_answer()
-    {
-        var inviteId = await SendInviteAsync();
-        var someoneElse = _db.AddUser("someone");
-
-        var result = await _db.TeamService().RespondToInviteAsync(inviteId, someoneElse, isAccepted: true);
-
-        Assert.Equal(ErrorType.Forbidden, result.ErrorType);
-        Assert.Null(_db.RoleOf(_teamId, someoneElse));
-    }
-
-    [Fact]
-    public async Task Answering_a_missing_invite_is_not_found()
-    {
-        var result = await _db.TeamService().RespondToInviteAsync(999, _invitee, isAccepted: true);
-
-        Assert.Equal(ErrorType.NotFound, result.ErrorType);
-    }
-
-    [Fact]
-    public async Task A_second_pending_invite_is_rejected()
-    {
-        await SendInviteAsync();
-
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(_invitee));
-
-        Assert.False(result.Success);
-        Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-    }
-
-    [Fact]
-    public async Task Existing_members_cannot_be_invited()
-    {
-        var inviteId = await SendInviteAsync();
-        await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: true);
-
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(_invitee));
-
-        Assert.False(result.Success);
-        Assert.Equal(ErrorType.Validation, result.ErrorType);
-    }
-
-    [Fact]
-    public async Task You_cannot_invite_yourself()
-    {
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(_owner));
-
-        Assert.False(result.Success);
-    }
-
-    [Fact]
-    public async Task Unregistered_email_is_not_found()
-    {
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, _owner, "nobody@example.com");
-
-        Assert.Equal(ErrorType.NotFound, result.ErrorType);
-    }
-
-    [Fact]
-    public async Task Without_invite_rights_the_answer_is_the_same_for_registered_and_unknown_emails()
-    {
-        var outsider = _db.AddUser("outsider");
-
-        var registered = await _db.TeamService().InviteMemberAsync(_teamId, outsider, TestDatabase.EmailOf(_invitee));
-        var unknown = await _db.TeamService().InviteMemberAsync(_teamId, outsider, "nobody@example.com");
-        var noTeam = await _db.TeamService().InviteMemberAsync(999, outsider, "nobody@example.com");
-
-        Assert.Equal(ErrorType.Forbidden, registered.ErrorType);
-        Assert.Equal(registered.ErrorType, unknown.ErrorType);
-        Assert.Equal(registered.ErrorMessage, unknown.ErrorMessage);
-        Assert.Equal(registered.ErrorMessage, noTeam.ErrorMessage);
-    }
-
-    [Fact]
-    public async Task Invite_expires_after_72_hours()
-    {
-        await SendInviteAsync();
-        var invite = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-        Assert.Equal(invite.CreatedAt.AddHours(72), invite.ExpiresAt);
-
-        _db.Time.Advance(TimeSpan.FromHours(71));
-        Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-
-        _db.Time.Advance(TimeSpan.FromHours(1));
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
         Assert.Empty((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!);
+
+        using var context = _db.CreateContext();
+        var invite = context.TeamInvites.Single();
+        Assert.Equal(InviteStatus.Accepted, invite.Status);
+        Assert.Equal(_invitee, invite.AcceptedByUserId);
+    }
+
+    [Fact]
+    public async Task A_link_works_for_one_person_only()
+    {
+        var token = await CreateLinkAsync();
+        var other = _db.AddUser("other");
+        await _db.TeamService().AcceptInviteAsync(token, _invitee);
+
+        var second = await _db.TeamService().AcceptInviteAsync(token, other);
+
+        Assert.Equal(ErrorType.NotFound, second.ErrorType);
+        Assert.Null(_db.RoleOf(_teamId, other));
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().GetInviteAsync(token, other)).ErrorType);
+    }
+
+    [Fact]
+    public async Task A_member_opening_the_link_does_not_use_it_up()
+    {
+        var token = await CreateLinkAsync();
+
+        var preview = await _db.TeamService().GetInviteAsync(token, _owner);
+        var result = await _db.TeamService().AcceptInviteAsync(token, _owner);
+
+        Assert.True(preview.Data!.AlreadyMember);
+        Assert.False(result.Success);
+        Assert.True((await _db.TeamService().AcceptInviteAsync(token, _invitee)).Success);
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Expired_invite_cannot_be_answered(bool isAccepted)
+    [InlineData("")]
+    [InlineData("short")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [InlineData("../../../../../../../../../../../etc/passwd")]
+    public async Task An_unknown_or_malformed_token_is_not_found(string token)
     {
-        var inviteId = await SendInviteAsync();
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().GetInviteAsync(token, _invitee)).ErrorType);
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().AcceptInviteAsync(token, _invitee)).ErrorType);
+    }
+
+    [Fact]
+    public async Task A_link_expires_after_72_hours()
+    {
+        var token = await CreateLinkAsync();
         _db.Time.Advance(TimeSpan.FromHours(72));
 
-        var result = await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted);
-        var again = await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted);
-
-        Assert.False(result.Success);
-        Assert.Contains("expired", result.ErrorMessage);
-        Assert.Contains("expired", again.ErrorMessage);
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().GetInviteAsync(token, _invitee)).ErrorType);
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().AcceptInviteAsync(token, _invitee)).ErrorType);
         Assert.Null(_db.RoleOf(_teamId, _invitee));
-        Assert.Equal(InviteStatus.Expired, StatusOf(inviteId));
-    }
-
-    [Fact]
-    public async Task Expired_invite_can_be_sent_again()
-    {
-        var oldInviteId = await SendInviteAsync();
-        _db.Time.Advance(TimeSpan.FromHours(73));
-
-        var newInviteId = await SendInviteAsync();
-
-        Assert.NotEqual(oldInviteId, newInviteId);
-        Assert.Equal(InviteStatus.Expired, StatusOf(oldInviteId));
-        Assert.True((await _db.TeamService().RespondToInviteAsync(newInviteId, _invitee, isAccepted: true)).Success);
-    }
-
-    [Fact]
-    public async Task Managers_see_the_teams_pending_invites()
-    {
-        var inviteId = await SendInviteAsync();
-
-        var result = await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner);
-
-        Assert.True(result.Success, result.ErrorMessage);
-        var invite = Assert.Single(result.Data!);
-        Assert.Equal(inviteId, invite.InviteId);
-        Assert.Equal(TestDatabase.EmailOf(_invitee), invite.Email);
-        Assert.Equal("invitee", invite.Username);
-        Assert.Equal("owner", invite.SenderUsername);
-    }
-
-    [Fact]
-    public async Task Answered_invites_leave_the_teams_list()
-    {
-        var inviteId = await SendInviteAsync();
-        await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: false);
-
         Assert.Empty((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!);
     }
 
     [Fact]
-    public async Task Canceled_invite_disappears_and_cannot_be_accepted()
+    public async Task A_link_still_works_just_before_it_expires()
     {
-        var inviteId = await SendInviteAsync();
+        var token = await CreateLinkAsync();
+        _db.Time.Advance(TimeSpan.FromHours(72) - TimeSpan.FromSeconds(1));
 
-        var cancel = await _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
+        Assert.True((await _db.TeamService().AcceptInviteAsync(token, _invitee)).Success);
+    }
 
-        Assert.True(cancel.Success, cancel.ErrorMessage);
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
-        Assert.Empty((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!);
-        Assert.False((await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: true)).Success);
-        Assert.Null(_db.RoleOf(_teamId, _invitee));
+    [Theory]
+    [InlineData(TeamRole.Captain)]
+    [InlineData(TeamRole.Officer)]
+    [InlineData(TeamRole.Coach)]
+    public async Task Managers_can_make_links(TeamRole role)
+    {
+        var manager = _db.AddUser("manager");
+        var teamId = _db.AddTeam(_owner, TeamRole.Player, (manager, role));
+
+        Assert.True((await _db.TeamService().CreateInviteAsync(teamId, manager)).Success);
     }
 
     [Fact]
-    public async Task Canceled_user_can_be_invited_again()
+    public async Task Players_and_outsiders_cannot_make_or_see_links()
     {
-        var inviteId = await SendInviteAsync();
-        await _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
+        var player = _db.AddUser("player");
+        var teamId = _db.AddTeam(_owner, (player, TeamRole.Player));
 
-        await SendInviteAsync();
+        Assert.Equal(ErrorType.Forbidden, (await _db.TeamService().CreateInviteAsync(teamId, player)).ErrorType);
+        Assert.Equal(ErrorType.Forbidden, (await _db.TeamService().CreateInviteAsync(teamId, _invitee)).ErrorType);
+        Assert.Equal(ErrorType.Forbidden, (await _db.TeamService().GetTeamInvitesAsync(teamId, player)).ErrorType);
     }
 
     [Fact]
-    public async Task Answered_invite_cannot_be_canceled()
+    public async Task Managers_see_the_unused_links_but_never_the_tokens_again()
     {
-        var inviteId = await SendInviteAsync();
-        await _db.TeamService().RespondToInviteAsync(inviteId, _invitee, isAccepted: true);
+        await CreateLinkAsync();
+        _db.Time.Advance(TimeSpan.FromMinutes(1));
+        await CreateLinkAsync();
 
-        var cancel = await _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
+        var invites = await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner);
 
-        Assert.Equal(ErrorType.NotFound, cancel.ErrorType);
-        Assert.Equal(TeamRole.Player, _db.RoleOf(_teamId, _invitee));
+        Assert.True(invites.Success, invites.ErrorMessage);
+        Assert.Equal(2, invites.Data!.Count);
+        Assert.True(invites.Data[0].CreatedAt > invites.Data[1].CreatedAt);
+        Assert.All(invites.Data, i => Assert.Equal("owner", i.SenderUsername));
+
+        using var context = _db.CreateContext();
+        Assert.All(context.TeamInvites, i => Assert.Equal(64, i.TokenHash!.Length));
     }
 
     [Fact]
-    public async Task Another_teams_invite_cannot_be_canceled()
+    public async Task A_team_can_have_only_so_many_unused_links()
     {
-        var inviteId = await SendInviteAsync();
+        for (var i = 0; i < TeamService.MaxActiveInvites; i++)
+            await CreateLinkAsync();
+
+        Assert.False((await _db.TeamService().CreateInviteAsync(_teamId, _owner)).Success);
+
+        // Expired ones don't count.
+        _db.Time.Advance(TimeSpan.FromHours(72));
+        await CreateLinkAsync();
+    }
+
+    [Fact]
+    public async Task A_canceled_link_cannot_be_used()
+    {
+        var token = await CreateLinkAsync();
+        var inviteId = Assert.Single((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!).InviteId;
+
+        Assert.True((await _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId)).Success);
+
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().AcceptInviteAsync(token, _invitee)).ErrorType);
+        Assert.Equal(ErrorType.NotFound, (await _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId)).ErrorType);
+    }
+
+    [Fact]
+    public async Task Another_teams_link_cannot_be_canceled()
+    {
+        await CreateLinkAsync();
+        var inviteId = Assert.Single((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!).InviteId;
         var otherOwner = _db.AddUser("other");
         var otherTeam = _db.AddTeam(otherOwner);
 
         var cancel = await _db.TeamService().CancelInviteAsync(otherTeam, otherOwner, inviteId);
 
         Assert.Equal(ErrorType.NotFound, cancel.ErrorType);
-        Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(_invitee));
+        Assert.Single((await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!);
+    }
+
+    [Fact]
+    public async Task Two_people_opening_the_same_link_at_once_only_one_joins()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            var token = await CreateLinkAsync();
+            var first = _db.AddUser($"first{round}");
+            var second = _db.AddUser($"second{round}");
+
+            var results = await Task.WhenAll(
+                _db.TeamService().AcceptInviteAsync(token, first),
+                _db.TeamService().AcceptInviteAsync(token, second));
+
+            Assert.Single(results, r => r.Success);
+            Assert.Equal(1, new[] { first, second }.Count(u => _db.RoleOf(_teamId, u) != null));
+        }
     }
 
     [Fact]
@@ -288,23 +226,15 @@ public class InviteTests : IDisposable
         for (var round = 0; round < 10; round++)
         {
             var invitee = _db.AddUser($"racer{round}");
-            Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(invitee))).Success);
-            var inviteId = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(invitee)).InviteId;
+            var token = await CreateLinkAsync();
+            var inviteId = (await _db.TeamService().GetTeamInvitesAsync(_teamId, _owner)).Data!.First().InviteId;
 
             var cancelTask = _db.TeamService().CancelInviteAsync(_teamId, _owner, inviteId);
-            var acceptTask = _db.TeamService().RespondToInviteAsync(inviteId, invitee, isAccepted: true);
+            var acceptTask = _db.TeamService().AcceptInviteAsync(token, invitee);
             await Task.WhenAll(cancelTask, acceptTask);
-            var cancel = await cancelTask;
-            var accept = await acceptTask;
 
-            Assert.NotEqual(cancel.Success, accept.Success);
-            Assert.Equal(accept.Success ? TeamRole.Player : null, _db.RoleOf(_teamId, invitee));
+            Assert.NotEqual((await cancelTask).Success, (await acceptTask).Success);
+            Assert.Equal((await acceptTask).Success ? TeamRole.Player : null, _db.RoleOf(_teamId, invitee));
         }
-    }
-
-    private InviteStatus StatusOf(int inviteId)
-    {
-        using var context = _db.CreateContext();
-        return context.TeamInvites.Single(i => i.Id == inviteId).Status;
     }
 }

@@ -1,11 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/login';
-import Register from './pages/register';
 import Dashboard from './pages/dashboard';
 import TeamRoster from './pages/teamroster';
 import Matches from './pages/matches';
 import Account from './pages/account';
+import Join from './pages/join';
 import PrivateRoute, { SignedOutRoute } from './components/private-route';
 import MapPool from './pages/map-pool';
 import AppLayout from './components/app-layout';
@@ -25,7 +25,8 @@ function App() {
                 {/* public routes: a signed-in user is sent on to the dashboard */}
                 <Route path="/" element={<Navigate to="/login" replace />} />
                 <Route path="/login" element={<SignedOutRoute><Login /></SignedOutRoute>} />
-                <Route path="/register" element={<SignedOutRoute><Register /></SignedOutRoute>} />
+                {/* Sign-up is the first Steam sign-in now; old links land on the login page. */}
+                <Route path="/register" element={<Navigate to="/login" replace />} />
                 {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
 
                 {/* private routes */}
@@ -44,6 +45,7 @@ function App() {
                     <Route path="/availability" element={<AvailabilityPage />} />
                     <Route path="/statistics" element={<Statistics />} />
                     <Route path="/account" element={<Account />} />
+                    <Route path="/join/:token" element={<Join />} />
 
                     {/* fallback */}
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />

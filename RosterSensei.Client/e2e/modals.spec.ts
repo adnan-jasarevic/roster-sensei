@@ -1,15 +1,15 @@
 import { test, expect } from './support/fixtures';
 
 test.describe('modal focus', () => {
-    test('the invite dialog starts on the email field, keeps focus inside and returns it to the opener', async ({ page, api }) => {
+    test('the invite dialog starts on its main button, keeps focus inside and returns it to the opener', async ({ page, api }) => {
         await api.install(page);
         await page.goto('/team');
 
         const opener = page.getByRole('button', { name: 'Invite player' });
         await opener.click();
-        const dialog = page.getByRole('dialog', { name: 'Invite player' });
+        const dialog = page.getByRole('dialog', { name: 'Invite a player' });
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByLabel('Email address')).toBeFocused();
+        await expect(dialog.getByRole('button', { name: 'Make invite link' })).toBeFocused();
 
         // Tab through more stops than the dialog has: focus never reaches the page behind it.
         // (A modal <dialog> lets Tab pass to the browser's own toolbar between rounds, so "nothing
@@ -25,7 +25,7 @@ test.describe('modal focus', () => {
             expect(where).not.toMatch(/^outside:/);
             visited.add(where);
         }
-        // It went round: the email field, Close, Cancel... were all reached.
+        // It went round: Close, Cancel and the main button were all reached.
         expect([...visited].filter(v => v.startsWith('dialog:')).length).toBeGreaterThanOrEqual(3);
 
         await page.keyboard.press('Escape');
@@ -34,26 +34,25 @@ test.describe('modal focus', () => {
     });
 
     test('a dialog cannot be closed while its request is running', async ({ page, api }) => {
-        const invite = api.hold('POST', /^\/Teams\/1\/members$/);
+        const invite = api.hold('POST', /^\/Teams\/1\/invites$/);
         await api.install(page);
         await page.goto('/team');
 
         await page.getByRole('button', { name: 'Invite player' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Invite player' });
-        await dialog.getByLabel('Email address').fill('new@example.com');
-        await dialog.getByRole('button', { name: 'Send invite' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Invite a player' });
+        await dialog.getByRole('button', { name: 'Make invite link' }).click();
         await invite.requested;
 
-        await expect(dialog.getByRole('button', { name: 'Sending...' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Making...' })).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
         await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
         await expect(dialog).toBeVisible();
 
         invite.release();
-        await expect(dialog).toBeHidden();
-        await expect(page.getByText('Invite sent to new@example.com.')).toBeVisible();
-        expect(api.requestsTo('POST', /^\/Teams\/1\/members$/)).toHaveLength(1);
+        await expect(dialog.getByLabel('Invite link')).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Close' })).toBeEnabled();
+        expect(api.requestsTo('POST', /^\/Teams\/1\/invites$/)).toHaveLength(1);
     });
 
     test('pressing submit twice while saving sends one request', async ({ page, api }) => {
@@ -106,7 +105,7 @@ test.describe('modal focus', () => {
 
     test('a dialog opened after a failed one starts clean', async ({ page, api }) => {
         api.fail('DELETE', /^\/Teams\/1\/members\/kenji$/, 400, 'The team changed while removing this player. Refresh and try again.');
-        api.fail('POST', /^\/Teams\/1\/members$/, 404, 'A user with this email does not exist. They must register first.');
+        api.fail('POST', /^\/Teams\/1\/invites$/, 409, 'This team has 20 unused invite links. Cancel some before making more.');
         await api.install(page);
         await page.goto('/team');
 
@@ -125,16 +124,14 @@ test.describe('modal focus', () => {
         await expect(role.getByRole('alert')).toHaveCount(0);
         await role.getByRole('button', { name: 'Cancel' }).click();
 
-        // The invite dialog forgets the email and the error from the last time it was open.
+        // The invite dialog forgets the error from the last time it was open.
         await page.getByRole('button', { name: 'Invite player' }).click();
-        const invite = page.getByRole('dialog', { name: 'Invite player' });
-        await invite.getByLabel('Email address').fill('ghost@example.com');
-        await invite.getByRole('button', { name: 'Send invite' }).click();
-        await expect(invite.getByRole('alert')).toHaveText('A user with this email does not exist. They must register first.');
+        const invite = page.getByRole('dialog', { name: 'Invite a player' });
+        await invite.getByRole('button', { name: 'Make invite link' }).click();
+        await expect(invite.getByRole('alert')).toHaveText('This team has 20 unused invite links. Cancel some before making more.');
         await invite.getByRole('button', { name: 'Cancel' }).click();
 
         await page.getByRole('button', { name: 'Invite player' }).click();
-        await expect(invite.getByLabel('Email address')).toHaveValue('');
         await expect(invite.getByRole('alert')).toHaveCount(0);
     });
 });

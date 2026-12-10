@@ -43,7 +43,7 @@ export default function TeamGate({ title, noTeams, children }: TeamGateProps) {
                     <EmptyState
                         icon={<Users />}
                         title="You're not on a team yet"
-                        description="Create a team from the dashboard, or accept an invite from a teammate."
+                        description="Create a team from the dashboard, or open an invite link from a teammate."
                         action={<LinkButton to="/dashboard" variant="primary">Go to dashboard</LinkButton>}
                     />
                 </Card>

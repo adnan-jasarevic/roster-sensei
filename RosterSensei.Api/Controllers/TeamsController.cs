@@ -26,12 +26,6 @@ public class TeamsController : ApiControllerBase
     public async Task<IActionResult> GetMyTeams(CancellationToken cancellationToken)
         => Ok(await _teamService.GetUserTeamsAsync(UserId, cancellationToken));
 
-    // Answers whether an email is registered, so it is limited per user.
-    [HttpPost("{teamId}/members")]
-    [EnableRateLimiting(RateLimits.Invites)]
-    public async Task<IActionResult> AddMember(int teamId, [FromBody] AddTeamMemberDto dto)
-        => ToMessageResult(await _teamService.InviteMemberAsync(teamId, UserId, dto.UserEmail));
-
     [HttpDelete("{teamId}/members/{memberId}")]
     public async Task<IActionResult> RemoveMember(int teamId, string memberId)
         => ToMessageResult(await _teamService.RemoveMemberAsync(teamId, UserId, memberId));
@@ -60,9 +54,11 @@ public class TeamsController : ApiControllerBase
     public async Task<IActionResult> TransferOwnership(int teamId, [FromBody] TransferOwnershipDto dto)
         => ToMessageResult(await _teamService.TransferOwnershipAsync(teamId, UserId, dto.NewOwnerId));
 
-    [HttpGet("my-invites")]
-    public async Task<IActionResult> GetMyPendingInvites()
-        => Ok(await _teamService.GetMyPendingInvitesAsync(UserId));
+    // Makes a new invite link for the team.
+    [HttpPost("{teamId}/invites")]
+    [EnableRateLimiting(RateLimits.Invites)]
+    public async Task<IActionResult> CreateInvite(int teamId)
+        => ToActionResult(await _teamService.CreateInviteAsync(teamId, UserId));
 
     [HttpGet("{teamId}/invites")]
     public async Task<IActionResult> GetTeamInvites(int teamId, CancellationToken cancellationToken)
@@ -72,7 +68,15 @@ public class TeamsController : ApiControllerBase
     public async Task<IActionResult> CancelInvite(int teamId, int inviteId)
         => ToMessageResult(await _teamService.CancelInviteAsync(teamId, UserId, inviteId));
 
-    [HttpPost("invites/{inviteId}/respond")]
-    public async Task<IActionResult> RespondToInvite(int inviteId, [FromBody] bool isAccepted)
-        => ToMessageResult(await _teamService.RespondToInviteAsync(inviteId, UserId, isAccepted));
+    // The team an invite link is for, shown before joining. Limited per user like making links, although a
+    // token can't be guessed anyway.
+    [HttpGet("join/{token}")]
+    [EnableRateLimiting(RateLimits.Invites)]
+    public async Task<IActionResult> GetInvite(string token, CancellationToken cancellationToken)
+        => ToActionResult(await _teamService.GetInviteAsync(token, UserId, cancellationToken));
+
+    [HttpPost("join/{token}")]
+    [EnableRateLimiting(RateLimits.Invites)]
+    public async Task<IActionResult> AcceptInvite(string token)
+        => ToActionResult(await _teamService.AcceptInviteAsync(token, UserId));
 }

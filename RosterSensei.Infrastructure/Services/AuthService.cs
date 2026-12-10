@@ -1,10 +1,8 @@
 ﻿using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Infrastructure.Identity;
-using RosterSensei.Infrastructure.Persistence;
 using RosterSensei.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -17,18 +15,16 @@ namespace RosterSensei.Infrastructure.Services;
 public class AuthService : IAuthService
 {
     private readonly UserManager<AppUser> _userManager;
-    private readonly AppDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly RefreshTokenStore _refreshTokens;
     private readonly AuthTokenSettings _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<AuthService> _logger;
 
-    public AuthService(UserManager<AppUser> userManager, AppDbContext db, IConfiguration configuration,
+    public AuthService(UserManager<AppUser> userManager, IConfiguration configuration,
         RefreshTokenStore refreshTokens, AuthTokenSettings settings, TimeProvider time, ILogger<AuthService> logger)
     {
         _userManager = userManager;
-        _db = db;
         _configuration = configuration;
         _refreshTokens = refreshTokens;
         _settings = settings;
@@ -36,66 +32,14 @@ public class AuthService : IAuthService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<AuthError>> RegisterAsync(RegisterDto dto)
+    public async Task<AuthSession?> StartSessionAsync(string userId)
     {
-        var user = new AppUser
-        {
-            UserName = dto.Username,
-            Email = dto.Email
-        };
-
-        var result = await _userManager.CreateUserAsync(_db, user, dto.Password);
-
-        return result.Errors.Select(e => new AuthError(e.Code, e.Description)).ToList();
-    }
-
-    public async Task<LoginResult> LoginAsync(LoginDto dto)
-    {
-        var user = await _userManager.FindByEmailAsync(dto.Email);
+        var user = await _userManager.FindByIdAsync(userId);
         if (user == null)
-            return new LoginResult(LoginStatus.WrongCredentials);
-
-        // A locked account isn't checked at all, so guesses during the lockout learn nothing.
-        // Even the right password waits it out.
-        if (user.LockoutEnd > _time.GetUtcNow())
-            return LockedOut(user.LockoutEnd.Value);
-
-        if (!await _userManager.CheckPasswordAsync(user, dto.Password))
-        {
-            var lockoutEnd = await RecordFailedLoginAsync(user.Id);
-            return lockoutEnd.HasValue ? LockedOut(lockoutEnd.Value) : new LoginResult(LoginStatus.WrongCredentials);
-        }
-
-        if (user.AccessFailedCount > 0)
-        {
-            await _db.Users
-                .Where(u => u.Id == user.Id && u.AccessFailedCount > 0)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, 0));
-        }
+            return null;
 
         var refreshToken = await _refreshTokens.IssueAsync(user.Id);
-        return new LoginResult(LoginStatus.Success, Session(user, refreshToken));
-    }
-
-    // Counts a wrong password and locks the account once the count reaches Lockout:MaxFailedAttempts, for
-    // Lockout:Minutes. Both steps are single UPDATE statements, so parallel guesses can't lose a count the
-    // way a read-then-save would. Returns the lockout end when this attempt started the lockout.
-    private async Task<DateTimeOffset?> RecordFailedLoginAsync(string userId)
-    {
-        var lockout = _userManager.Options.Lockout;
-
-        await _db.Users
-            .Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, u => u.AccessFailedCount + 1));
-
-        var lockoutEnd = _time.GetUtcNow().Add(lockout.DefaultLockoutTimeSpan);
-        var locked = await _db.Users
-            .Where(u => u.Id == userId && u.AccessFailedCount >= lockout.MaxFailedAccessAttempts)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.AccessFailedCount, 0)
-                .SetProperty(u => u.LockoutEnd, lockoutEnd));
-
-        return locked > 0 ? lockoutEnd : null;
+        return Session(user, refreshToken);
     }
 
     public async Task<AuthSession?> RefreshAsync(string refreshToken)
@@ -118,12 +62,6 @@ public class AuthService : IAuthService
 
     public Task LogoutAsync(string refreshToken) => _refreshTokens.RevokeAsync(refreshToken);
 
-    private LoginResult LockedOut(DateTimeOffset lockoutEnd)
-    {
-        var retryAfter = lockoutEnd - _time.GetUtcNow();
-        return new LoginResult(LoginStatus.LockedOut, RetryAfter: retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.FromSeconds(1));
-    }
-
     private AuthSession Session(AppUser user, IssuedRefreshToken refreshToken) => new(
         new AuthResponseDto { Token = GenerateJwtToken(user), Username = user.UserName! },
         refreshToken.Token,
@@ -136,9 +74,7 @@ public class AuthService : IAuthService
 
         var claims = new List<Claim>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email!),
-            new Claim(ClaimTypes.Name, user.UserName!)
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id)
         };
 
         var now = _time.GetUtcNow().UtcDateTime;

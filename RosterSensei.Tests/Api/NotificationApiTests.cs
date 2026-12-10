@@ -22,9 +22,7 @@ public class NotificationApiTests : IDisposable
         created.EnsureSuccessStatusCode();
         var teamId = (await created.Content.ReadFromJsonAsync<TeamDto>())!.Id;
 
-        (await alice.PostAsJsonAsync($"/api/Teams/{teamId}/members", new AddTeamMemberDto { UserEmail = ApiFactory.EmailOf("bob") })).EnsureSuccessStatusCode();
-        var invite = Assert.Single((await bob.GetFromJsonAsync<List<TeamInviteDto>>("/api/Teams/my-invites"))!);
-        (await bob.PostAsJsonAsync($"/api/Teams/invites/{invite.InviteId}/respond", true)).EnsureSuccessStatusCode();
+        await ApiFactory.JoinTeamAsync(alice, bob, teamId);
 
         return (alice, bob, teamId);
     }

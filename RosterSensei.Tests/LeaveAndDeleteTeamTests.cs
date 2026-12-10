@@ -83,7 +83,8 @@ public class LeaveAndDeleteTeamTests : IDisposable
     public async Task The_Owner_can_delete_the_team_with_everything_in_it()
     {
         var invitee = _db.AddUser("invitee");
-        Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(invitee))).Success);
+        var link = await _db.TeamService().CreateInviteAsync(_teamId, _owner);
+        Assert.True(link.Success, link.ErrorMessage);
         AddMatchAndEvent(_teamId);
         var otherTeam = _db.AddTeam(_officer);
         AddMatchAndEvent(otherTeam);
@@ -100,7 +101,7 @@ public class LeaveAndDeleteTeamTests : IDisposable
         Assert.Equal(otherTeam, (await context.Matches.SingleAsync()).TeamId);
         Assert.Equal(1, await context.MatchMaps.CountAsync());
         Assert.Equal(1, await context.TeamEvents.CountAsync());
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(invitee));
+        Assert.False((await _db.TeamService().AcceptInviteAsync(link.Data!.Token, invitee)).Success);
     }
 
     [Fact]

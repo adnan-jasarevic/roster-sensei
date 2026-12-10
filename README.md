@@ -6,14 +6,14 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 
 ## Features
 
-- **Accounts:** register and log in with email and password (JWT authentication).
-- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. After 5 wrong passwords in a row an account is locked for 15 minutes, and login, sign-up, Steam sign-in and invites are rate limited.
+- **Accounts:** sign in with Steam, nothing else. The first sign-in makes the account, with the Steam name as the starting display name (changeable on the Account page). No email or password is ever stored.
+- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. Steam sign-in and invite links are rate limited.
 - **Teams:** create up to 3 teams you own and switch between all the teams you're in.
 - **Roles:** every member is a Captain, Officer, Player or Coach. A team has one Captain and any number of Officers and Coaches, who have the same rights as the Captain: they invite players, record matches and manage the calendar. Coaches don't play, so they can't be put in a lineup and have no player statistics.
 - **Ownership:** each team has one Owner, who also has a role. Whoever creates a team is its Owner and Captain. Only the Owner manages roles, removes players, transfers ownership (only to an Officer or a Coach) and deletes the team.
 - **Leaving:** any member except the Owner can leave a team. The Owner transfers ownership or deletes the team first.
-- **Invites:** invite registered users by email. They accept or decline from the notification bell.
-- **Notifications:** the bell lists pending invites and reminders together, with one count of what's new. Opening a reminder marks it read and goes to the Availability page for that week; reminders can be marked read all at once or dismissed. Reminders about a team you left aren't shown.
+- **Invites:** a manager makes an invite link and sends it to the player any way they like (Discord, Steam chat...). The first person who opens it and signs in joins as a Player. A link works once and expires after 72 hours; unused links can be canceled from the Team roster. Only a hash of the link is stored, so it can't be shown again later.
+- **Notifications:** the bell lists reminders, with a count of what's new. Opening a reminder marks it read and goes to the Availability page for that week; reminders can be marked read all at once or dismissed. Reminders about a team you left aren't shown.
 - **Dashboard:** win rate, member count, recent results and upcoming matches for the selected team.
 - **Matches:** schedule or record matches with opponent, tournament, format (Bo1/Bo2/Bo3/Bo5), maps in play order, score and notes. Filter by upcoming, needs result or results. Any match can be edited later: a scheduled match whose time has passed shows "Needs result" with an **Add result** button, and results can be corrected or a match cancelled. If someone else saved the match after you opened it, your save is refused instead of overwriting theirs.
 - **Lineups:** the Owner, Captain, Officers and Coaches record who played each match from the Lineup dialog on the Matches page, with an optional free-text role and whether they played or sat on the bench. The match list shows each lineup.
@@ -30,7 +30,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 - **Availability (When2Play):** each member paints when they can play, When2Meet style, in half hours. A usual week repeats every week, and any date can be changed on its own and reset later. Times are saved in the member's time zone, so they stay put across daylight saving changes and teammates abroad see them at the right moment. The Team view is a heatmap of how many players are free, with who is free at each half hour and the week's lineup windows. Coaches can fill theirs in but don't count.
   - **Reminders:** every player (not coaches) who hasn't filled in the coming week gets a reminder in the notification bell from Friday noon in their own time zone. Filling in means a usual week with free time, or any changed day in that week. The Owner, Captain, Officers and Coaches can also remind the players missing the week shown on the Team view with **Remind players**, at most once every 12 hours per team and week; the button shows when the last reminder went out and who sent it.
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
-- **Steam:** link your Steam account on the Account page by signing in through Steam (OpenID), which proves the account is yours; Roster Sensei never sees the Steam password. The Team roster shows each member's Steam name and avatar and links to their profile. One Steam account can be linked to one user. Links pasted before Steam sign-in existed show as Unverified until the user signs in through Steam.
+- **Steam:** signing in through Steam (OpenID) proves the account is yours; Roster Sensei never sees the Steam password. One Steam account is one Roster Sensei account. The Team roster shows each member's Steam name and avatar and links to their profile. A sign-in can only be finished in the browser that started it (a short-lived cookie holds a key the server checks), so nobody can trick someone else into signing in as them.
 
 ## Tech stack
 
@@ -131,7 +131,7 @@ Everything here is set through configuration (environment variables like `Jwt__K
 - **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
 - **Behind the Cloudflare Pages proxy:** set `TrustedProxy:Secret` (see [Deploying](#deploying)).
 - **Behind another proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
-- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 5 an hour, refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); starting a Steam sign-in 10 an hour and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
+- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: Steam sign-in 20 per 10 minutes (starting and finishing share the count, so that's 10 sign-ins), refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); making and opening invite links 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
@@ -191,21 +191,15 @@ On a server, the `TrustedProxy` setting stays empty; Caddy plays that part with 
 
 ### Master tester tools (development only)
 
-A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
+A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
 
-The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by email in user-secrets, never in the code:
+The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by SteamID64 in user-secrets, never in the code, and only count once they've signed in through Steam:
 
 ```bash
-dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --project RosterSensei.Api
+dotnet user-secrets set "MasterTester:SteamIds:0" "<your SteamID64>" --project RosterSensei.Api
 ```
 
-The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
-
-```sql
-UPDATE "AspNetUsers" SET "EmailConfirmed" = true WHERE "Email" = '<tester account email>';
-```
-
-For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them. That domain can't be used to register, and an older account on it that has a password is never used as a made-up player.
+For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players are found again by their `@rostersensei.test` emails (real accounts have no email) and have no password or verified Steam account, so nobody can sign in as them. An older account on that domain that has a password is never used as a made-up player.
 
 ## Tests and CI
 
@@ -221,7 +215,7 @@ To run the same tests on Postgres, set `TEST_POSTGRES` to a connection string wi
 TEST_POSTGRES="Host=localhost;Username=postgres;Password=<password>" dotnet test RosterSensei.Tests
 ```
 
-They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
+They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in, invite links, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check Steam sign-in, the refresh cookie, logout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
 
 The frontend has browser tests (Playwright and axe) that run the production build against a mocked API, so they need no backend either:
 

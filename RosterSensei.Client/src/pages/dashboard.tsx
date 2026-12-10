@@ -29,7 +29,7 @@ export default function Dashboard() {
                             <EmptyState
                                 icon={<Users />}
                                 title="You're not on a team yet"
-                                description="Create a team and invite your players, or accept an invite from a teammate."
+                                description="Create a team and invite your players, or open an invite link from a teammate."
                                 action={<Button size="lg" onClick={() => setIsCreateOpen(true)} leftIcon={<Plus className="size-5" aria-hidden="true" />}>Create a team</Button>}
                             />
                         </Card>
