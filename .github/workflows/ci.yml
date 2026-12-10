@@ -138,6 +138,10 @@ jobs:
       - run: npm run lint
       # Type-checks with tsc (app and tests), then bundles with Vite.
       - run: npm run build
+      - name: Write the Cloudflare Pages headers file
+        run: |
+          node ../deploy/cloudflare/headers.mjs dist
+          grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
 
       # Browser tests against a mocked API; see RosterSensei.Client/e2e.
       - name: Install Playwright's Chromium
@@ -166,12 +170,11 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # Built for the ARM server, as in a deploy. The build stages run natively and cross-compile,
-      # so this needs no emulation.
+      # The API image is what runs on Render (x86). The web image is only for the self-hosted Docker setup.
       - name: Build the API image
         if: needs.changes.outputs.api_image == 'true'
-        run: docker buildx build --platform linux/arm64 -f deploy/api.Dockerfile .
+        run: docker buildx build --platform linux/amd64 -f deploy/api.Dockerfile .
 
       - name: Build the web image
         if: needs.changes.outputs.web_image == 'true'
-        run: docker buildx build --platform linux/arm64 -f deploy/web.Dockerfile --build-arg SITE_URL=https://example.org .
+        run: docker buildx build --platform linux/amd64 -f deploy/web.Dockerfile --build-arg SITE_URL=https://example.org .

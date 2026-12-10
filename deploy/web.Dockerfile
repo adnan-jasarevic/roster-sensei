@@ -11,7 +11,7 @@ ENV VITE_API_BASE_URL=/api \
     VITE_SITE_URL=$SITE_URL
 RUN npx vite build
 # The Content-Security-Policy needs the hash of the inline theme script in index.html.
-COPY deploy/web/csp.mjs /tools/csp.mjs
+COPY deploy/web/csp.mjs deploy/web/csp-policy.mjs /tools/
 RUN node /tools/csp.mjs dist/index.html > /csp.caddy
 
 FROM caddy:2-alpine

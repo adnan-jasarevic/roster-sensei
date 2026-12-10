@@ -124,18 +124,39 @@ Open http://localhost:5173. The frontend calls `https://localhost:7185/api` by d
 
 ### Running in production
 
-Everything here is set through configuration (environment variables like `Jwt__Key` work too). The `deploy` folder runs the whole app on one Linux server with Docker; see [Deploying](#deploying) below.
+Everything here is set through configuration (environment variables like `Jwt__Key` work too). See [Deploying](#deploying) below for the free hosting setup and for running everything on one server with Docker.
 
-- **Startup checks:** in Production the API refuses to start if `Jwt:Key` is missing or shorter than 32 bytes, `Cors:AllowedOrigins` is empty or lists anything but https origins, `MasterTester:Enabled` is true, or `RefreshTokens:CookieSameSite` isn't Strict, Lax or None. The error lists every problem at once.
+- **Startup checks:** in Production the API refuses to start if `Jwt:Key` is missing or shorter than 32 bytes, `Cors:AllowedOrigins` is empty or lists anything but https origins, `MasterTester:Enabled` is true, `TrustedProxy:Secret` is set but shorter than 32 bytes, or `RefreshTokens:CookieSameSite` isn't Strict, Lax or None. The error lists every problem at once.
 - **HTTPS:** Production redirects plain HTTP to HTTPS and sends HSTS (`Hsts:MaxAgeDays`, 365 by default). Health checks are never redirected, so a load balancer can probe over HTTP.
 - **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
-- **Behind a proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
+- **Behind the Cloudflare Pages proxy:** set `TrustedProxy:Secret` (see [Deploying](#deploying)).
+- **Behind another proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
 - **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 5 an hour, refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); starting a Steam sign-in 10 an hour and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
 
 ### Deploying
+
+The live site runs on free tiers with nothing to patch or secure by hand: the API on a Render free web service (Docker image from GitHub Container Registry), Postgres on Neon, and the website on Cloudflare Pages. A Pages Function (`deploy/cloudflare/functions/api/[[path]].js`) passes `/api/*` on to Render, so the site and the API share one address and the refresh cookie stays `SameSite=Strict`. The function adds a shared secret and the visitor's IP; with `TrustedProxy:Secret` set, the API answers 404 to anything without that secret (except `/health`), so nobody can go around the proxy or choose their own IP for the rate limits.
+
+Render's free service sleeps after 15 minutes without requests and takes about a minute to wake on the next one. The background jobs (Steam profile refresh, availability reminders, token cleanup) only run while it's awake, so they don't keep Neon's compute running either; they catch up within a few minutes of the next visit. Reminders are in-app only, so nobody misses one.
+
+Render settings (environment variables on the service):
+
+| Variable | Value |
+| --- | --- |
+| `ConnectionStrings__DefaultConnection` | Neon's **pooled** host (`-pooler`): `Host=<ep-...-pooler.region.aws.neon.tech>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require;Maximum Pool Size=5;Connection Idle Lifetime=60;No Reset On Close=true` |
+| `Jwt__Key` | at least 32 random characters |
+| `Cors__AllowedOrigins__0` | `https://<pages project>.pages.dev` |
+| `TrustedProxy__Secret` | at least 32 random characters, the same as the `PROXY_SECRET` repository secret |
+| `PORT` | `8080` |
+
+Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is fine for this app: it uses no session settings, advisory locks or SQL-level `PREPARE`. A small pool is enough, since one instance serves a small group, and idle connections close after a minute so Neon can scale to zero. Keep the Neon compute size fixed at 0.25 CU so the free compute hours last the month.
+
+The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds the API image for `linux/amd64` and pushes it to GitHub Container Registry tagged with the commit, applies migrations to Neon with the image's `efbundle` (over the direct, non-pooled host), triggers Render's deploy hook with that image, then builds the website and uploads it with the proxy function to Cloudflare Pages. It reads the repository variables `PAGES_PROJECT` and `API_ORIGIN` and the secrets `DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `PROXY_SECRET`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and is skipped while `PAGES_PROJECT` isn't set. The `roster-sensei-api` package on GitHub is public so Render can pull it without credentials. Rolling back is running the workflow on an older commit; migrations only ever add, so an older API still runs on a newer schema.
+
+#### Self-hosting on one server
 
 The `deploy` folder holds a Docker Compose stack for one server: Caddy serves the website and passes `/api` and `/health` to the API, and Postgres runs next to it with no published port. Site and API share one address, so the refresh cookie stays `SameSite=Strict`.
 
@@ -166,7 +187,7 @@ cp deploy/.env.example /opt/rostersensei/.env && chmod 600 /opt/rostersensei/.en
 (crontab -l 2>/dev/null; echo '15 3 * * * /opt/rostersensei/backup.sh >> /opt/rostersensei/backups/backup.log 2>&1') | crontab -
 ```
 
-The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds both images for `linux/arm64`, pushes them to GitHub Container Registry tagged with the commit, copies the stack files to the server and runs `deploy.sh` there over SSH. The server logs in to the registry with the job's own token for the length of the deploy only. It reads the repository variable `SITE_ADDRESS` and the secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan <host>`), and is skipped while `SITE_ADDRESS` isn't set. Rolling back is running the workflow on an older commit, or `./deploy.sh <older tag>` on the server; migrations only ever add, so an older API still runs on a newer schema.
+On a server, the `TrustedProxy` setting stays empty; Caddy plays that part with `ForwardedHeaders`.
 
 ### Master tester tools (development only)
 

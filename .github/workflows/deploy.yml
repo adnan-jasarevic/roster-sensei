@@ -1,15 +1,19 @@
 name: Deploy
 
-# Runs after CI passes on master, or by hand from the Actions tab. Builds both images for the ARM
-# server, pushes them to GitHub Container Registry tagged with the commit, then rolls the server
-# to that tag with deploy/deploy.sh.
+# Runs after CI passes on master, or by hand from the Actions tab.
+#   1. Builds the API image and pushes it to GitHub Container Registry, tagged with the commit and "latest".
+#   2. Applies database migrations to Neon with the migration bundle from that image.
+#   3. Tells Render to run that image.
+#   4. Builds the website and uploads it, with the /api proxy, to Cloudflare Pages.
 #
 # Repository settings it reads:
-#   variables  SITE_ADDRESS        public host name, e.g. rostersensei.duckdns.org
-#   secrets    DEPLOY_HOST         server address
-#              DEPLOY_USER         user on the server that may run docker (owns /opt/rostersensei)
-#              DEPLOY_SSH_KEY      private key for that user, used only for deploys
-#              DEPLOY_KNOWN_HOSTS  the server's line from `ssh-keyscan <host>`, so the host key is checked
+#   variables  PAGES_PROJECT          Cloudflare Pages project name; the site is https://<name>.pages.dev
+#              API_ORIGIN             the Render service address, e.g. https://roster-sensei-api.onrender.com
+#   secrets    DATABASE_URL           Neon connection string for migrations (direct host, not -pooler)
+#              RENDER_DEPLOY_HOOK     the Render service's deploy hook URL
+#              PROXY_SECRET           same value as TrustedProxy__Secret on Render
+#              CLOUDFLARE_API_TOKEN   token with Cloudflare Pages: Edit
+#              CLOUDFLARE_ACCOUNT_ID
 on:
   workflow_run:
     workflows: [CI]
@@ -27,10 +31,10 @@ concurrency:
 
 jobs:
   deploy:
-    name: Build images and deploy
-    # Skipped until the server is set up (SITE_ADDRESS unset), and only for pushes that passed CI.
+    name: Migrate and deploy
+    # Skipped until hosting is set up (PAGES_PROJECT unset), and only for pushes that passed CI.
     if: >-
-      vars.SITE_ADDRESS != '' &&
+      vars.PAGES_PROJECT != '' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
@@ -41,7 +45,7 @@ jobs:
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       API_IMAGE: ghcr.io/adnan-jasarevic/roster-sensei-api
-      WEB_IMAGE: ghcr.io/adnan-jasarevic/roster-sensei-web
+      PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,48 +61,68 @@ jobs:
 
       - name: Build and push the API image
         run: >-
-          docker buildx build --platform linux/arm64 -f deploy/api.Dockerfile
+          docker buildx build --platform linux/amd64 -f deploy/api.Dockerfile
           --cache-from type=gha,scope=api --cache-to type=gha,mode=max,scope=api
-          -t "$API_IMAGE:$SHA" --push .
+          -t "$API_IMAGE:$SHA" -t "$API_IMAGE:latest" --push .
 
-      - name: Build and push the web image
+      # Before the new API starts, so it never runs against an older schema. A failed migration stops the
+      # deploy here and the running version stays up. The bundle only needs the connection string; the other
+      # settings just let the API's startup code load outside Production.
+      - name: Apply database migrations
+        env:
+          ConnectionStrings__DefaultConnection: ${{ secrets.DATABASE_URL }}
         run: >-
-          docker buildx build --platform linux/arm64 -f deploy/web.Dockerfile
-          --build-arg SITE_URL="https://${{ vars.SITE_ADDRESS }}"
-          --cache-from type=gha,scope=web --cache-to type=gha,mode=max,scope=web
-          -t "$WEB_IMAGE:$SHA" --push .
+          docker run --rm
+          -e ASPNETCORE_ENVIRONMENT=Migrations
+          -e Jwt__Key=migration-only-key-not-used-for-tokens-0000
+          -e ConnectionStrings__DefaultConnection
+          --entrypoint ./efbundle "$API_IMAGE:$SHA"
 
-      - name: Set up SSH
+      - name: Deploy the API on Render
         env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # On the very first run the Render service doesn't exist yet; it's created from the image pushed above.
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK isn't set, so Render wasn't asked to deploy."
+            exit 0
+          fi
+          image="$(jq -rn --arg v "$API_IMAGE:$SHA" '$v|@uri')"
+          curl -fsS -X POST "$HOOK&imgURL=$image" > /dev/null
+          echo "Render is deploying $API_IMAGE:$SHA."
 
-      - name: Copy the stack files to the server
-        env:
-          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-        run: >-
-          scp -i ~/.ssh/deploy_key
-          deploy/docker-compose.yml deploy/deploy.sh deploy/backup.sh deploy/restore.sh
-          "$TARGET:/opt/rostersensei/"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: RosterSensei.Client/package-lock.json
 
-      # The registry login only lasts for this deploy; the token expires when the job ends.
-      - name: Deploy
+      - name: Build the website
+        working-directory: RosterSensei.Client
         env:
-          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ACTOR: ${{ github.actor }}
+          VITE_API_BASE_URL: /api
+          VITE_SITE_URL: https://${{ vars.PAGES_PROJECT }}.pages.dev
         run: |
-          printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy_key "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin > /dev/null"
-          status=0
-          ssh -i ~/.ssh/deploy_key "$TARGET" "bash /opt/rostersensei/deploy.sh '$SHA'" || status=$?
-          ssh -i ~/.ssh/deploy_key "$TARGET" "docker logout ghcr.io > /dev/null"
-          exit $status
+          npm ci
+          npx vite build
+          node ../deploy/cloudflare/headers.mjs dist
 
-      - name: Remove the SSH key
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
+      # Run from deploy/cloudflare so wrangler picks up the functions/ folder with the /api proxy.
+      - name: Upload to Cloudflare Pages
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
+        run: |
+          # Creates the project on the first deploy; later runs find it already there.
+          npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch master 2>/dev/null || true
+          if [ -n "$API_ORIGIN" ] && [ -n "$PROXY_SECRET" ]; then
+            printf '%s' "$API_ORIGIN" | npx --yes wrangler@4 pages secret put API_ORIGIN --project-name "$PAGES_PROJECT"
+            printf '%s' "$PROXY_SECRET" | npx --yes wrangler@4 pages secret put PROXY_SECRET --project-name "$PAGES_PROJECT"
+          else
+            echo "::warning::API_ORIGIN or PROXY_SECRET isn't set, so the site can't reach the API yet."
+          fi
+          npx --yes wrangler@4 pages deploy ../../RosterSensei.Client/dist \
+            --project-name "$PAGES_PROJECT" --branch master --commit-hash "$SHA"

@@ -11,6 +11,7 @@ using RosterSensei.Api.Hosting;
 using RosterSensei.Api.Middleware;
 using RosterSensei.Api.RateLimiting;
 using FluentValidation;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -89,6 +90,15 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
+
+// Data Protection keys live in the database, not in the container. Render throws the file system away on
+// every restart and deploy, so keys kept there would be replaced each time and anything protected with the
+// old ones (Identity tokens, antiforgery, protected cookies) would stop working. The fixed application name
+// keeps the key ring the same no matter which path or instance the app runs from. When two instances start
+// together and both create a key, both rows are kept and either key can read what the other protected.
+builder.Services.AddDataProtection()
+    .SetApplicationName("RosterSensei")
+    .PersistKeysToDbContext<AppDbContext>();
 
 
 builder.Services.AddAuthentication(options =>
@@ -173,6 +183,9 @@ var app = builder.Build();
 
 if (useForwardedHeaders)
     app.UseForwardedHeaders();
+// Behind the Cloudflare Pages proxy instead: only requests carrying its secret get through.
+if (TrustedProxyMiddleware.IsEnabled(app.Configuration))
+    app.UseMiddleware<TrustedProxyMiddleware>();
 
 // Outermost, so every log line and every response (errors and 429s too) has the correlation ID and headers.
 app.UseMiddleware<CorrelationIdMiddleware>();

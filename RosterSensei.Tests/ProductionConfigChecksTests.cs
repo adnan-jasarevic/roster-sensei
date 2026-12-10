@@ -29,6 +29,13 @@ public class ProductionConfigChecksTests
         Assert.Empty(ProductionConfigChecks.Problems(Config()));
     }
 
+    [Fact]
+    public void A_short_proxy_secret_is_refused()
+    {
+        Assert.Contains(ProductionConfigChecks.Problems(Config(("TrustedProxy:Secret", "short"))), p => p.Contains("TrustedProxy:Secret"));
+        Assert.Empty(ProductionConfigChecks.Problems(Config(("TrustedProxy:Secret", new string('x', 32)))));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
