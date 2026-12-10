@@ -43,6 +43,7 @@ public class FeedbackApiTests : IDisposable
         var admin = await SignedInAdminAsync();
 
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(alice, "  The calendar is great  ")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.GetAsync("/api/feedback/admin")).StatusCode);
 
         var item = Assert.Single((await admin.GetFromJsonAsync<List<FeedbackDto>>("/api/feedback/inbox"))!);
         Assert.Equal("The calendar is great", item.Message);
@@ -66,6 +67,7 @@ public class FeedbackApiTests : IDisposable
 
         foreach (var client in new[] { alice, bob })
         {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/feedback/admin")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/feedback/inbox")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/feedback/1")).StatusCode);
         }

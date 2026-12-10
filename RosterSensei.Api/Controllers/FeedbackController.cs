@@ -26,7 +26,12 @@ public class FeedbackController : ApiControllerBase
     public async Task<IActionResult> Send([FromBody] SendFeedbackDto dto)
         => ToMessageResult(await _feedbackService.SendAsync(UserId, dto));
 
-    // GET: /api/feedback/inbox  (200 means this user is the admin)
+    // GET: /api/feedback/admin  (200 means this user is the admin)
+    [HttpGet("admin")]
+    public async Task<IActionResult> GetAdminStatus(CancellationToken cancellationToken)
+        => await _feedbackService.IsAdminAsync(UserId, cancellationToken) ? NoContent() : NotFound();
+
+    // GET: /api/feedback/inbox
     [HttpGet("inbox")]
     public async Task<IActionResult> GetInbox(CancellationToken cancellationToken)
     {
