@@ -527,3 +527,15 @@ export interface MapRating {
 export interface SaveMapRatingRequest {
     rating: number;
 }
+
+/** A message from the feedback form, as the admin's inbox lists it (GET /feedback/inbox). */
+export interface FeedbackItem {
+    id: number;
+    message: string;
+    /** The page the form was sent from, e.g. "/calendar". */
+    page: string | null;
+    createdAt: string;
+    username: string;
+    steamName: string | null;
+    steamId: string | null;
+}

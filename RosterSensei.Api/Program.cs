@@ -176,6 +176,10 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
 // Sends the weekly availability reminders and deletes old notifications.
 builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
+// Anyone signed in can send feedback; only the Steam account in Feedback:AdminSteamId can read it.
+builder.Services.AddSingleton(new RosterSensei.Application.Common.FeedbackSettings(builder.Configuration["Feedback:AdminSteamId"]));
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 // Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's confirmed email is listed in MasterTester:Emails.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 

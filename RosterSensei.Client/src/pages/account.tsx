@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Gamepad2, LogIn, ShieldAlert, ShieldCheck, Unlink } from 'lucide-react';
+import { ExternalLink, Gamepad2, LogIn, MessageSquarePlus, ShieldAlert, ShieldCheck, Unlink } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { type SteamAccount, type SteamSignInStarted } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
+import FeedbackModal from '../components/feedback-modal';
 import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, LoadingRegion, Skeleton, useToast } from '../components/ui';
 
 const loadSteamAccount: ResourceLoader<SteamAccount> = signal =>
@@ -25,8 +26,28 @@ export default function Account() {
     return (
         <PageContainer>
             <PageHeader title="Account" description="Your own settings. They apply in every team you're in." />
-            <SteamAccountCard />
+            <div className="flex flex-col gap-6">
+                <SteamAccountCard />
+                <FeedbackCard />
+            </div>
         </PageContainer>
+    );
+}
+
+function FeedbackCard() {
+    const [open, setOpen] = useState(false);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+
+    return (
+        <Card>
+            <CardHeader title="Feedback" description="Found a bug or have an idea? Send it straight to the developer." />
+            <div className="border-t border-line px-5 py-4">
+                <Button ref={buttonRef} variant="secondary" onClick={() => setOpen(true)} leftIcon={<MessageSquarePlus className="size-4" aria-hidden="true" />}>
+                    Send feedback
+                </Button>
+            </div>
+            <FeedbackModal open={open} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />
+        </Card>
     );
 }
 

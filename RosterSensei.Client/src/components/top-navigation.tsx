@@ -2,7 +2,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { format } from 'date-fns';
-import { Bell, CalendarClock, LogOut, Mail, Moon, Sun, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, LogOut, Mail, MessageSquarePlus, Moon, Sun, UserRound, X } from 'lucide-react';
 import api from '../services/api';
 import { getApiErrorMessage } from '../services/errors';
 import { useTheme } from '../theme/theme-context';
@@ -11,6 +11,7 @@ import { formatExpiresIn } from '../lib/format';
 import { describeNotification, type NotificationView } from '../lib/notifications';
 import { type AppNotification, type Team, type TeamInvite, roleLabel } from '../types';
 import { LogoMark } from './brand/logo';
+import FeedbackModal from './feedback-modal';
 import { Alert, Button, EmptyState, Field, IconButton, Modal, Select } from './ui';
 
 interface TopNavigationProps {
@@ -45,6 +46,8 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
     const fetchController = useRef<AbortController | null>(null);
     const respondingRef = useRef(new Set<number>());
     const bellRef = useRef<HTMLButtonElement>(null);
+    const feedbackRef = useRef<HTMLButtonElement>(null);
+    const [showFeedback, setShowFeedback] = useState(false);
 
     const fetchBell = useCallback(async () => {
         fetchController.current?.abort();
@@ -179,6 +182,14 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
                         icon={<Bell className="size-5" aria-hidden="true" />}
                         badge={total}
                     />
+                    {/* Phones have no room for it next to the team picker; the Account page has it there. */}
+                    <IconButton
+                        ref={feedbackRef}
+                        onClick={() => setShowFeedback(true)}
+                        label="Send feedback"
+                        className="max-lg:hidden"
+                        icon={<MessageSquarePlus className="size-5" aria-hidden="true" />}
+                    />
                     <IconButton
                         onClick={toggleTheme}
                         label={`Switch to ${nextTheme} theme`}
@@ -206,6 +217,8 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onInv
                     <Button size="sm" onClick={openModal}>View invites</Button>
                 </section>
             )}
+
+            <FeedbackModal open={showFeedback} onClose={() => setShowFeedback(false)} returnFocusRef={feedbackRef} />
 
             <Modal open={showModal} onClose={closeModal} title="Notifications" returnFocusRef={bellRef}>
                 <div className="flex flex-col gap-5">

@@ -14,6 +14,7 @@ import AppLayout from './components/app-layout';
 const Statistics = lazy(() => import('./pages/statistics'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
 const AvailabilityPage = lazy(() => import('./pages/availability'));
+const FeedbackInbox = lazy(() => import('./pages/feedback'));
 
 // A live gallery of the design system. Vite strips it, and the page's code, from production builds.
 const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/ui-kit')) : null;
@@ -44,6 +45,7 @@ function App() {
                     <Route path="/availability" element={<AvailabilityPage />} />
                     <Route path="/statistics" element={<Statistics />} />
                     <Route path="/account" element={<Account />} />
+                    <Route path="/feedback" element={<FeedbackInbox />} />
 
                     {/* fallback */}
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
