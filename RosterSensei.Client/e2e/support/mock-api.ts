@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { AppNotification, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamInvite, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats } from '../../src/types';
+import type { Account, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats } from '../../src/types';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
@@ -82,13 +82,12 @@ export interface Deferred {
     requested: Promise<void>;
 }
 
-export const ME = { id: 'me', username: 'sensei', email: 'sensei@example.com' };
+export const ME = { id: 'me', username: 'sensei' };
 
 export function member(id: string, role: Role, extra: Partial<TeamMember> = {}): TeamMember {
     return {
         id,
         username: id,
-        email: `${id}@example.com`,
         role,
         isOwner: false,
         joinedAt: '2026-10-01T18:00:00Z',
@@ -103,7 +102,7 @@ export function team(id: number, name: string, role: Role = 'Captain', isOwner =
         role,
         isOwner,
         members: [
-            member(ME.id, role, { username: ME.username, email: ME.email, isOwner }),
+            member(ME.id, role, { username: ME.username, isOwner }),
             ...(isOwner ? [] : [member('boss', 'Captain' === role ? 'Officer' : 'Captain', { isOwner: true })]),
             member('kenji', 'Player'),
             member('mika', 'Officer'),
@@ -142,14 +141,17 @@ export function finishedMatch(id: number, opponentName: string, ourScore: number
  */
 export class MockApi {
     teams: MockTeam[];
-    invites: TeamInvite[] = [];
-    /** Pending invites each team has sent, by team id, as its managers see them. */
+    /** Unused invite links each team has made, by team id, as its managers see them. */
     teamInvites: Record<number, TeamPendingInvite[]> = {};
-    /** The signed-in user's linked SteamID64, or null. */
-    steamId: string | null = null;
-    /** Whether that link was made by signing in through Steam. */
+    /** Invite links someone else made that the signed-in user can open, by token. */
+    joinLinks: Record<string, InvitePreview & { team: MockTeam }> = {};
+    /** The signed-in user's display name. */
+    displayName = ME.username;
+    /** The signed-in user's SteamID64. */
+    steamId: string | null = '76561198012345678';
+    /** Whether that link was made by signing in through Steam (false for old pasted IDs). */
     steamVerified = true;
-    /** Public Steam name and avatar the server would add, when it has an API key. */
+    /** Public Steam name and avatar the server stored for the account. */
     steamProfile: { personaName: string; avatarUrl: string | null } | null = null;
     /** The SteamID64 the next Steam sign-in proves, as Steam's own check would. */
     steamSignInAs = '76561198012345678';
@@ -307,10 +309,21 @@ export class MockApi {
         const body = (() => { try { return request.postDataJSON(); } catch { return undefined; } })();
         let m: RegExpMatchArray | null;
 
-        if (method === 'POST' && path === '/Auth/login') {
-            return body?.password === 'correct-horse'
-                ? { json: { username: ME.username, token: 'test-token' } }
-                : { status: 401, json: { message: 'Invalid email or password' } };
+        if (method === 'POST' && path === '/Auth/steam') {
+            // The real API checks the return URL's origin and adds a one-time state to it.
+            const returnTo = `${String(body?.returnUrl)}?rs_state=STATE`;
+            return { json: { redirectUrl: `https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=${encodeURIComponent(returnTo)}` } };
+        }
+
+        if (method === 'POST' && path === '/Auth/steam/complete') {
+            const parameters = (body?.parameters ?? {}) as Record<string, string>;
+            if (parameters['openid.mode'] === 'cancel') return { status: 400, json: { message: 'Steam sign-in was cancelled.' } };
+            if (!String(parameters['openid.return_to'] ?? '').includes('rs_state=STATE')) {
+                return { status: 400, json: { message: 'This Steam sign-in expired or was already used. Please sign in through Steam again.' } };
+            }
+            this.steamId = this.steamSignInAs;
+            this.steamVerified = true;
+            return { json: { username: this.displayName, token: 'test-token' } };
         }
 
         if (method === 'POST' && path === '/Auth/refresh') {
@@ -322,7 +335,6 @@ export class MockApi {
         if (method === 'POST' && path === '/Auth/logout') return { json: { message: 'Logged out.' } };
 
         if (method === 'GET' && path === '/Teams/my-teams') return { json: this.teams.map(t => this.teamDto(t)) };
-        if (method === 'GET' && path === '/Teams/my-invites') return { json: this.invites };
 
         if (method === 'POST' && path === '/Teams') {
             const created = team(this.nextId++, String(body?.name ?? ''), 'Captain', true);
@@ -351,35 +363,54 @@ export class MockApi {
             const t = this.findTeam(m[1]);
             if (!t) return { status: 404, json: { message: 'Team not found.' } };
             if (method === 'GET') return { json: t.members };
-            if (method === 'POST') {
-                const email = String(body?.userEmail ?? '');
-                const now = Date.now();
-                (this.teamInvites[t.id] ??= []).unshift({
-                    inviteId: this.nextId++,
-                    email,
-                    username: email.split('@')[0],
-                    senderUsername: ME.username,
-                    createdAt: new Date(now).toISOString(),
-                    expiresAt: new Date(now + 72 * 3_600_000).toISOString(),
-                });
-                return { json: { message: `Invite sent to ${email}.` } };
-            }
         }
 
-        if ((m = path.match(/^\/Teams\/(\d+)\/invites$/)) && method === 'GET') {
+        if ((m = path.match(/^\/Teams\/(\d+)\/invites$/))) {
             const t = this.findTeam(m[1]);
             if (!t) return { status: 404, json: { message: 'Team not found.' } };
             const manager = t.isOwner || t.role !== 'Player';
             if (!manager) return { status: 403, json: { message: 'Only the team Owner, Captain, Officers or Coaches can manage invites.' } };
-            return { json: this.teamInvites[t.id] ?? [] };
+            if (method === 'GET') return { json: this.teamInvites[t.id] ?? [] };
+            if (method === 'POST') {
+                const now = Date.now();
+                const created: CreatedInvite = {
+                    inviteId: this.nextId++,
+                    token: `link-${this.nextId}`.padEnd(43, 'x'),
+                    createdAt: new Date(now).toISOString(),
+                    expiresAt: new Date(now + 72 * 3_600_000).toISOString(),
+                };
+                (this.teamInvites[t.id] ??= []).unshift({
+                    inviteId: created.inviteId,
+                    senderUsername: this.displayName,
+                    createdAt: created.createdAt,
+                    expiresAt: created.expiresAt,
+                });
+                return { json: created };
+            }
+        }
+
+        if ((m = path.match(/^\/Teams\/join\/([^/]+)$/))) {
+            const link = this.joinLinks[decodeURIComponent(m[1])];
+            if (!link) return { status: 404, json: { message: "This invite link doesn't work anymore." } };
+            const alreadyMember = this.teams.some(t => t.id === link.teamId);
+            if (method === 'GET') {
+                const preview: InvitePreview = { teamId: link.teamId, teamName: link.teamName, senderUsername: link.senderUsername, expiresAt: link.expiresAt, alreadyMember };
+                return { json: preview };
+            }
+            if (method === 'POST') {
+                if (alreadyMember) return { status: 409, json: { message: "You're already in this team." } };
+                delete this.joinLinks[decodeURIComponent(m[1])];
+                this.teams.push(link.team);
+                return { json: { teamId: link.teamId, teamName: link.teamName } };
+            }
         }
 
         if ((m = path.match(/^\/Teams\/(\d+)\/invites\/(\d+)$/)) && method === 'DELETE') {
             const list = this.teamInvites[Number(m[1])] ?? [];
             const index = list.findIndex(x => x.inviteId === Number(m![2]));
-            if (index < 0) return { status: 404, json: { message: 'This invite was already answered or canceled.' } };
+            if (index < 0) return { status: 404, json: { message: 'This invite link was already used or canceled.' } };
             list.splice(index, 1);
-            return { json: { message: 'Invite canceled.' } };
+            return { json: { message: 'Invite link canceled.' } };
         }
 
         if ((m = path.match(/^\/Teams\/(\d+)\/members\/([^/]+)$/)) && method === 'DELETE') {
@@ -514,30 +545,19 @@ export class MockApi {
             return { json: saved };
         }
 
-        if (path === '/Account/steam') {
-            if (method === 'GET') return { json: this.steamAccount() };
-            if (method === 'DELETE') {
-                this.steamId = null;
-                this.steamVerified = false;
-                return { json: { message: 'Steam account unlinked.' } };
-            }
+        if (path === '/Account' && method === 'GET') {
+            const account: Account = { displayName: this.displayName, steam: this.steamAccount() };
+            return { json: account };
         }
 
-        if (path === '/Account/steam/sign-in' && method === 'POST') {
-            // The real API checks the return URL's origin and adds a one-time state to it.
-            const returnTo = `${String(body?.returnUrl)}?rs_state=STATE`;
-            return { json: { redirectUrl: `https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=${encodeURIComponent(returnTo)}` } };
-        }
-
-        if (path === '/Account/steam/sign-in/complete' && method === 'POST') {
-            const parameters = (body?.parameters ?? {}) as Record<string, string>;
-            if (parameters['openid.mode'] === 'cancel') return { status: 400, json: { message: 'Steam sign-in was cancelled.' } };
-            if (!String(parameters['openid.return_to'] ?? '').includes('rs_state=STATE')) {
-                return { status: 400, json: { message: 'This Steam sign-in expired or was already used. Please sign in through Steam again.' } };
-            }
-            this.steamId = this.steamSignInAs;
-            this.steamVerified = true;
-            return { json: this.steamAccount() };
+        if (path === '/Account/display-name' && method === 'PUT') {
+            const name = String(body?.displayName ?? '').trim();
+            if (name.length < 3 || name.length > 32) return { status: 400, json: { errors: { DisplayName: ['A display name must be 3 to 32 characters.'] } } };
+            if (name.toLowerCase() === 'taken') return { status: 409, json: { message: 'Someone else already uses this name. Try another one.' } };
+            this.displayName = name;
+            const me = this.teams.flatMap(t => t.members).filter(x => x.id === ME.id);
+            for (const x of me) x.username = name;
+            return { json: { displayName: this.displayName, steam: this.steamAccount() } };
         }
 
         if ((m = path.match(/^\/teams\/(\d+)\/events$/i))) {

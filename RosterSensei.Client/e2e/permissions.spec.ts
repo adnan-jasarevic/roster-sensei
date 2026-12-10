@@ -1,5 +1,5 @@
 import { test, expect } from './support/fixtures';
-import { ME, team } from './support/mock-api';
+import { team } from './support/mock-api';
 
 const cases = [
     { who: 'Owner (Captain)', role: 'Captain', isOwner: true, manage: true },
@@ -42,20 +42,6 @@ test.describe('what each role can do', () => {
             await expect(page.getByRole('button', { name: 'Add event' })).toHaveCount(c.manage ? 1 : 0);
         });
     }
-
-    test('a Player sees only their own email on the roster', async ({ page, api }) => {
-        const t = team(1, 'Tokyo Ronin', 'Player', false);
-        // The server leaves other members' emails out for Players.
-        t.members = t.members.map(m => (m.id === ME.id ? m : { ...m, email: null }));
-        api.teams = [t];
-        await api.install(page);
-        await page.goto('/team');
-
-        const roster = page.getByRole('table', { name: 'Members of Tokyo Ronin' });
-        await expect(roster.getByText(ME.email)).toBeVisible();
-        await expect(roster.getByText('@example.com')).toHaveCount(1);
-        await expect(roster.getByText('null')).toHaveCount(0);
-    });
 
     test('a Player can leave the team', async ({ page, api }) => {
         api.teams = [team(1, 'Tokyo Ronin', 'Player', false), team(2, 'Osaka Oni', 'Captain', true)];

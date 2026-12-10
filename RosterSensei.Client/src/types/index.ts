@@ -1,6 +1,6 @@
 ﻿// types/index.ts
 
-// Response of POST /Auth/login.
+// Response of POST /Auth/steam/complete and /Auth/refresh: the access token and the display name.
 export interface LoginResponse {
     username: string;
     token: string;
@@ -201,18 +201,29 @@ export interface SetLineupRequest {
 export const LINEUP_MAX_PLAYERS = 10;
 export const LINEUP_MAX_ROLE_LENGTH = 30;
 
-/** The signed-in user's linked Steam account. steamId and profileUrl are null when none is linked. */
+/** The signed-in user's own account, from GET /Account. */
+export interface Account {
+    /** The name teammates see. Starts as the Steam name. */
+    displayName: string;
+    steam: SteamAccount;
+}
+
+/** Limits enforced by ChangeDisplayNameDtoValidator. */
+export const DISPLAY_NAME_MIN_LENGTH = 3;
+export const DISPLAY_NAME_MAX_LENGTH = 32;
+
+/** The user's Steam account. steamId and profileUrl are null only for old accounts made before Steam-only sign-in. */
 export interface SteamAccount {
     steamId: string | null;
     profileUrl: string | null;
-    /** True when linked by signing in through Steam; false for links pasted before sign-in existed. */
+    /** True when proven by signing in through Steam. */
     verified: boolean;
     /** Public Steam name and avatar, when Steam answered the server's lookup. */
     personaName?: string | null;
     avatarUrl?: string | null;
 }
 
-/** POST /Account/steam/sign-in: the Steam page to send the browser to. */
+/** POST /Auth/steam: the Steam page to send the browser to. */
 export interface SteamSignInStarted {
     redirectUrl: string;
 }
@@ -239,8 +250,6 @@ export interface TeamDashboardData {
 
 export interface TeamMember {
     id: string;
-    /** Only sent to managers, and to Players for their own row. */
-    email?: string | null;
     username: string;
     role: TeamRole;
     isOwner: boolean;
@@ -255,33 +264,44 @@ export interface TeamMember {
     steamAvatarUrl?: string | null;
 }
 
-export interface AddTeamMemberRequest {
-    userEmail: string;
+/** A new invite link, from POST /Teams/{teamId}/invites. The token is only ever sent this once. */
+export interface CreatedInvite {
+    inviteId: number;
+    token: string;
+    createdAt: string;
+    expiresAt: string;
 }
 
-export interface TeamInvite {
+/** A team's unused invite link, from GET /Teams/{teamId}/invites (Owner, Captain, Officers and Coaches only). */
+export interface TeamPendingInvite {
     inviteId: number;
+    senderUsername: string;
+    createdAt: string;
+    expiresAt: string;
+}
+
+/** What an invite link is for, from GET /Teams/join/{token}. */
+export interface InvitePreview {
     teamId: number;
     teamName: string;
     senderUsername: string;
-    createdAt: string;
     expiresAt: string;
+    alreadyMember: boolean;
 }
 
-/** A team's pending invite, from GET /Teams/{teamId}/invites (Owner, Captain, Officers and Coaches only). */
-export interface TeamPendingInvite {
-    inviteId: number;
-    email: string;
-    username: string;
-    senderUsername: string;
-    createdAt: string;
-    expiresAt: string;
+/** POST /Teams/join/{token}: the team just joined. */
+export interface JoinedTeam {
+    teamId: number;
+    teamName: string;
 }
+
+/** The link to send a player: this site's join page for the token. */
+export const inviteLink = (token: string) => `${window.location.origin}/join/${token}`;
 
 /** Matches NotificationType in RosterSensei.Domain. */
 export type NotificationType = 'AvailabilityReminder' | 'AvailabilityNudge';
 
-/** A notification in the bell, from GET /notifications. Invites are listed next to these, not as these. */
+/** A notification in the bell, from GET /notifications. */
 export interface AppNotification {
     id: number;
     /** A type this client doesn't know yet is left out of the bell. */

@@ -118,7 +118,9 @@ public class SteamSignInApiTests : IDisposable
 
         Assert.Equal("Player", session.Username);
         var due = await WithDbAsync(db => db.Users.Select(u => u.SteamProfileRefreshDueAt).SingleAsync());
-        Assert.Equal(_time.GetUtcNow().UtcDateTime, due);
+        // Postgres keeps microseconds, so compare to the millisecond.
+        Assert.NotNull(due);
+        Assert.Equal(_time.GetUtcNow().UtcDateTime, due.Value, TimeSpan.FromMilliseconds(1));
     }
 
     [Fact]

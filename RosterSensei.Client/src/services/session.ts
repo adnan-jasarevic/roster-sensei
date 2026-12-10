@@ -33,3 +33,33 @@ export function signOut() {
         // Nothing was stored in the first place.
     }
 }
+
+const RETURN_PATH_KEY = 'rs_after_sign_in';
+
+/**
+ * Remembers where a signed-out user was going (an invite link, say), so signing in can bring them back.
+ * Kept per tab in sessionStorage, which survives the trip to Steam and back.
+ */
+export function rememberReturnPath(path: string) {
+    if (!isSafeReturnPath(path)) return;
+    try {
+        sessionStorage.setItem(RETURN_PATH_KEY, path);
+    } catch {
+        // Storage is blocked: the user just lands on the dashboard.
+    }
+}
+
+/** The remembered path, once: reading it forgets it. Null when there is none. */
+export function takeReturnPath(): string | null {
+    try {
+        const path = sessionStorage.getItem(RETURN_PATH_KEY);
+        sessionStorage.removeItem(RETURN_PATH_KEY);
+        return path && isSafeReturnPath(path) ? path : null;
+    } catch {
+        return null;
+    }
+}
+
+// Only paths on this site, so nothing stored can send the user somewhere else after signing in.
+const isSafeReturnPath = (path: string) =>
+    path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') && !path.startsWith('/login');
