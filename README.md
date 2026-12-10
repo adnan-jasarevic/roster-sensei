@@ -156,6 +156,21 @@ Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is f
 
 The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds the API image for `linux/amd64` and pushes it to GitHub Container Registry tagged with the commit, applies migrations to Neon with the image's `efbundle` (over the direct, non-pooled host), triggers Render's deploy hook with that image, then builds the website and uploads it with the proxy function to Cloudflare Pages. It reads the repository variables `PAGES_PROJECT` and `API_ORIGIN` and the secrets `DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `PROXY_SECRET`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and is skipped while `PAGES_PROJECT` isn't set. The `roster-sensei-api` package on GitHub is public so Render can pull it without credentials. Rolling back is running the workflow on an older commit; migrations only ever add, so an older API still runs on a newer schema.
 
+#### Backups
+
+The `Database backup` workflow (`.github/workflows/database-backup.yml`) runs every night at 02:17 UTC, and by hand from the Actions tab. It runs `pg_dump` against Neon, encrypts the dump with GnuPG (AES-256) using the `BACKUP_PASSPHRASE` secret and keeps it as a workflow artifact for 90 days. The repository is public, so anyone signed in to GitHub can download the artifacts; they are only readable with the passphrase, which is also kept outside GitHub. One run takes a minute or two of Neon compute. GitHub turns off scheduled workflows after 60 days without a commit, so if the repository goes quiet, re-enable the workflow on the Actions tab.
+
+The `Database restore` workflow puts a backup back into the live database. Run it from the Actions tab with the backup's run ID (the number at the end of that run's address, or empty for the latest backup) and `RESTORE` typed in the confirm box. It first saves the current database as a `before-restore-...` artifact, then restores in one transaction, so a failed restore changes nothing.
+
+To restore on your own machine instead (needs `gpg` and the Postgres 17 client tools):
+
+```bash
+gpg -o backup.dump -d roster-sensei-db-<date>.dump.gpg          # asks for the passphrase
+pg_restore --clean --if-exists --no-owner --no-acl --single-transaction -d "<postgres:// URL>" backup.dump
+```
+
+Neon also keeps its own short history (a few hours on the free plan) for undoing a mistake made in the last moments.
+
 #### Self-hosting on one server
 
 The `deploy` folder holds a Docker Compose stack for one server: Caddy serves the website and passes `/api` and `/health` to the API, and Postgres runs next to it with no published port. Site and API share one address, so the refresh cookie stays `SameSite=Strict`.
