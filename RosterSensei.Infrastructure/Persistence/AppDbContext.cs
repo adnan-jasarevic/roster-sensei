@@ -1,12 +1,13 @@
 ﻿using RosterSensei.Domain.Entities;
 using RosterSensei.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace RosterSensei.Infrastructure.Persistence;
 
-public class AppDbContext : IdentityDbContext<AppUser>
+public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -27,6 +28,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
 
     private const string CaseInsensitiveCollation = "case_insensitive";
