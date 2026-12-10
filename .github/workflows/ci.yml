@@ -14,24 +14,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend build and tests
+  # Pull requests only run the jobs whose files changed. Pushes to master run everything, since the
+  # deploy waits for this workflow. A change to this file also runs everything.
+  changes:
+    name: Detect changed areas
     runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      demo_reader: ${{ steps.filter.outputs.demo_reader }}
+      api_image: ${{ steps.filter.outputs.api_image }}
+      web_image: ${{ steps.filter.outputs.web_image }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          fetch-depth: 2
 
-      - name: Build API
-        run: dotnet build RosterSensei.Api/RosterSensei.Api.csproj --configuration Release
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          areas="backend frontend demo_reader api_image web_image"
+          if [ "$EVENT" != "pull_request" ]; then
+            for a in $areas; do echo "$a=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          # The PR checkout is a merge commit; its first parent is the target branch.
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$files"
+          match() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          all='^\.github/workflows/ci\.yml$'
+          backend="^RosterSensei\.(Api|Application|Domain|Infrastructure|Tests)/|^RosterSensei\.slnx$|$all"
+          {
+            echo "backend=$(match "$backend")"
+            echo "frontend=$(match "^RosterSensei\.Client/|^deploy/cloudflare/|^deploy/web/csp-policy\.mjs$|$all")"
+            echo "demo_reader=$(match "^RosterSensei\.DemoReader/|^RosterSensei\.Client/public/demo-reader/|$all")"
+            echo "api_image=$(match "$backend|^deploy/api\.Dockerfile$|^\.dockerignore$")"
+            echo "web_image=$(match "^deploy/web\.Dockerfile$|^deploy/web/|^\.dockerignore$|$all")"
+          } | tee -a "$GITHUB_OUTPUT"
 
-      - name: Run tests
-        run: dotnet test RosterSensei.Tests/RosterSensei.Tests.csproj --configuration Release --logger "console;verbosity=normal"
-
-  backend-postgres:
-    name: Backend tests on Postgres
+  # Runs on Postgres, the database the live site uses. Without TEST_POSTGRES the tests use SQLite,
+  # which is the quick option for local runs.
+  backend:
+    name: Backend build and tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -55,7 +82,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Run tests on Postgres
-        run: dotnet test RosterSensei.Tests/RosterSensei.Tests.csproj --configuration Release
+        run: dotnet test RosterSensei.Tests/RosterSensei.Tests.csproj --configuration Release --logger "console;verbosity=normal"
 
       # The model and the migrations must agree, or the next database update would miss a change.
       - name: Check for model changes without a migration
@@ -67,6 +94,8 @@ jobs:
 
   demo-reader:
     name: Demo reader build check
+    needs: changes
+    if: needs.changes.outputs.demo_reader == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -90,6 +119,8 @@ jobs:
 
   frontend:
     name: Frontend lint, build and tests
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -131,6 +162,8 @@ jobs:
 
   images:
     name: Docker images build check
+    needs: changes
+    if: needs.changes.outputs.api_image == 'true' || needs.changes.outputs.web_image == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -139,7 +172,9 @@ jobs:
 
       # The API image is what runs on Render (x86). The web image is only for the self-hosted Docker setup.
       - name: Build the API image
+        if: needs.changes.outputs.api_image == 'true'
         run: docker buildx build --platform linux/amd64 -f deploy/api.Dockerfile .
 
       - name: Build the web image
+        if: needs.changes.outputs.web_image == 'true'
         run: docker buildx build --platform linux/amd64 -f deploy/web.Dockerfile --build-arg SITE_URL=https://example.org .
