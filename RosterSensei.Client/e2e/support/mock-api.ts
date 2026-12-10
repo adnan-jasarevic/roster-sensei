@@ -307,6 +307,10 @@ export class MockApi {
         const body = (() => { try { return request.postDataJSON(); } catch { return undefined; } })();
         let m: RegExpMatchArray | null;
 
+        if (method === 'GET' && path === '/health') {
+            return { json: { status: 'Healthy', checks: {} } };
+        }
+
         if (method === 'POST' && path === '/Auth/login') {
             return body?.password === 'correct-horse'
                 ? { json: { username: ME.username, token: 'test-token' } }

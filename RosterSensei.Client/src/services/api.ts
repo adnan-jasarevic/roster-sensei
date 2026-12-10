@@ -1,8 +1,8 @@
 ﻿import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { getToken, signIn, signOut } from './session';
 import { type LoginResponse } from '../types';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://localhost:7185/api';
+import { API_BASE_URL } from './api-base-url';
+import { ensureAwake, isGatewayStatus, markServerAnswered, mightBeAsleep } from './server-wake';
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -14,6 +14,13 @@ const api = axios.create({
 // Login, refresh and logout carry the HttpOnly refresh cookie, so they're sent with credentials.
 // No other request needs them: the cookie is only for /api/Auth.
 const isAuthRequest = (config: InternalAxiosRequestConfig) => /\/Auth\//.test(config.url ?? '');
+
+// After a long quiet spell the API has probably gone to sleep: wait for it to wake (the app shows the
+// waking screen meanwhile) instead of letting the request hang on its own.
+api.interceptors.request.use(async (config) => {
+    if (mightBeAsleep()) await ensureAwake();
+    return config;
+});
 
 api.interceptors.request.use((config) => {
     const token = getToken();
@@ -66,7 +73,34 @@ export function logOut() {
     void api.post('/Auth/logout').catch(() => undefined);
 }
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean; _wakeRetried?: boolean };
+
+// No answer at all, or a gateway error, usually means the API fell asleep while the page was open.
+// Wait for it to wake, then send a GET again once. Anything else fails as it is: it may not be safe
+// to send twice, and the user can try again once the server is back.
+api.interceptors.response.use(
+    (response) => {
+        markServerAnswered();
+        return response;
+    },
+    async (error: AxiosError) => {
+        if (axios.isCancel(error)) return Promise.reject(error);
+        const status = error.response?.status;
+        if (status !== undefined && !isGatewayStatus(status)) {
+            markServerAnswered();
+            return Promise.reject(error);
+        }
+
+        const config = error.config as RetriableConfig | undefined;
+        if (!config || config._wakeRetried || (config.method ?? 'get').toLowerCase() !== 'get') {
+            void ensureAwake();
+            return Promise.reject(error);
+        }
+        if (!(await ensureAwake()) || config.signal?.aborted) return Promise.reject(error);
+        config._wakeRetried = true;
+        return api(config);
+    }
+);
 
 // A 401 means the access token has expired (or is no good): refresh it once and send the request again.
 // If the server refuses the refresh, the session is over. If the refresh can't reach the server, the

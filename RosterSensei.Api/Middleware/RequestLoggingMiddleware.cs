@@ -28,7 +28,7 @@ public sealed class RequestLoggingMiddleware
         {
             var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var status = context.Response.StatusCode;
-            var level = context.Request.Path.StartsWithSegments("/health") ? LogLevel.Debug
+            var level = context.Request.Path.StartsWithSegments("/health") || context.Request.Path.StartsWithSegments("/api/health") ? LogLevel.Debug
                 : status >= 500 ? LogLevel.Warning
                 : LogLevel.Information;
 
