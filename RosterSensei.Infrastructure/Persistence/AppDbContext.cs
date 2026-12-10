@@ -27,6 +27,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
+    public DbSet<Feedback> Feedback { get; set; }
 
 
     private const string CaseInsensitiveCollation = "case_insensitive";
@@ -339,6 +340,27 @@ public class AppDbContext : IdentityDbContext<AppUser>
 
             // For the cleanup of old ones.
             notification.HasIndex(n => n.CreatedAt);
+        });
+
+        // Goes with the user when their account is deleted.
+        builder.Entity<Feedback>(feedback =>
+        {
+            feedback.Property(f => f.UserId).IsRequired().HasMaxLength(450);
+            feedback.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(f => f.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            feedback.Property(f => f.Message)
+                .IsRequired()
+                .HasMaxLength(FeedbackLimits.MaxMessageLength);
+
+            feedback.Property(f => f.Page).HasMaxLength(FeedbackLimits.MaxPageLength);
+
+            // The daily limit counts a user's recent ones.
+            feedback.HasIndex(f => new { f.UserId, f.CreatedAt });
+            // The inbox lists the newest first.
+            feedback.HasIndex(f => f.CreatedAt);
         });
 
         builder.Entity<AvailabilityNudge>(nudge =>
