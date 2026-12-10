@@ -77,7 +77,7 @@ builder.Services.AddHsts(options =>
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseRosterSenseiPostgres(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Login and invites look users up by email, so two accounts must never share one.
 // Lockout: after Lockout:MaxFailedAttempts wrong passwords in a row, the account waits Lockout:Minutes.

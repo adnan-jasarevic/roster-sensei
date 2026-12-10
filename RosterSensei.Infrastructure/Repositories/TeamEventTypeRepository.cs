@@ -42,7 +42,7 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
             await _context.SaveChangesAsync();
             return WriteOutcome.Done;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // A unique index caught a duplicate name or preset.
             _context.ChangeTracker.Clear();
@@ -63,7 +63,7 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
 
             return updated == 1 ? WriteOutcome.Done : WriteOutcome.Rejected;
         }
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             return WriteOutcome.Conflict;
         }
@@ -85,7 +85,10 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
     // Moves the events of one type (or of every type but "Other" when typeId is null) to "Other",
     // then deletes those types. Serializable makes the database fail one side when they overlap, so an event
     // saved with a removed type at the same moment fails its foreign key check instead of being orphaned.
-    private async Task<int?> RemoveTypesAsync(int teamId, int? typeId)
+    private Task<int?> RemoveTypesAsync(int teamId, int? typeId) =>
+        _context.RunWithRetriesAsync(() => RemoveTypesOnceAsync(teamId, typeId));
+
+    private async Task<int?> RemoveTypesOnceAsync(int teamId, int? typeId)
     {
         // Joins a manager write's transaction when there is one; that one is then started as serializable too.
         await using var transaction = await _context.Database.BeginOrJoinTransactionAsync(IsolationLevel.Serializable);
@@ -119,7 +122,7 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
                 await transaction.CommitAsync();
             return deleted;
         }
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             // A serialization failure with a simultaneous write, or an event added with the type after it was moved.
             return null;
