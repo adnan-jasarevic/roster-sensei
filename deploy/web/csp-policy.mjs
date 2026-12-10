@@ -3,7 +3,13 @@
 // the policy never needs 'unsafe-inline' for scripts.
 import { createHash } from 'node:crypto';
 
-export function contentSecurityPolicy(html) {
+// Crash reports go straight to Sentry's ingest host, taken from the DSN the site was built with.
+function sentryOrigin(dsn) {
+    if (!dsn) return '';
+    return new URL(dsn).origin;
+}
+
+export function contentSecurityPolicy(html, { sentryDsn } = {}) {
     const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, body]) => `'sha256-${createHash('sha256').update(body).digest('base64')}'`);
 
@@ -16,7 +22,7 @@ export function contentSecurityPolicy(html) {
         // Steam avatars, the same hosts the API accepts in SteamCommunityProfileProvider.SafeAvatarUrl.
         "img-src 'self' data: https://*.steamstatic.com https://steamstatic.com https://steamcdn-a.akamaihd.net",
         "font-src 'self'",
-        "connect-src 'self'",
+        `connect-src 'self' ${sentryOrigin(sentryDsn)}`.trim(),
         "manifest-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",

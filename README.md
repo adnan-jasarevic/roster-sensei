@@ -151,10 +151,13 @@ Render settings (environment variables on the service):
 | `Cors__AllowedOrigins__0` | `https://<pages project>.pages.dev` |
 | `TrustedProxy__Secret` | at least 32 random characters, the same as the `PROXY_SECRET` repository secret |
 | `PORT` | `8080` |
+| `Sentry__Dsn` | optional, the DSN of the API's Sentry project |
 
 Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is fine for this app: it uses no session settings, advisory locks or SQL-level `PREPARE`. A small pool is enough, since one instance serves a small group, and idle connections close after a minute so Neon can scale to zero. Keep the Neon compute size fixed at 0.25 CU so the free compute hours last the month.
 
 The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds the API image for `linux/amd64` and pushes it to GitHub Container Registry tagged with the commit, applies migrations to Neon with the image's `efbundle` (over the direct, non-pooled host), triggers Render's deploy hook with that image, then builds the website and uploads it with the proxy function to Cloudflare Pages. It reads the repository variables `PAGES_PROJECT` and `API_ORIGIN` and the secrets `DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `PROXY_SECRET`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and is skipped while `PAGES_PROJECT` isn't set. The `roster-sensei-api` package on GitHub is public so Render can pull it without credentials. Rolling back is running the workflow on an older commit; migrations only ever add, so an older API still runs on a newer schema.
+
+Crash reports go to Sentry (free plan) when a DSN is set: `Sentry__Dsn` on Render for the API, and the repository variable `SENTRY_DSN_WEB` for the website, which is baked in at build time and also added to the site's `connect-src`. Only errors are sent, no performance tracing or session replay. Reports carry no user, IP, cookies, headers, query strings or request bodies, and long IDs in website paths are masked. API reports are tagged with the request's correlation ID, so they can be matched with Render's logs. Without a DSN nothing is sent.
 
 #### Self-hosting on one server
 

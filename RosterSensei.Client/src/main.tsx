@@ -8,8 +8,11 @@ import './index.css'
 import App from './App.tsx'
 import { ThemeProvider } from './theme/theme-provider'
 import { ToastProvider } from './components/ui/toast'
+import { reactErrorHandlers, startErrorReporting } from './error-reporting'
 
-createRoot(document.getElementById('root')!).render(
+startErrorReporting()
+
+createRoot(document.getElementById('root')!, reactErrorHandlers).render(
   <StrictMode>
     <ThemeProvider>
       {/* Follows the OS "reduce motion" setting for every animation in the app. */}

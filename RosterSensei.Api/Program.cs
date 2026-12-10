@@ -37,6 +37,9 @@ ProductionConfigChecks.ThrowIfUnsafe(builder.Configuration, builder.Environment)
 
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
+// Crash reports to Sentry when Sentry:Dsn is set.
+builder.AddErrorReporting();
+
 // CORS: only the frontend origins listed under Cors:AllowedOrigins may call the API. Credentials are allowed so
 // the browser stores and sends the refresh cookie on login, refresh and logout.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
