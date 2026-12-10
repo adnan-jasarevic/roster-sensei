@@ -32,7 +32,10 @@ public class TeamRepository : ITeamRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<WriteOutcome> AddOwnedTeamAsync(Team team, int maxOwnedTeams)
+    public Task<WriteOutcome> AddOwnedTeamAsync(Team team, int maxOwnedTeams) =>
+        _context.RunWithRetriesAsync(() => AddOwnedTeamOnceAsync(team, maxOwnedTeams));
+
+    private async Task<WriteOutcome> AddOwnedTeamOnceAsync(Team team, int maxOwnedTeams)
     {
         // Serializable: when two creates for the same user overlap, the database fails one of them
         // (a serialization failure) instead of letting both pass the check.
@@ -47,7 +50,7 @@ public class TeamRepository : ITeamRepository
             await transaction.CommitAsync();
             return WriteOutcome.Done;
         }
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             _context.ChangeTracker.Clear();
             return WriteOutcome.Conflict;
@@ -104,7 +107,10 @@ public class TeamRepository : ITeamRepository
             .FirstOrDefaultAsync(tm => tm.TeamId == teamId && tm.UserId == userId, cancellationToken);
     }
 
-    public async Task<ManagerWrite<T>> WriteAsManagerAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel = null)
+    public Task<ManagerWrite<T>> WriteAsManagerAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel = null) =>
+        _context.RunWithRetriesAsync(() => WriteAsManagerOnceAsync(teamId, userId, write, isolationLevel));
+
+    private async Task<ManagerWrite<T>> WriteAsManagerOnceAsync<T>(int teamId, string userId, Func<Task<T>> write, IsolationLevel? isolationLevel)
     {
         await using var transaction = isolationLevel is { } level
             ? await _context.Database.BeginTransactionAsync(level)
@@ -126,7 +132,7 @@ public class TeamRepository : ITeamRepository
             if (locked == 0)
                 return new ManagerWrite<T>(WriteOutcome.Rejected, default);
         }
-        catch (DbException)
+        catch (DbException ex) when (!ex.IsConnectionFailure())
         {
             // Lost a race for the member row (deadlock or serialization failure).
             return new ManagerWrite<T>(WriteOutcome.Conflict, default);
@@ -139,7 +145,7 @@ public class TeamRepository : ITeamRepository
             await transaction.CommitAsync();
             return new ManagerWrite<T>(WriteOutcome.Done, value);
         }
-        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        catch (Exception ex) when ((ex is DbException or InvalidOperationException) && !ex.IsConnectionFailure())
         {
             // The database refused the commit (a deadlock or serialization failure inside the write), so nothing was saved.
             _context.ChangeTracker.Clear();
@@ -159,14 +165,17 @@ public class TeamRepository : ITeamRepository
 
             return updated == 1 ? WriteOutcome.Done : WriteOutcome.Conflict;
         }
-        catch (DbException)
+        catch (DbException ex) when (!ex.IsConnectionFailure())
         {
             // The one-Captain-per-team index rejected a second Captain made at the same time.
             return WriteOutcome.Rejected;
         }
     }
 
-    public async Task<WriteOutcome> TransferOwnershipAsync(int teamId, string currentOwnerId, string newOwnerId, int maxOwnedTeams)
+    public Task<WriteOutcome> TransferOwnershipAsync(int teamId, string currentOwnerId, string newOwnerId, int maxOwnedTeams) =>
+        _context.RunWithRetriesAsync(() => TransferOwnershipOnceAsync(teamId, currentOwnerId, newOwnerId, maxOwnedTeams));
+
+    private async Task<WriteOutcome> TransferOwnershipOnceAsync(int teamId, string currentOwnerId, string newOwnerId, int maxOwnedTeams)
     {
         // Serializable for the same reason as AddOwnedTeamAsync: two teams handed to the same member at once
         // can't both pass the limit.
@@ -189,7 +198,7 @@ public class TeamRepository : ITeamRepository
             await transaction.CommitAsync();
             return WriteOutcome.Done;
         }
-        catch (DbException)
+        catch (DbException ex) when (!ex.IsConnectionFailure())
         {
             // Lost a race with a concurrent transfer or create for the same user (serialization failure).
             return WriteOutcome.Conflict;
@@ -210,7 +219,10 @@ public class TeamRepository : ITeamRepository
         return deleted == 1;
     }
 
-    public async Task<bool> DeleteTeamAsync(int teamId, string ownerId)
+    public Task<bool> DeleteTeamAsync(int teamId, string ownerId) =>
+        _context.RunWithRetriesAsync(() => DeleteTeamOnceAsync(teamId, ownerId));
+
+    private async Task<bool> DeleteTeamOnceAsync(int teamId, string ownerId)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
@@ -267,7 +279,7 @@ public class TeamRepository : ITeamRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The one-pending-invite index rejected a duplicate sent at the same time.
             _context.Entry(invite).State = EntityState.Detached;
@@ -302,7 +314,10 @@ public class TeamRepository : ITeamRepository
     // Moves a Pending invite to newStatus and, if given, adds the new member, all in one transaction.
     // The status change only applies while the invite is still Pending, so when two requests race,
     // exactly one wins and the other gets false.
-    public async Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null)
+    public Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null) =>
+        _context.RunWithRetriesAsync(() => CompletePendingInviteOnceAsync(inviteId, newStatus, newMember, sentAfter));
+
+    private async Task<bool> CompletePendingInviteOnceAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember, DateTime? sentAfter)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
@@ -328,7 +343,7 @@ public class TeamRepository : ITeamRepository
             {
                 await _context.SaveChangesAsync();
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
             {
                 // The (UserId, TeamId) key already exists, so the user joined some other way.
                 _context.Entry(newMember).State = EntityState.Detached;

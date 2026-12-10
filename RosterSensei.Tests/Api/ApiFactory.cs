@@ -65,7 +65,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 if (TestPostgres.Server is null)
                     options.UseSqlite(_connectionString);
                 else
-                    options.UseNpgsql(_connectionString);
+                    options.UseRosterSenseiPostgres(_connectionString);
             });
             // No background jobs while a test runs; SteamProfileRefreshTests, AvailabilityReminderTests and
             // RefreshTokenTests run them by hand.

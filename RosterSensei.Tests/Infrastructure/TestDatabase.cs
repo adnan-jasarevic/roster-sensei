@@ -8,6 +8,7 @@ using RosterSensei.Infrastructure.Repositories;
 using RosterSensei.Infrastructure.Steam;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace RosterSensei.Tests.Infrastructure;
 
@@ -31,9 +32,12 @@ public sealed class TestDatabase : IDisposable
         context.Database.EnsureCreated();
     }
 
-    public AppDbContext CreateContext() => new(_postgres is null
-        ? new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection!).Options
-        : new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres).Options);
+    public AppDbContext CreateContext(params IInterceptor[] interceptors) => new(_postgres is null
+        ? new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection!).AddInterceptors(interceptors).Options
+        : new DbContextOptionsBuilder<AppDbContext>().UseRosterSenseiPostgres(_postgres).AddInterceptors(interceptors).Options);
+
+    // The Postgres connection string, or null on SQLite.
+    public string? PostgresConnectionString => _postgres;
 
     // Runs once, just before the next manager write starts, as if another request changed the team
     // between the service's own role check and its save.

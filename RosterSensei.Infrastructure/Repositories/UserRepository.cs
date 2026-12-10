@@ -27,7 +27,10 @@ public class UserRepository : IUserRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<WriteOutcome> LinkVerifiedSteamIdAsync(string userId, string steamId)
+    public Task<WriteOutcome> LinkVerifiedSteamIdAsync(string userId, string steamId) =>
+        _context.RunWithRetriesAsync(() => LinkVerifiedSteamIdOnceAsync(userId, steamId));
+
+    private async Task<WriteOutcome> LinkVerifiedSteamIdOnceAsync(string userId, string steamId)
     {
         // Single-column UPDATEs: they don't load the user, so they can't overwrite a concurrent password or
         // profile change, and they don't trip Identity's ConcurrencyStamp check. The transaction makes
@@ -61,7 +64,7 @@ public class UserRepository : IUserRepository
             return WriteOutcome.Done;
         }
         // The unique index on SteamId: another user has this account verified, or linked it at the same moment.
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             return WriteOutcome.Conflict;
         }
