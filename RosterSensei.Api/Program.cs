@@ -173,6 +173,9 @@ var app = builder.Build();
 
 if (useForwardedHeaders)
     app.UseForwardedHeaders();
+// Behind the Cloudflare Pages proxy instead: only requests carrying its secret get through.
+if (TrustedProxyMiddleware.IsEnabled(app.Configuration))
+    app.UseMiddleware<TrustedProxyMiddleware>();
 
 // Outermost, so every log line and every response (errors and 429s too) has the correlation ID and headers.
 app.UseMiddleware<CorrelationIdMiddleware>();

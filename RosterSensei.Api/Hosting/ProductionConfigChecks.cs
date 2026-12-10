@@ -24,6 +24,10 @@ public static class ProductionConfigChecks
                 problems.Add($"Cors:AllowedOrigins has '{origin}', which is not an https origin like https://app.example.com.");
         }
 
+        var proxySecret = configuration["TrustedProxy:Secret"];
+        if (!string.IsNullOrWhiteSpace(proxySecret) && Encoding.UTF8.GetByteCount(proxySecret) < 32)
+            problems.Add("TrustedProxy:Secret is shorter than 32 bytes.");
+
         if (configuration.GetValue<bool>("MasterTester:Enabled"))
             problems.Add("MasterTester:Enabled is true: the test data tools must stay off in Production.");
 
