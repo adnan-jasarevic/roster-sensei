@@ -2,4 +2,4 @@
 import { readFileSync } from 'node:fs';
 import { contentSecurityPolicy } from './csp-policy.mjs';
 
-console.log(`header Content-Security-Policy "${contentSecurityPolicy(readFileSync(process.argv[2], 'utf8'))}"`);
+console.log(`header Content-Security-Policy "${contentSecurityPolicy(readFileSync(process.argv[2], 'utf8'), { sentryDsn: process.env.VITE_SENTRY_DSN })}"`);

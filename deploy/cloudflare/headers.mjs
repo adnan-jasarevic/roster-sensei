@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { contentSecurityPolicy } from '../web/csp-policy.mjs';
 
 const dist = process.argv[2];
-const policy = contentSecurityPolicy(readFileSync(join(dist, 'index.html'), 'utf8'));
+const policy = contentSecurityPolicy(readFileSync(join(dist, 'index.html'), 'utf8'), { sentryDsn: process.env.VITE_SENTRY_DSN });
 
 // Pages already answers with "Cache-Control: public, max-age=0, must-revalidate" unless told otherwise.
 writeFileSync(join(dist, '_headers'), `/*
