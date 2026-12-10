@@ -14,6 +14,7 @@ const PAGES = [
     { path: '/map-pool', heading: 'Map Pool', signedIn: true },
     { path: '/statistics', heading: 'Statistics', signedIn: true },
     { path: '/account', heading: 'Account', signedIn: true },
+    { path: '/privacy', heading: 'Privacy', signedIn: false },
 ];
 
 function withData(api: MockApi) {

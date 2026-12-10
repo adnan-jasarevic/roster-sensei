@@ -514,6 +514,14 @@ export class MockApi {
             return { json: saved };
         }
 
+        if (path === '/account/data' && method === 'GET') {
+            return { json: { exportedAt: '2026-12-10T12:00:00Z', account: { userId: ME.id, username: ME.username, steamId: this.steamId }, teams: [] } };
+        }
+
+        if (path === '/account' && method === 'DELETE') {
+            return { json: { message: 'Your account was deleted.' } };
+        }
+
         if (path === '/Account/steam') {
             if (method === 'GET') return { json: this.steamAccount() };
             if (method === 'DELETE') {
