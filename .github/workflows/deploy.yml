@@ -1,7 +1,7 @@
 name: Deploy
 
 # Runs after CI passes on master, or by hand from the Actions tab.
-#   1. Builds the API image and pushes it to GitHub Container Registry, tagged with the commit.
+#   1. Builds the API image and pushes it to GitHub Container Registry, tagged with the commit and "latest".
 #   2. Applies database migrations to Neon with the migration bundle from that image.
 #   3. Tells Render to run that image.
 #   4. Builds the website and uploads it, with the /api proxy, to Cloudflare Pages.
@@ -63,7 +63,7 @@ jobs:
         run: >-
           docker buildx build --platform linux/amd64 -f deploy/api.Dockerfile
           --cache-from type=gha,scope=api --cache-to type=gha,mode=max,scope=api
-          -t "$API_IMAGE:$SHA" --push .
+          -t "$API_IMAGE:$SHA" -t "$API_IMAGE:latest" --push .
 
       # Before the new API starts, so it never runs against an older schema. A failed migration stops the
       # deploy here and the running version stays up. The bundle only needs the connection string; the other
@@ -82,6 +82,11 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
+          # On the very first run the Render service doesn't exist yet; it's created from the image pushed above.
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK isn't set, so Render wasn't asked to deploy."
+            exit 0
+          fi
           image="$(jq -rn --arg v "$API_IMAGE:$SHA" '$v|@uri')"
           curl -fsS -X POST "$HOOK&imgURL=$image" > /dev/null
           echo "Render is deploying $API_IMAGE:$SHA."
@@ -113,7 +118,11 @@ jobs:
         run: |
           # Creates the project on the first deploy; later runs find it already there.
           npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch master 2>/dev/null || true
-          printf '%s' "$API_ORIGIN" | npx --yes wrangler@4 pages secret put API_ORIGIN --project-name "$PAGES_PROJECT"
-          printf '%s' "$PROXY_SECRET" | npx --yes wrangler@4 pages secret put PROXY_SECRET --project-name "$PAGES_PROJECT"
+          if [ -n "$API_ORIGIN" ] && [ -n "$PROXY_SECRET" ]; then
+            printf '%s' "$API_ORIGIN" | npx --yes wrangler@4 pages secret put API_ORIGIN --project-name "$PAGES_PROJECT"
+            printf '%s' "$PROXY_SECRET" | npx --yes wrangler@4 pages secret put PROXY_SECRET --project-name "$PAGES_PROJECT"
+          else
+            echo "::warning::API_ORIGIN or PROXY_SECRET isn't set, so the site can't reach the API yet."
+          fi
           npx --yes wrangler@4 pages deploy ../../RosterSensei.Client/dist \
             --project-name "$PAGES_PROJECT" --branch master --commit-hash "$SHA"
