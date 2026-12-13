@@ -1,0 +1,85 @@
+name: Database backup
+
+# Every night: dumps the Neon database, encrypts the dump with BACKUP_PASSPHRASE and keeps it as a workflow
+# artifact for 90 days. The repository is public, so artifacts can be downloaded by anyone signed in to
+# GitHub; without the passphrase the file is useless. To restore, run the "Database restore" workflow or
+# follow the Backups section of the README.
+#
+# Repository settings it reads (production environment or repository level):
+#   secrets  DATABASE_URL       same connection string the Deploy workflow uses
+#            BACKUP_PASSPHRASE  long random passphrase, also kept somewhere outside GitHub
+#
+# GitHub turns off scheduled workflows after 60 days without any commit to the repository. If that happens,
+# re-enable it on the Actions tab (or push anything).
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never at the same time as a restore.
+concurrency:
+  group: database
+  cancel-in-progress: false
+
+env:
+  # Must be at least the Neon server's major version.
+  PG_IMAGE: postgres:17-alpine
+
+jobs:
+  backup:
+    name: Dump and encrypt
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check settings
+        env:
+          HAS_DB: ${{ secrets.DATABASE_URL != '' }}
+          HAS_PASS: ${{ secrets.BACKUP_PASSPHRASE != '' }}
+        run: |
+          [[ "$HAS_DB" == true ]] || { echo "::error::DATABASE_URL secret is missing."; exit 1; }
+          [[ "$HAS_PASS" == true ]] || { echo "::error::BACKUP_PASSPHRASE secret is missing."; exit 1; }
+
+      - name: Read connection settings
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: .github/scripts/pg-env.sh
+
+      # Neon may be asleep; the first connection can fail while it wakes up, so try a few times.
+      - name: Dump the database
+        run: |
+          name="roster-sensei-db-$(date -u +%Y%m%d-%H%M)"
+          echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+          pg() { docker run --rm -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+                   -v "$PWD:/work" -w /work "$PG_IMAGE" "$@"; }
+          for attempt in 1 2 3; do
+            if pg pg_dump --format=custom --compress=9 --no-owner --no-acl --file="$name.dump"; then break; fi
+            [[ $attempt == 3 ]] && exit 1
+            echo "Attempt $attempt failed, retrying in 20 s."; sleep 20
+          done
+          tables=$(pg pg_restore --list "$name.dump" | grep -c ' TABLE DATA ' || true)
+          echo "Dump is $(du -h "$name.dump" | cut -f1) with $tables tables."
+          [[ "$tables" -gt 0 ]] || { echo "::error::Dump has no table data."; exit 1; }
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --compress-algo none -o "$BACKUP_NAME.dump.gpg" "$BACKUP_NAME.dump"
+          shred -u "$BACKUP_NAME.dump"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BACKUP_NAME }}
+          path: ${{ env.BACKUP_NAME }}.dump.gpg
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
