@@ -78,7 +78,7 @@ builder.Services.AddHsts(options =>
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseRosterSenseiPostgres(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Users sign in through Steam only, so accounts have no email or password. UserName is the display name,
 // which starts as the Steam name, so any characters are allowed (DisplayName checks what's sensible).

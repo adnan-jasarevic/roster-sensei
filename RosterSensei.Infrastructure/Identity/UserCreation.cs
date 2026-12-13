@@ -19,7 +19,7 @@ public static class UserCreation
                 ? await userManager.CreateAsync(user)
                 : await userManager.CreateAsync(user, password);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The failed insert stays tracked; without this, the next SaveChanges in the request tries it again.
             db.Entry(user).State = EntityState.Detached;

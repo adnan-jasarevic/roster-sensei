@@ -35,7 +35,7 @@ public class MapRatingRepository : IMapRatingRepository
             await _context.SaveChangesAsync();
             return WriteOutcome.Done;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             _context.ChangeTracker.Clear();
 
