@@ -62,6 +62,7 @@ public class AccountApiTests : IDisposable
     [InlineData("ab")]
     [InlineData("a\u0000bc")]
     [InlineData("123456789012345678901234567890123")]
+    [InlineData("deleted PLAYER")]
     public async Task A_bad_name_is_a_400(string name)
     {
         var alice = await _api.SignedInClientAsync("alice");

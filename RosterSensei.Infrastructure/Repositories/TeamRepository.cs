@@ -42,6 +42,11 @@ public class TeamRepository : ITeamRepository
             if (await _context.Teams.CountAsync(t => t.OwnerId == team.OwnerId) >= maxOwnedTeams)
                 return WriteOutcome.Rejected;
 
+            // Read inside the same transaction, so a team can't be created for an account that is being
+            // deleted at the same moment (one of the two fails instead).
+            if (!await _context.Users.AnyAsync(u => u.Id == team.OwnerId && u.DeletedAt == null))
+                return WriteOutcome.Conflict;
+
             _context.Teams.Add(team);
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -307,6 +312,18 @@ public class TeamRepository : ITeamRepository
 
         if (newMember != null)
         {
+            // Lock the joining user's row (a no-op update) so a "Delete my account" running at the same time
+            // can't miss the new membership: whichever comes second waits, then either sees the account
+            // deleted (0 rows here) or fails on the concurrent update itself.
+            var active = await _context.Users
+                .Where(u => u.Id == newMember.UserId && u.DeletedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.ConcurrencyStamp, u => u.ConcurrencyStamp));
+            if (active == 0)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
             _context.TeamMembers.Add(newMember);
             try
             {

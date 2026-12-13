@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
@@ -18,12 +18,14 @@ public static class RateLimits
     public const string Refresh = "refresh";
     // Per signed-in user (per IP when there is none).
     public const string Invites = "invites";
+    public const string AccountData = "accountData";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
         (SignIn, false, 20, 600),
         (Refresh, false, 30, 60),
         (Invites, true, 30, 60),
+        (AccountData, true, 10, 3600),
     ];
 
     public static IServiceCollection AddRosterSenseiRateLimits(this IServiceCollection services, IConfiguration configuration)

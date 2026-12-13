@@ -14,6 +14,12 @@ public static class DisplayName
     // The name a new account starts with when its Steam name can't be used.
     public const string Fallback = "Player";
 
+    // What a deleted account shows as. Nobody else can take it, so stats never look like they're from one.
+    public const string Deleted = "Deleted player";
+
+    public static bool IsReserved(string? value) =>
+        string.Equals(Clean(value), Deleted, StringComparison.OrdinalIgnoreCase);
+
     // Trims, removes control and format characters, and collapses whitespace. Doesn't shorten.
     public static string Clean(string? value)
     {
@@ -49,14 +55,14 @@ public static class DisplayName
     {
         var cleaned = Clean(value);
         var length = Length(cleaned);
-        return cleaned == value && length >= MinLength && length <= MaxLength;
+        return cleaned == value && length >= MinLength && length <= MaxLength && !IsReserved(cleaned);
     }
 
     // A starting name from a Steam name: cleaned and cut to fit, or the fallback when too little is left.
     public static string FromSteamName(string? steamName)
     {
         var cleaned = Cut(Clean(steamName), MaxLength);
-        return Length(cleaned) >= MinLength ? cleaned : Fallback;
+        return Length(cleaned) >= MinLength && !IsReserved(cleaned) ? cleaned : Fallback;
     }
 
     // The name with a number on the end, for when the plain name is taken. Still at most MaxLength long.

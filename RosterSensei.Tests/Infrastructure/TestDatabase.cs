@@ -162,6 +162,10 @@ public sealed class TestDatabase : IDisposable
     public AccountService AccountService() =>
         new(new UserRepository(CreateContext(), new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()));
 
+    public FakeActiveUsers ActiveUsers { get; } = new();
+
+    public RosterSensei.Infrastructure.Services.AccountDataService AccountDataService() => new(CreateContext(), ActiveUsers, Time);
+
     public string AddUser(string name)
     {
         using var context = CreateContext();

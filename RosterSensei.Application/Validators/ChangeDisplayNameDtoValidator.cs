@@ -15,6 +15,8 @@ public class ChangeDisplayNameDtoValidator : AbstractValidator<ChangeDisplayName
             .WithMessage($"The name cannot be longer than {DisplayName.MaxLength} characters.")
             // Leading or trailing spaces are fine (they get trimmed); invisible or control characters aren't.
             .Must(name => DisplayName.Clean(name) == string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
-            .WithMessage("The name has characters that can't be used.");
+            .WithMessage("The name has characters that can't be used.")
+            .Must(name => !DisplayName.IsReserved(name))
+            .WithMessage("That name can't be used. Try another one.");
     }
 }

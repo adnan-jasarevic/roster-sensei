@@ -30,6 +30,7 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 - **Availability (When2Play):** each member paints when they can play, When2Meet style, in half hours. A usual week repeats every week, and any date can be changed on its own and reset later. Times are saved in the member's time zone, so they stay put across daylight saving changes and teammates abroad see them at the right moment. The Team view is a heatmap of how many players are free, with who is free at each half hour and the week's lineup windows. Coaches can fill theirs in but don't count.
   - **Reminders:** every player (not coaches) who hasn't filled in the coming week gets a reminder in the notification bell from Friday noon in their own time zone. Filling in means a usual week with free time, or any changed day in that week. The Owner, Captain, Officers and Coaches can also remind the players missing the week shown on the Team view with **Remind players**, at most once every 12 hours per team and week; the button shows when the last reminder went out and who sent it.
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
+- **Your data:** the Account page downloads everything stored about you as a JSON file, and deletes your account. An Owner transfers ownership or deletes their teams first. A deleted account's match stats stay in its teams' history as "Deleted player", its unused invite links are canceled, and its access token stops working straight away. Nobody else can pick "Deleted player" as a display name. The privacy page at /privacy is open without signing in.
 - **Steam:** signing in through Steam (OpenID) proves the account is yours; Roster Sensei never sees the Steam password. One Steam account is one Roster Sensei account. The Team roster shows each member's Steam name and avatar and links to their profile. A sign-in can only be finished in the browser that started it (a short-lived cookie holds a key the server checks), so nobody can trick someone else into signing in as them.
 
 ## Tech stack
@@ -227,7 +228,7 @@ npm run test:e2e
 
 They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
-GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build.
+GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build. On pull requests each of these only runs when its own files changed; pushes to `master` run all of them.
 
 ### Demo reader
 
