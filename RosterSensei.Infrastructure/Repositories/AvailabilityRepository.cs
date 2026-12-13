@@ -42,7 +42,7 @@ public class AvailabilityRepository : IAvailabilityRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // A simultaneous first save (another tab) inserted it first. The last save wins, as it would
             // have one after the other.
@@ -67,7 +67,7 @@ public class AvailabilityRepository : IAvailabilityRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The unique (UserId, Date) index: a simultaneous save of the same date got there first.
             _context.ChangeTracker.Clear();
@@ -95,7 +95,7 @@ public class AvailabilityRepository : IAvailabilityRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // Created by a simultaneous request: that's all this needed.
             _context.ChangeTracker.Clear();

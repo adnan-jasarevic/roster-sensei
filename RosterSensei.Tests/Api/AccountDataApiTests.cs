@@ -49,11 +49,14 @@ public class AccountDataApiTests : IDisposable
     }
 
     [Fact]
-    public async Task The_email_of_a_deleted_account_can_sign_up_again()
+    public async Task The_Steam_account_of_a_deleted_account_signs_in_to_a_new_empty_account()
     {
         var client = await _api.SignedInClientAsync("alice");
         (await client.DeleteAsync("/api/account")).EnsureSuccessStatusCode();
 
-        await _api.SignedInClientAsync("alice");
+        var again = await _api.SignedInClientAsync("alice");
+        var data = await (await again.GetAsync("/api/account/data")).Content.ReadFromJsonAsync<AccountDataExportDto>();
+        Assert.Equal("alice", data!.Account.Username);
+        Assert.Empty(data.Teams);
     }
 }

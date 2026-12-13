@@ -11,7 +11,8 @@ public class AccountDataExportDto
     public List<AccountDataMatchDto> Matches { get; set; } = new();
     public List<AccountDataDemoStatsDto> DemoStats { get; set; } = new();
     public List<AccountDataCoachedMatchDto> CoachedMatches { get; set; } = new();
-    public List<AccountDataInviteDto> InvitesReceived { get; set; } = new();
+    // Invite links this user joined a team with.
+    public List<AccountDataInviteDto> InviteLinksUsed { get; set; } = new();
     public List<AccountDataNotificationDto> Notifications { get; set; } = new();
 }
 
@@ -19,7 +20,6 @@ public class AccountDataProfileDto
 {
     public string UserId { get; set; } = string.Empty;
     public string? Username { get; set; }
-    public string? Email { get; set; }
     public string? SteamId { get; set; }
     public bool SteamVerified { get; set; }
     public string? SteamPersonaName { get; set; }

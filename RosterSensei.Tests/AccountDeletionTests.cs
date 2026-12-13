@@ -131,20 +131,22 @@ public class AccountDeletionTests : IDisposable
     }
 
     [Fact]
-    public async Task Pending_invites_to_the_deleted_account_are_removed()
+    public async Task The_link_the_account_joined_with_is_removed_and_its_unused_links_are_canceled()
     {
-        var outsider = _db.AddUser("outsider");
-        using (var context = _db.CreateContext())
-        {
-            context.TeamInvites.Add(new TeamInvite { TeamId = _teamId, TargetUserId = outsider, TargetUserEmail = TestDatabase.EmailOf("outsider"), SenderUserId = _owner });
-            context.SaveChanges();
-        }
+        var joiner = _db.AddUser("joiner");
+        var link = (await _db.TeamService().CreateInviteAsync(_teamId, _owner)).Data!;
+        Assert.True((await _db.TeamService().AcceptInviteAsync(link.Token, joiner)).Success);
+        var unused = (await _db.TeamService().CreateInviteAsync(_teamId, _officer)).Data!;
+        var othersLink = (await _db.TeamService().CreateInviteAsync(_teamId, _owner)).Data!;
 
-        var result = await _db.AccountDataService().DeleteAccountAsync(outsider);
-
+        var result = await _db.AccountDataService().DeleteAccountAsync(joiner);
         Assert.True(result.Success, result.ErrorMessage);
+        Assert.True((await _db.AccountDataService().DeleteAccountAsync(_officer)).Success);
+
         using var check = _db.CreateContext();
-        Assert.False(check.TeamInvites.Any());
+        Assert.False(check.TeamInvites.Any(i => i.Id == link.InviteId));
+        Assert.Equal(InviteStatus.Canceled, check.TeamInvites.Single(i => i.Id == unused.InviteId).Status);
+        Assert.Equal(InviteStatus.Pending, check.TeamInvites.Single(i => i.Id == othersLink.InviteId).Status);
     }
 
     [Fact]
@@ -186,7 +188,7 @@ public class AccountDeletionTests : IDisposable
 
         Assert.True(result.Success, result.ErrorMessage);
         var data = result.Data!;
-        Assert.Equal(TestDatabase.EmailOf("player"), data.Account.Email);
+        Assert.Equal("player", data.Account.Username);
         Assert.Equal("Team of owner", data.Teams.Single().TeamName);
         Assert.False(data.Teams.Single().IsOwner);
         Assert.Equal("Mirage", data.MapRatings.Single().MapName);
@@ -230,15 +232,15 @@ public class AccountDeletionTests : IDisposable
     }
 
     [Fact]
-    public async Task Deleting_while_accepting_an_invite_never_leaves_a_deleted_member()
+    public async Task Deleting_while_joining_through_an_invite_link_never_leaves_a_deleted_member()
     {
         for (var round = 0; round < 10; round++)
         {
             var invitee = _db.AddUser($"racer{round}");
-            Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(invitee))).Success);
-            var inviteId = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(invitee)).InviteId;
+            var link = await _db.TeamService().CreateInviteAsync(_teamId, _owner);
+            Assert.True(link.Success, link.ErrorMessage);
 
-            var accept = _db.TeamService().RespondToInviteAsync(inviteId, invitee, isAccepted: true);
+            var accept = _db.TeamService().AcceptInviteAsync(link.Data!.Token, invitee);
             var delete = _db.AccountDataService().DeleteAccountAsync(invitee);
             await Task.WhenAll(accept, delete);
 

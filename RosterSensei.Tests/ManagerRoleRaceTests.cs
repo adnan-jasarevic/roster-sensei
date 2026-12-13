@@ -179,12 +179,11 @@ public class ManagerRoleRaceTests : IDisposable
     [Fact]
     public async Task Demoted_before_sending_an_invite_sends_nothing()
     {
-        var invitee = _db.AddUser("invitee");
-
         DemoteOfficerBeforeSave();
-        AssertForbidden(await _db.TeamService().InviteMemberAsync(_teamId, _officer, TestDatabase.EmailOf(invitee)));
+        AssertForbidden(await _db.TeamService().CreateInviteAsync(_teamId, _officer));
 
-        Assert.Empty(await _db.TeamService().GetMyPendingInvitesAsync(invitee));
+        using var context = _db.CreateContext();
+        Assert.Empty(context.TeamInvites);
     }
 
     [Fact]

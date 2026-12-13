@@ -78,16 +78,14 @@ builder.Services.AddHsts(options =>
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseRosterSenseiPostgres(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Login and invites look users up by email, so two accounts must never share one.
-// Lockout: after Lockout:MaxFailedAttempts wrong passwords in a row, the account waits Lockout:Minutes.
+// Users sign in through Steam only, so accounts have no email or password. UserName is the display name,
+// which starts as the Steam name, so any characters are allowed (DisplayName checks what's sensible).
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
     {
-        options.User.RequireUniqueEmail = true;
-        options.Lockout.AllowedForNewUsers = true;
-        options.Lockout.MaxFailedAccessAttempts = builder.Configuration.GetValue("Lockout:MaxFailedAttempts", 5);
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue("Lockout:Minutes", 15));
+        options.User.RequireUniqueEmail = false;
+        options.User.AllowedUserNameCharacters = string.Empty;
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
@@ -140,6 +138,7 @@ builder.Services.AddSingleton<IActiveUsers, ActiveUsers>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(AuthTokenSettings.From(builder.Configuration));
 builder.Services.AddSingleton<RefreshTokenCookie>();
+builder.Services.AddSingleton<SteamSignInCookie>();
 builder.Services.AddScoped<RefreshTokenStore>();
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
@@ -178,6 +177,8 @@ builder.Services.AddScoped<ITeamOffDayRepository, TeamOffDayRepository>();
 builder.Services.AddScoped<ITeamOffDayService, TeamOffDayService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<ISteamUserAccounts, SteamUserAccounts>();
+builder.Services.AddScoped<ISteamSignInService, SteamSignInService>();
 builder.Services.AddScoped<IAccountDataService, AccountDataService>();
 // Steam sign-in returns to the same frontend origins CORS allows. Names and avatars come from public
 // Steam profiles, so no Steam Web API key is needed.
@@ -191,7 +192,11 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
 // Sends the weekly availability reminders and deletes old notifications.
 builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
-// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's confirmed email is listed in MasterTester:Emails.
+// Anyone signed in can send feedback; only the Steam account in Feedback:AdminSteamId can read it.
+builder.Services.AddSingleton(new RosterSensei.Application.Common.FeedbackSettings(builder.Configuration["Feedback:AdminSteamId"]));
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's Steam ID is listed in MasterTester:SteamIds.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 
 var app = builder.Build();

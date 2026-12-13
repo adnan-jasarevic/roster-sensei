@@ -1,5 +1,5 @@
 ﻿import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { getToken, signIn, signOut } from './session';
+import { getToken, rememberReturnPath, signIn, signOut } from './session';
 import { type LoginResponse } from '../types';
 import { API_BASE_URL } from './api-base-url';
 import { ensureAwake, isGatewayStatus, markServerAnswered, mightBeAsleep } from './server-wake';
@@ -11,7 +11,7 @@ const api = axios.create({
     },
 });
 
-// Login, refresh and logout carry the HttpOnly refresh cookie, so they're sent with credentials.
+// Steam sign-in, refresh and logout carry the HttpOnly cookies, so they're sent with credentials.
 // No other request needs them: the cookie is only for /api/Auth.
 const isAuthRequest = (config: InternalAxiosRequestConfig) => /\/Auth\//.test(config.url ?? '');
 
@@ -59,10 +59,11 @@ async function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
     return await navigator.locks.request('roster-sensei-session', run) as T;
 }
 
-/** Signs out here and sends the user to the login page. */
+/** Signs out here and sends the user to the login page, coming back to this page after signing in. */
 function endSession() {
     signOut();
     if (window.location.pathname !== '/login') {
+        rememberReturnPath(window.location.pathname + window.location.search);
         window.location.assign('/login');
     }
 }

@@ -17,7 +17,7 @@ namespace RosterSensei.Infrastructure.Services;
 //
 // Who counts as a master tester lives in configuration, never in code:
 //   MasterTester:Enabled   true only in Development (appsettings.Development.json)
-//   MasterTester:Emails    the tester accounts, set with user-secrets; the account's email must be confirmed
+//   MasterTester:SteamIds  the testers' SteamID64s, set with user-secrets; only counts after a Steam sign-in
 // The controller also refuses everything outside Development, whatever the configuration says.
 //
 // It writes straight to the database instead of going through the services: test data may break
@@ -89,14 +89,13 @@ public class MasterTesterService : IMasterTesterService
         if (!_configuration.GetValue<bool>("MasterTester:Enabled"))
             return false;
 
-        var emails = _configuration.GetSection("MasterTester:Emails").Get<string[]>() ?? [];
-        if (emails.Length == 0)
+        var steamIds = _configuration.GetSection("MasterTester:SteamIds").Get<string[]>() ?? [];
+        if (steamIds.Length == 0)
             return false;
 
-        // Read from the database, not the token, so the check follows the account's current email.
-        // Registration doesn't prove an email, so an unconfirmed account with a listed email doesn't count.
+        // Only a Steam ID proven by signing in through Steam counts, never one that was pasted in.
         var user = await _userManager.FindByIdAsync(userId);
-        return user?.Email != null && user.EmailConfirmed && emails.Any(e => string.Equals(e.Trim(), user.Email, StringComparison.OrdinalIgnoreCase));
+        return user?.SteamId != null && user.SteamVerified && steamIds.Any(id => id.Trim() == user.SteamId);
     }
 
     public async Task<Result<SeedResultDto>> CreateFullTeamAsync(string userId, SeedTeamDto dto)
@@ -168,47 +167,6 @@ public class MasterTesterService : IMasterTesterService
         }
 
         return Result<SeedResultDto>.SuccessResult(new SeedResultDto { TeamId = teamId, Message = message });
-    }
-
-    public async Task<Result<SeedResultDto>> SendInvitesAsync(string userId, SeedSectionDto dto)
-    {
-        if (!TryReadMode(dto.Mode, out var replace))
-            return Result<SeedResultDto>.Failure("Mode must be \"add\" or \"replace\".");
-
-        var tester = await _userManager.FindByIdAsync(userId);
-        if (tester?.Email == null)
-            return Result<SeedResultDto>.NotFound("Your account was not found.");
-
-        if (replace)
-        {
-            await _db.TeamInvites
-                .Where(i => i.TargetUserId == userId && i.Status == InviteStatus.Pending)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(i => i.Status, InviteStatus.Canceled)
-                    .SetProperty(i => i.RespondedAt, DateTime.UtcNow));
-        }
-
-        // Each invite comes from a fresh team owned by a made-up player, so there's never a duplicate.
-        var players = await EnsureSeedPlayersAsync();
-        foreach (var owner in players.OrderBy(_ => _random.Next()).Take(2))
-        {
-            var team = NewTeam($"{Pick(TeamAdjectives)} {Pick(TeamNouns)}", owner.Id);
-            team.Invites.Add(new TeamInvite
-            {
-                TargetUserEmail = tester.Email,
-                TargetUserId = userId,
-                SenderUserId = owner.Id,
-                Status = InviteStatus.Pending,
-                CreatedAt = DateTime.UtcNow
-            });
-            _db.Teams.Add(team);
-        }
-        await _db.SaveChangesAsync();
-
-        return Result<SeedResultDto>.SuccessResult(new SeedResultDto
-        {
-            Message = replace ? "Replaced your pending invites with 2 new ones." : "Sent you 2 invites. Check the bell."
-        });
     }
 
     public async Task<Result<SeedResultDto>> SendNotificationsAsync(string userId, SeedSectionDto dto)

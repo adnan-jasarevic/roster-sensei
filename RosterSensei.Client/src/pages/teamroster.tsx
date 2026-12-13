@@ -1,9 +1,9 @@
-﻿import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRightLeft, EllipsisVertical, Gamepad2, LogOut, MailPlus, MailX, Shield, ShieldAlert, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+﻿import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRightLeft, Check, Copy, EllipsisVertical, Gamepad2, Link2, Link2Off, LogOut, Shield, ShieldAlert, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type Resource, type ResourceLoader } from '../hooks/use-resource';
-import { TEAM_ROLES, type Team, type TeamMember, type TeamPendingInvite, type TeamRole, canManageTeam, canReceiveOwnership } from '../types';
+import { TEAM_ROLES, type CreatedInvite, type Team, type TeamMember, type TeamPendingInvite, type TeamRole, canManageTeam, canReceiveOwnership, inviteLink } from '../types';
 import { formatExpiresIn } from '../lib/format';
 import { OwnerBadge, RoleBadge } from '../components/domain-badges';
 import { useLayoutContext } from '../components/layout-context';
@@ -210,7 +210,6 @@ function RosterContent({ team }: { team: Team }) {
                                                         </a>
                                                     )}
                                                 </p>
-                                                {member.email && <p className="truncate text-xs text-fg-subtle">{member.email}</p>}
                                             </div>
                                         </div>
                                     </td>
@@ -304,10 +303,7 @@ function RosterContent({ team }: { team: Team }) {
                 <InviteDialog
                     teamId={team.id}
                     onClose={closeDialog}
-                    onInvited={email => {
-                        toast.success(`Invite sent to ${email}.`);
-                        invites.reload();
-                    }}
+                    onCreated={invites.reload}
                 />
             )}
 
@@ -440,7 +436,7 @@ function PendingInvites({ teamId, resource }: PendingInvitesProps) {
         setCancelingId(null);
         // Refresh either way: a failure usually means it was just answered, and the list may now be empty.
         reload();
-        if (result.ok) toast.success(`Canceled the invite to ${invite.email}.`);
+        if (result.ok) toast.success('Invite link canceled.');
         else if (!result.ignored) toast.error(result.message);
     };
 
@@ -448,17 +444,16 @@ function PendingInvites({ teamId, resource }: PendingInvitesProps) {
 
     return (
         <Card className="mt-6 overflow-hidden">
-            <CardHeader title="Pending invites" />
+            <CardHeader title="Unused invite links" description="Each link lets one person join. A link can't be shown again; make a new one if it got lost." />
             {error && !data && <div className="px-5 pb-4"><Alert tone="danger">{error}</Alert></div>}
             {data && data.length > 0 && (
                 <ul className="divide-y divide-line border-t border-line">
                     {data.map(invite => (
                         <li key={invite.inviteId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0">
-                                <p className="truncate font-semibold text-fg">{invite.username}</p>
-                                <p className="truncate text-xs text-fg-subtle">{invite.email}</p>
+                                <p className="truncate font-semibold text-fg">Link by {invite.senderUsername}</p>
                                 <p className="text-xs text-fg-subtle">
-                                    Invited by {invite.senderUsername} · <time dateTime={invite.expiresAt} title={new Date(invite.expiresAt).toLocaleString()}>{formatExpiresIn(invite.expiresAt)}</time>
+                                    Made <time dateTime={invite.createdAt}>{new Date(invite.createdAt).toLocaleString()}</time> · <time dateTime={invite.expiresAt} title={new Date(invite.expiresAt).toLocaleString()}>{formatExpiresIn(invite.expiresAt)}</time>
                                 </p>
                             </div>
                             <Button
@@ -469,10 +464,10 @@ function PendingInvites({ teamId, resource }: PendingInvitesProps) {
                                 loading={cancelingId === invite.inviteId}
                                 loadingText="Canceling..."
                                 disabled={cancel.isRunning && cancelingId !== invite.inviteId}
-                                aria-label={`Cancel invite to ${invite.email}`}
-                                leftIcon={<MailX className="size-4" aria-hidden="true" />}
+                                aria-label={`Cancel the link ${invite.senderUsername} made ${new Date(invite.createdAt).toLocaleString()}`}
+                                leftIcon={<Link2Off className="size-4" aria-hidden="true" />}
                             >
-                                Cancel invite
+                                Cancel link
                             </Button>
                         </li>
                     ))}
@@ -485,49 +480,87 @@ function PendingInvites({ teamId, resource }: PendingInvitesProps) {
 interface InviteDialogProps {
     teamId: number;
     onClose: () => void;
-    onInvited: (email: string) => void;
+    onCreated: () => void;
 }
 
-// Mounted only while open, so the email and any error are gone the next time it opens.
-function InviteDialog({ teamId, onClose, onInvited }: InviteDialogProps) {
-    const [email, setEmail] = useState('');
-    const send = useAction();
-    const isSending = send.isRunning;
+// Mounted only while open, so a link made last time is gone the next time it opens: each link works for
+// one player, so sending the same one twice would only leave the second player stuck.
+function InviteDialog({ teamId, onClose, onCreated }: InviteDialogProps) {
+    const toast = useToast();
+    const create = useAction();
+    const [link, setLink] = useState<CreatedInvite | null>(null);
+    const [copied, setCopied] = useState(false);
+    const linkInput = useRef<HTMLInputElement>(null);
 
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
-        const address = email.trim();
-        if (!address) return;
-
-        const result = await send.run(() => api.post(`/Teams/${teamId}/members`, { userEmail: address }), 'Failed to invite this player.');
+    const createLink = async () => {
+        const result = await create.run(() => api.post<CreatedInvite>(`/Teams/${teamId}/invites`), 'Failed to make an invite link.');
         if (!result.ok) return;
-        onInvited(address);
-        onClose();
+        setLink(result.data.data);
+        setCopied(false);
+        onCreated();
+    };
+
+    const copyLink = async () => {
+        if (!link) return;
+        try {
+            await navigator.clipboard.writeText(inviteLink(link.token));
+            setCopied(true);
+            toast.success('Invite link copied.');
+        } catch {
+            // No clipboard access (an old browser, or permission denied): select it for a manual copy.
+            linkInput.current?.select();
+            toast.error("Couldn't copy automatically. The link is selected, so copy it by hand.");
+        }
     };
 
     return (
         <Modal
             open
             onClose={onClose}
-            title="Invite player"
+            title="Invite a player"
             size="sm"
-            busy={isSending}
-            closeOnBackdrop={false}
+            busy={create.isRunning}
             footer={
-                <>
-                    <Button variant="ghost" onClick={onClose} disabled={isSending}>Cancel</Button>
-                    <Button type="submit" form="invite-form" disabled={!email.trim()} loading={isSending} loadingText="Sending..." leftIcon={<MailPlus className="size-4" aria-hidden="true" />}>
-                        Send invite
-                    </Button>
-                </>
+                link ? (
+                    <>
+                        <Button variant="ghost" onClick={createLink} loading={create.isRunning} loadingText="Making..." leftIcon={<Link2 className="size-4" aria-hidden="true" />}>
+                            Make another link
+                        </Button>
+                        <Button onClick={onClose}>Done</Button>
+                    </>
+                ) : (
+                    <>
+                        <Button variant="ghost" onClick={onClose} disabled={create.isRunning}>Cancel</Button>
+                        <Button onClick={createLink} loading={create.isRunning} loadingText="Making..." leftIcon={<Link2 className="size-4" aria-hidden="true" />} data-autofocus>
+                            Make invite link
+                        </Button>
+                    </>
+                )
             }
         >
-            <form id="invite-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-                {send.error && <Alert tone="danger">{send.error}</Alert>}
-                <Field label="Email address" hint="They'll see the invite the next time they open Roster Sensei. It expires after 3 days.">
-                    <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="player@example.com" autoComplete="off" required data-autofocus />
-                </Field>
-            </form>
+            <div className="flex flex-col gap-4">
+                {create.error && <Alert tone="danger">{create.error}</Alert>}
+                {!link ? (
+                    <p className="text-sm text-fg-muted">
+                        Make a link and send it to the player any way you like, on Discord or in a Steam chat. They sign in with Steam and join as a Player. Each link works for one player and expires after 3 days.
+                    </p>
+                ) : (
+                    <>
+                        <Field label="Invite link" hint={`Works for one player. ${formatExpiresIn(link.expiresAt)}. Copy it now: it can't be shown again.`}>
+                            <Input ref={linkInput} value={inviteLink(link.token)} readOnly onFocus={e => e.currentTarget.select()} data-autofocus />
+                        </Field>
+                        <div>
+                            <Button
+                                variant="secondary"
+                                onClick={copyLink}
+                                leftIcon={copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                            >
+                                {copied ? 'Copied' : 'Copy link'}
+                            </Button>
+                        </div>
+                    </>
+                )}
+            </div>
         </Modal>
     );
 }

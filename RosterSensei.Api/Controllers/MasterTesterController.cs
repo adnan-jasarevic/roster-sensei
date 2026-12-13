@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace RosterSensei.Api.Controllers;
 
-// One-click test data for the master tester accounts listed under MasterTester:Emails.
+// One-click test data for the master tester accounts listed under MasterTester:SteamIds.
 // Development only. For anyone else, and in every other environment, every endpoint answers 404 as if it didn't exist.
 [Authorize]
 [Route("api/master-tester")]
@@ -49,11 +49,6 @@ public class MasterTesterController : ApiControllerBase, IAsyncActionFilter
     [HttpPost("teams/{teamId}/{section}")]
     public async Task<IActionResult> FillSection(int teamId, string section, [FromBody] SeedSectionDto dto)
         => ToActionResult(await _service.FillSectionAsync(UserId, teamId, section, dto));
-
-    // POST: /api/master-tester/invites  { "mode": "add" | "replace" }
-    [HttpPost("invites")]
-    public async Task<IActionResult> SendInvites([FromBody] SeedSectionDto dto)
-        => ToActionResult(await _service.SendInvitesAsync(UserId, dto));
 
     // POST: /api/master-tester/notifications  { "mode": "add" | "replace", "timeZone": "..." }
     [HttpPost("notifications")]

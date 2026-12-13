@@ -8,6 +8,7 @@ using RosterSensei.Infrastructure.Repositories;
 using RosterSensei.Infrastructure.Steam;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace RosterSensei.Tests.Infrastructure;
 
@@ -31,9 +32,12 @@ public sealed class TestDatabase : IDisposable
         context.Database.EnsureCreated();
     }
 
-    public AppDbContext CreateContext() => new(_postgres is null
-        ? new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection!).Options
-        : new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres).Options);
+    public AppDbContext CreateContext(params IInterceptor[] interceptors) => new(_postgres is null
+        ? new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection!).AddInterceptors(interceptors).Options
+        : new DbContextOptionsBuilder<AppDbContext>().UseRosterSenseiPostgres(_postgres).AddInterceptors(interceptors).Options);
+
+    // The Postgres connection string, or null on SQLite.
+    public string? PostgresConnectionString => _postgres;
 
     // Runs once, just before the next manager write starts, as if another request changed the team
     // between the service's own role check and its save.
@@ -89,7 +93,7 @@ public sealed class TestDatabase : IDisposable
     public SteamProfileRefresher SteamProfileRefresher()
     {
         var context = CreateContext();
-        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context), new SteamSignInStateStore(context, Time), Time,
+        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context, new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()), new SteamSignInStateStore(context, Time), Time,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SteamProfileRefresher>.Instance);
     }
 
@@ -159,13 +163,8 @@ public sealed class TestDatabase : IDisposable
         return context.TeamEventTypes.Where(t => t.TeamId == teamId && t.Preset == preset).Select(t => t.Id).Single();
     }
 
-    public AccountService AccountService() => new(
-        new UserRepository(CreateContext()),
-        SteamOpenId,
-        SteamProfiles,
-        SteamStates(),
-        new RosterSensei.Application.Common.SteamSignInSettings([FrontendOrigin]),
-        Time);
+    public AccountService AccountService() =>
+        new(new UserRepository(CreateContext(), new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()));
 
     public FakeActiveUsers ActiveUsers { get; } = new();
 
@@ -239,12 +238,6 @@ public sealed class TestDatabase : IDisposable
         private readonly AppDbContext _context;
 
         public FakeIdentityService(AppDbContext context) => _context = context;
-
-        public Task<(bool Exists, string UserId)> CheckUserExistsAndGetIdAsync(string email)
-        {
-            var user = _context.Users.FirstOrDefault(u => u.Email == email);
-            return Task.FromResult(user == null ? (false, string.Empty) : (true, user.Id));
-        }
 
         public Task<string> GetUsernameByIdAsync(string userId) =>
             Task.FromResult(_context.Users.FirstOrDefault(u => u.Id == userId)?.UserName ?? "Unknown");

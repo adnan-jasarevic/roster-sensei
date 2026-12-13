@@ -130,7 +130,6 @@ export default function AppLayout() {
                     teams={teams ?? []}
                     selectedTeam={selectedTeam}
                     onSelectTeam={selectTeam}
-                    onInviteAccepted={reloadTeams}
                     onLogout={handleLogout}
                     refreshKey={dataVersion}
                 />
