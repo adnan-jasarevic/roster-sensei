@@ -14,16 +14,6 @@ public class IdentityService : IIdentityService
         _userManager = userManager;
     }
 
-    public async Task<(bool Exists, string UserId)> CheckUserExistsAndGetIdAsync(string email)
-    {
-        var user = await _userManager.FindByEmailAsync(email);
-
-        if (user == null)
-            return (false, string.Empty);
-
-        return (true, user.Id);
-    }
-
     public async Task<string> GetUsernameByIdAsync(string userId)
     {
         var user = await _userManager.FindByIdAsync(userId);

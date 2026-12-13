@@ -17,7 +17,7 @@ public class HttpApiTests : IDisposable
     private readonly ApiFactory _api = new();
 
     [Fact]
-    public async Task A_registered_user_can_log_in_and_call_the_api()
+    public async Task A_user_signed_in_through_Steam_can_call_the_api()
     {
         var client = await _api.SignedInClientAsync("alice");
 
@@ -28,82 +28,24 @@ public class HttpApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Login_returns_the_username_with_the_token()
+    public async Task Signing_in_returns_the_display_name_with_a_token_that_carries_only_the_user_ID()
     {
-        await _api.SignedInClientAsync("alice");
+        _api.SteamNames.Profiles[ApiFactory.SteamIdOf("alice")] = new RosterSensei.Application.Interfaces.SteamProfile("alice", null);
 
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/login",
-            new LoginDto { Email = ApiFactory.EmailOf("alice"), Password = ApiFactory.Password });
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
+        var auth = await ApiFactory.SignInThroughSteamAsync(_api.CreateHttpsClient(), ApiFactory.SteamIdOf("alice"));
 
-        Assert.Equal("alice", auth!.Username);
-        Assert.False(string.IsNullOrWhiteSpace(auth.Token));
-    }
-
-    [Fact]
-    public async Task A_wrong_password_is_rejected_with_401()
-    {
-        await _api.SignedInClientAsync("alice");
-
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/login",
-            new LoginDto { Email = ApiFactory.EmailOf("alice"), Password = "Wr0ng!Password" });
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Registering_the_same_email_twice_is_rejected()
-    {
-        await _api.SignedInClientAsync("alice");
-
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/register", new RegisterDto
-        {
-            Email = ApiFactory.EmailOf("alice"),
-            Username = "alice2",
-            Password = ApiFactory.Password
-        });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("DuplicateEmail", await response.Content.ReadAsStringAsync());
-    }
-
-    // Two accounts with one email made FindByEmailAsync throw, so the first user could no longer log in.
-    [Fact]
-    public async Task The_first_user_can_still_log_in_after_a_duplicate_email_is_refused()
-    {
-        await _api.SignedInClientAsync("alice");
-        await _api.CreateClient().PostAsJsonAsync("/api/Auth/register", new RegisterDto
-        {
-            Email = ApiFactory.EmailOf("ALICE"),
-            Username = "alice2",
-            Password = ApiFactory.Password
-        });
-
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/login",
-            new LoginDto { Email = ApiFactory.EmailOf("alice"), Password = ApiFactory.Password });
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task A_weak_password_is_rejected_by_identity()
-    {
-        var response = await _api.CreateClient().PostAsJsonAsync("/api/Auth/register", new RegisterDto
-        {
-            Email = ApiFactory.EmailOf("bob"),
-            Username = "bob",
-            Password = "short"
-        });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("alice", auth.Username);
+        var token = new JwtSecurityTokenHandler().ReadJwtToken(auth.Token);
+        Assert.DoesNotContain(token.Claims, c => c.Type is JwtRegisteredClaimNames.Email or "email");
+        Assert.Contains(token.Claims, c => c.Type == JwtRegisteredClaimNames.Sub);
     }
 
     [Theory]
     [InlineData("/api/Teams/my-teams")]
-    [InlineData("/api/Teams/my-invites")]
+    [InlineData("/api/Teams/join/abc")]
     [InlineData("/api/Matches/1")]
     [InlineData("/api/teams/1/events?from=2026-01-01&to=2026-02-01")]
-    [InlineData("/api/Account/steam")]
+    [InlineData("/api/Account")]
     public async Task Protected_endpoints_need_a_token(string path)
     {
         var response = await _api.CreateClient().GetAsync(path);

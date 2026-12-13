@@ -62,9 +62,7 @@ public class RolePermissionTests : IDisposable
     [InlineData("outsider", false)]
     public async Task Invite_players(string sender, bool allowed)
     {
-        var invitee = _db.AddUser("invitee");
-
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, sender, TestDatabase.EmailOf(invitee));
+        var result = await _db.TeamService().CreateInviteAsync(_teamId, sender);
 
         AssertAllowed(result, allowed);
     }
@@ -77,16 +75,15 @@ public class RolePermissionTests : IDisposable
     [InlineData("outsider", false)]
     public async Task See_and_cancel_pending_invites(string requester, bool allowed)
     {
-        var invitee = _db.AddUser("invitee");
-        Assert.True((await _db.TeamService().InviteMemberAsync(_teamId, _captain, TestDatabase.EmailOf(invitee))).Success);
-        var inviteId = Assert.Single(await _db.TeamService().GetMyPendingInvitesAsync(invitee)).InviteId;
+        Assert.True((await _db.TeamService().CreateInviteAsync(_teamId, _captain)).Success);
+        var inviteId = Assert.Single((await _db.TeamService().GetTeamInvitesAsync(_teamId, _captain)).Data!).InviteId;
 
         var list = await _db.TeamService().GetTeamInvitesAsync(_teamId, requester);
         var cancel = await _db.TeamService().CancelInviteAsync(_teamId, requester, inviteId);
 
         AssertAllowed(list, allowed);
         AssertAllowed(cancel, allowed);
-        Assert.Equal(allowed ? 0 : 1, (await _db.TeamService().GetMyPendingInvitesAsync(invitee)).Count);
+        Assert.Equal(allowed ? 0 : 1, (await _db.TeamService().GetTeamInvitesAsync(_teamId, _captain)).Data!.Count);
     }
 
     [Theory]

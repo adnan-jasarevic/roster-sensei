@@ -19,6 +19,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -79,14 +80,12 @@ builder.Services.AddHsts(options =>
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Login and invites look users up by email, so two accounts must never share one.
-// Lockout: after Lockout:MaxFailedAttempts wrong passwords in a row, the account waits Lockout:Minutes.
+// Users sign in through Steam only, so accounts have no email or password. UserName is the display name,
+// which starts as the Steam name, so any characters are allowed (DisplayName checks what's sensible).
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
     {
-        options.User.RequireUniqueEmail = true;
-        options.Lockout.AllowedForNewUsers = true;
-        options.Lockout.MaxFailedAccessAttempts = builder.Configuration.GetValue("Lockout:MaxFailedAttempts", 5);
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue("Lockout:Minutes", 15));
+        options.User.RequireUniqueEmail = false;
+        options.User.AllowedUserNameCharacters = string.Empty;
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
@@ -120,12 +119,26 @@ builder.Services.AddAuthentication(options =>
         // The default is 5 minutes, which would stretch a 15-minute token by a third.
         ClockSkew = TimeSpan.FromSeconds(builder.Configuration.GetValue("Jwt:ClockSkewSeconds", 30))
     };
+
+    // An access token outlives a deleted account by up to its lifetime, so each request checks the account still exists.
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var activeUsers = context.HttpContext.RequestServices.GetRequiredService<IActiveUsers>();
+            if (userId == null || !await activeUsers.IsActiveAsync(userId, context.HttpContext.RequestAborted))
+                context.Fail("The account no longer exists.");
+        }
+    };
 });
+builder.Services.AddSingleton<IActiveUsers, ActiveUsers>();
 
 // Short-lived access tokens plus rotating refresh tokens (see AuthService and RefreshTokenStore).
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(AuthTokenSettings.From(builder.Configuration));
 builder.Services.AddSingleton<RefreshTokenCookie>();
+builder.Services.AddSingleton<SteamSignInCookie>();
 builder.Services.AddScoped<RefreshTokenStore>();
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
@@ -164,6 +177,9 @@ builder.Services.AddScoped<ITeamOffDayRepository, TeamOffDayRepository>();
 builder.Services.AddScoped<ITeamOffDayService, TeamOffDayService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<ISteamUserAccounts, SteamUserAccounts>();
+builder.Services.AddScoped<ISteamSignInService, SteamSignInService>();
+builder.Services.AddScoped<IAccountDataService, AccountDataService>();
 // Steam sign-in returns to the same frontend origins CORS allows. Names and avatars come from public
 // Steam profiles, so no Steam Web API key is needed.
 builder.Services.AddSteam(allowedOrigins);
@@ -180,7 +196,7 @@ builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.Availabil
 builder.Services.AddSingleton(new RosterSensei.Application.Common.FeedbackSettings(builder.Configuration["Feedback:AdminSteamId"]));
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
-// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's confirmed email is listed in MasterTester:Emails.
+// Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's Steam ID is listed in MasterTester:SteamIds.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 
 var app = builder.Build();

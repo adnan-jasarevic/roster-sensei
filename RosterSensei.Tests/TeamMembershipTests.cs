@@ -73,42 +73,6 @@ public class TeamMembershipTests : IDisposable
     }
 
     [Fact]
-    public async Task Players_only_see_their_own_email()
-    {
-        var result = await _db.TeamService().GetTeamMembersAsync(_teamId, _player);
-
-        Assert.True(result.Success, result.ErrorMessage);
-        Assert.Null(result.Data!.Single(m => m.Id == _owner).Email);
-        Assert.Equal(TestDatabase.EmailOf(_player), result.Data!.Single(m => m.Id == _player).Email);
-    }
-
-    [Theory]
-    [InlineData(TeamRole.Captain)]
-    [InlineData(TeamRole.Officer)]
-    [InlineData(TeamRole.Coach)]
-    public async Task Managers_see_every_email(TeamRole role)
-    {
-        var manager = _db.AddUser("manager");
-        var teamId = _db.AddTeam(_owner, TeamRole.Player, (_player, TeamRole.Player), (manager, role));
-
-        var result = await _db.TeamService().GetTeamMembersAsync(teamId, manager);
-
-        Assert.True(result.Success, result.ErrorMessage);
-        Assert.All(result.Data!, m => Assert.Equal(TestDatabase.EmailOf(m.Id), m.Email));
-    }
-
-    [Fact]
-    public async Task Owner_sees_every_email_whatever_their_role()
-    {
-        var teamId = _db.AddTeam(_owner, TeamRole.Player, (_player, TeamRole.Player));
-
-        var result = await _db.TeamService().GetTeamMembersAsync(teamId, _owner);
-
-        Assert.True(result.Success, result.ErrorMessage);
-        Assert.All(result.Data!, m => Assert.Equal(TestDatabase.EmailOf(m.Id), m.Email));
-    }
-
-    [Fact]
     public async Task Owner_can_remove_a_player()
     {
         var result = await _db.TeamService().RemoveMemberAsync(_teamId, _owner, _player);

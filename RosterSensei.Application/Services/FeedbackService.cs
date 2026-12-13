@@ -47,7 +47,7 @@ public class FeedbackService : IFeedbackService
             return false;
 
         // Only a verified link counts: a pasted Steam ID proves nothing.
-        var steam = await _users.GetSteamLinkAsync(userId, cancellationToken);
+        var steam = (await _users.GetAccountAsync(userId, cancellationToken))?.Steam;
         return steam is { Verified: true } && steam.SteamId == _settings.AdminSteamId;
     }
 

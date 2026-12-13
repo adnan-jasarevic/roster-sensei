@@ -2,7 +2,8 @@ namespace RosterSensei.Application.DTOs;
 
 // Master tester tools: one-click test data for local development. See MasterTesterController.
 
-// Made-up players get emails on this reserved domain, so nobody can register one.
+// Made-up players get emails on this reserved domain. Real accounts have no email at all (Steam sign-in
+// only), so the email is just how the tester tools find their own made-up players again.
 public static class SeedAccounts
 {
     public const string EmailDomain = "rostersensei.test";

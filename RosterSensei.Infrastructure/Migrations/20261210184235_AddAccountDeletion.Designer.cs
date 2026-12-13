@@ -12,8 +12,8 @@ using RosterSensei.Infrastructure.Persistence;
 namespace RosterSensei.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210184329_AddFeedback")]
-    partial class AddFeedback
+    [Migration("20261210184235_AddAccountDeletion")]
+    partial class AddAccountDeletion
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -271,40 +271,6 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("DemoPlayerStats");
-                });
-
-            modelBuilder.Entity("RosterSensei.Domain.Entities.Feedback", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("Page")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("character varying(450)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreatedAt");
-
-                    b.HasIndex("UserId", "CreatedAt");
-
-                    b.ToTable("Feedback");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.MapRating", b =>
@@ -909,6 +875,9 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -1150,15 +1119,6 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("MatchDemoImport");
-                });
-
-            modelBuilder.Entity("RosterSensei.Domain.Entities.Feedback", b =>
-                {
-                    b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.MapRating", b =>
