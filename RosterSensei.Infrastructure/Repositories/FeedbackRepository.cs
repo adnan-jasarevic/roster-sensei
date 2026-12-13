@@ -15,7 +15,10 @@ public class FeedbackRepository : IFeedbackRepository
         _context = context;
     }
 
-    public async Task<bool> AddWithinLimitAsync(Feedback feedback, DateTime since, int maxPerDay)
+    public Task<bool> AddWithinLimitAsync(Feedback feedback, DateTime since, int maxPerDay) =>
+        _context.RunWithRetriesAsync(() => AddWithinLimitOnceAsync(feedback, since, maxPerDay));
+
+    private async Task<bool> AddWithinLimitOnceAsync(Feedback feedback, DateTime since, int maxPerDay)
     {
         await using var transaction = await _context.Database.BeginOrJoinTransactionAsync();
 
