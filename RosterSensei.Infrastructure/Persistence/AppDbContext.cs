@@ -1,12 +1,13 @@
 ﻿using RosterSensei.Domain.Entities;
 using RosterSensei.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace RosterSensei.Infrastructure.Persistence;
 
-public class AppDbContext : IdentityDbContext<AppUser>
+public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -27,6 +28,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
 
     private const string CaseInsensitiveCollation = "case_insensitive";
@@ -91,14 +93,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             state.HasKey(s => s.Id);
             state.Property(s => s.Id).HasMaxLength(64).IsUnicode(false);
-            state.Property(s => s.UserId).HasMaxLength(450);
+            state.Property(s => s.BrowserKeyHash).HasMaxLength(64).IsUnicode(false);
             state.Property(s => s.ReturnTo).HasMaxLength(2048);
-            state.HasIndex(s => s.UserId);
             state.HasIndex(s => s.ExpiresAt);
-            state.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(s => s.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Refresh tokens of signed-in sessions, looked up by hash. Deleting the user signs them out everywhere.
@@ -130,18 +127,21 @@ public class AppDbContext : IdentityDbContext<AppUser>
             .IsUnique()
             .HasFilter("\"Role\" = 1");
 
-        // At most one pending invite per user per team, even when two invites are sent at the same time.
         builder.Entity<TeamInvite>(invite =>
         {
-            invite.Property(i => i.TargetUserId)
+            invite.Property(i => i.AcceptedByUserId)
                 .HasMaxLength(450);
 
-            // Plain index for the Team foreign key, kept alongside the filtered one below.
+            invite.Property(i => i.TokenHash)
+                .HasMaxLength(64)
+                .IsUnicode(false);
+
             invite.HasIndex(i => i.TeamId);
 
-            invite.HasIndex(i => new { i.TeamId, i.TargetUserId }, "IX_TeamInvites_OnePendingPerUser")
+            // A link is looked up by its token hash, and two links can never share one.
+            invite.HasIndex(i => i.TokenHash)
                 .IsUnique()
-                .HasFilter("\"Status\" = 0 AND \"TargetUserId\" IS NOT NULL");
+                .HasFilter("\"TokenHash\" IS NOT NULL");
         });
 
         builder.Entity<TeamMember>()

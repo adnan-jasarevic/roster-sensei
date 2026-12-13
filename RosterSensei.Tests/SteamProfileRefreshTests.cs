@@ -110,13 +110,13 @@ public class SteamProfileRefreshTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lookup_that_finishes_after_an_unlink_or_relink_is_not_saved()
+    public async Task A_lookup_that_finishes_after_the_Steam_ID_changed_is_not_saved()
     {
         Link(_alice, AliceSteam);
-        await _db.AccountService().UnlinkSteamAccountAsync(_alice);
+        Link(_alice, BobSteam);
 
         using var context = _db.CreateContext();
-        await new UserRepository(context).SaveSteamProfileAsync(_alice, AliceSteam, new SteamProfile("gaben", null), Now);
+        await new UserRepository(context, new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()).SaveSteamProfileAsync(_alice, AliceSteam, new SteamProfile("gaben", null), Now);
 
         Assert.Equal((null, null, null), Stored(_alice));
     }
@@ -136,26 +136,6 @@ public class SteamProfileRefreshTests : IDisposable
     }
 
     [Fact]
-    public async Task Signing_in_with_a_different_Steam_account_drops_the_old_name()
-    {
-        Link(_alice, BobSteam, name: "old name", due: Now + TimeSpan.FromDays(3));
-
-        var started = await _db.AccountService().StartSteamSignInAsync(_alice, new StartSteamSignInDto { ReturnUrl = AccountPage });
-        var returnTo = Uri.UnescapeDataString(new Uri(started.Data!.RedirectUrl).Query.Split("openid.return_to=")[1].Split('&')[0]);
-        // Steam doesn't answer for the new account's profile.
-        var result = await _db.AccountService().CompleteSteamSignInAsync(_alice, new CompleteSteamSignInDto
-        {
-            Parameters = new Dictionary<string, string> { ["openid.mode"] = "id_res", ["openid.return_to"] = returnTo }
-        });
-
-        Assert.True(result.Success, result.ErrorMessage);
-        Assert.Equal(AliceSteam, result.Data!.SteamId);
-        Assert.Null(result.Data.PersonaName);
-        // Due straight away, so the background refresh fills it in on its next pass.
-        Assert.Equal((null, null, null), Stored(_alice));
-    }
-
-    [Fact]
     public async Task Sign_in_state_lives_in_the_database_as_a_hash_and_survives_a_restart()
     {
         var issued = await _db.SteamStates().IssueAsync(_alice, s => $"{AccountPage}?rs_state={s}");
@@ -171,6 +151,16 @@ public class SteamProfileRefreshTests : IDisposable
         // A new store (another API instance, or the API after a restart) can finish it, once.
         Assert.True(await _db.SteamStates().TryConsumeAsync(issued.State, _alice, issued.ReturnTo));
         Assert.False(await _db.SteamStates().TryConsumeAsync(issued.State, _alice, issued.ReturnTo));
+    }
+
+    [Fact]
+    public async Task Sign_in_state_only_works_with_the_browser_key_it_was_issued_for()
+    {
+        var issued = await _db.SteamStates().IssueAsync("browser-a", s => $"{AccountPage}?rs_state={s}");
+
+        Assert.False(await _db.SteamStates().TryConsumeAsync(issued!.State, "browser-b", issued.ReturnTo));
+        // Tried once, so it's gone even for the right browser.
+        Assert.False(await _db.SteamStates().TryConsumeAsync(issued.State, "browser-a", issued.ReturnTo));
     }
 
     [Fact]

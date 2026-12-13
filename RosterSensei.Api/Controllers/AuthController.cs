@@ -8,48 +8,58 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
-// Sign-up, login and the session. Login and refresh return a short-lived access token in the body and set
-// the refresh token as an HttpOnly cookie (see RefreshTokenCookie).
+// Signing in through Steam and the session. Signing in and refresh return a short-lived access token in the
+// body and set the refresh token as an HttpOnly cookie (see RefreshTokenCookie).
 [Route("api/[controller]")]
 public class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly ISteamSignInService _steamSignIn;
     private readonly RefreshTokenCookie _cookie;
+    private readonly SteamSignInCookie _steamCookie;
 
-    public AuthController(IAuthService authService, RefreshTokenCookie cookie)
+    public AuthController(IAuthService authService, ISteamSignInService steamSignIn, RefreshTokenCookie cookie, SteamSignInCookie steamCookie)
     {
         _authService = authService;
+        _steamSignIn = steamSignIn;
         _cookie = cookie;
+        _steamCookie = steamCookie;
     }
 
-    [HttpPost("register")]
-    [EnableRateLimiting(RateLimits.Register)]
-    public async Task<IActionResult> Register([FromBody] RegisterDto dto)
+    // Step 1 of signing in: returns the Steam page to send the browser to. Steam sends the user back to
+    // returnUrl, whose origin must be one of Cors:AllowedOrigins.
+    [HttpPost("steam")]
+    [EnableRateLimiting(RateLimits.SignIn)]
+    public async Task<IActionResult> StartSteamSignIn([FromBody] StartSteamSignInDto dto)
     {
-        var errors = await _authService.RegisterAsync(dto);
+        if (!_cookie.IsAllowedOrigin(Request))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "This origin may not sign in." });
 
-        if (errors.Count > 0)
-            return BadRequest(errors);
-
-        return Ok(new { message = "User registered successfully" });
+        var browserKey = _steamCookie.Issue(Response);
+        return ToActionResult(await _steamSignIn.StartAsync(dto, browserKey));
     }
 
-    [HttpPost("login")]
-    [EnableRateLimiting(RateLimits.Login)]
-    public async Task<IActionResult> Login([FromBody] LoginDto dto)
+    // Step 2: checks Steam's reply and signs in, making the account on the first sign-in.
+    // Not cancelled when the browser goes away: the one-time sign-in is already used up by then.
+    [HttpPost("steam/complete")]
+    [EnableRateLimiting(RateLimits.SignIn)]
+    public async Task<IActionResult> CompleteSteamSignIn([FromBody] CompleteSteamSignInDto dto)
     {
-        var result = await _authService.LoginAsync(dto);
+        if (!_cookie.IsAllowedOrigin(Request))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "This origin may not sign in." });
 
-        switch (result.Status)
-        {
-            case LoginStatus.LockedOut:
-                return StatusCode(StatusCodes.Status429TooManyRequests,
-                    ProblemResponses.TooManyRequests(HttpContext, result.RetryAfter, "Too many wrong passwords, so this account is locked for now."));
-            case LoginStatus.Success:
-                return SessionResult(result.Session!);
-            default:
-                return Unauthorized(new { message = "Invalid email or password" });
-        }
+        var browserKey = _steamCookie.Read(Request);
+        _steamCookie.Delete(Response);
+
+        var result = await _steamSignIn.CompleteAsync(dto, browserKey);
+        if (!result.Success)
+            return ToActionResult(result);
+
+        var session = await _authService.StartSessionAsync(result.Data!);
+        if (session == null)
+            return Unauthorized(new { message = "This account no longer exists. Please sign in again." });
+
+        return SessionResult(session);
     }
 
     // Swaps the refresh cookie for a new access token and a new refresh cookie.

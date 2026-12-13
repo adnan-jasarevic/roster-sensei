@@ -20,12 +20,18 @@ requests at the same moment can't both win.
 
 | From | To | When | Enforced in |
 |---|---|---|---|
-| (none) | Pending | A manager invites a registered user. One pending invite per team and email. | `TeamService.InviteMemberAsync`, unique index |
-| Pending | Accepted | The invited user accepts. They join as a Player in the same transaction. | `TeamRepository.CompletePendingInviteAsync` |
-| Pending | Declined | The invited user declines. | same |
-| Pending | Canceled | The invited user accepts but is already a member. | `TeamService.RespondToInviteAsync` |
+An invite is a link (`/join/<token>`). Only the SHA-256 hash of the token is stored, so the link is shown
+once, when it's made.
 
-Accepted, Declined and Canceled are final. Tests: `InviteTests`.
+| From | To | When | Enforced in |
+|---|---|---|---|
+| (none) | Pending | A manager makes a link. At most 20 unused links per team. | `TeamService.CreateInviteAsync`, written while holding the manager's member row |
+| Pending | Accepted | Someone who isn't on the team opens the link and joins. They join as a Player in the same transaction, and `AcceptedByUserId` records who. Of two people racing for one link, only one gets it. | `TeamRepository.CompletePendingInviteAsync` |
+| Pending | Canceled | A manager cancels the link. | `CancelPendingInviteAsync` |
+| Pending | Expired | 72 hours after it was made. Marked when the team makes its next link; until then it's simply ignored. | `ExpireStaleInvitesAsync` |
+
+A team member opening the link doesn't use it up. Accepted, Canceled and Expired are final. Declined is
+left over from email invites. Tests: `InviteTests`, `InviteApiTests`.
 
 ### Team membership and ownership
 
@@ -125,20 +131,33 @@ Tests: `EventTypeAndOffDayTests`, `ConcurrentChangeTests`, `e2e/calendar.spec.ts
 ### Refresh token
 
 `RefreshToken` in `RosterSensei.Infrastructure/Persistence/RefreshToken.cs`, handled by `RefreshTokenStore`.
-Stored as a SHA-256 hash only. Every login starts a new family; each refresh replaces the token with
+Stored as a SHA-256 hash only. Every sign-in starts a new family; each refresh replaces the token with
 one of the same family.
 
 | From | To | When | Enforced in |
 |---|---|---|---|
-| (none) | Active | Login. Lasts `RefreshTokens:Days` (14). | `RefreshTokenStore.IssueAsync` |
+| (none) | Active | Sign-in. Lasts `RefreshTokens:Days` (14). | `RefreshTokenStore.IssueAsync` |
 | Active | Replaced | A refresh. The new token is Active. Only one of two racing refreshes marks it (`WHERE ReplacedAt IS NULL`). | `RotateAsync` |
 | Replaced | (stays) | Used again within `RefreshTokens:ReuseGraceSeconds` (30): it gets another token of the same family, so two tabs or a lost reply don't sign anyone out. | `RotateAsync` |
 | Active or Replaced | Revoked | Logout, or a replaced token used again after the grace period (a reuse): every token of the family is revoked. | `RevokeAsync`, `RotateAsync` |
 | any | (deleted) | Expired. Deleted hourly by `RefreshTokenCleanupService`. | `DeleteExpiredAsync` |
 
-Expired and revoked tokens are refused (401) and the cookie is cleared. Login also has a
-lockout: `Lockout:MaxFailedAttempts` (5) wrong passwords in a row lock the account for `Lockout:Minutes`
-(15), answered with 429. The count goes up in one UPDATE, so parallel guesses can't get extra tries. Tests: `RefreshTokenTests`, `AuthSessionApiTests`.
+Expired and revoked tokens are refused (401) and the cookie is cleared. Tests: `RefreshTokenTests`, `AuthSessionApiTests`.
+
+### Steam sign-in
+
+`SteamSignInState` in `RosterSensei.Infrastructure/Persistence/SteamSignInState.cs`, handled by
+`SteamSignInStateStore` and `SteamSignInService`. Steam sign-in is the only way in.
+
+| From | To | When | Enforced in |
+|---|---|---|---|
+| (none) | Waiting | `POST /api/Auth/steam`. The browser gets a random key in the `rs_steam_signin` cookie; the row keeps hashes of the key and of the one-time state in the return URL. Lasts 10 minutes. | `IssueAsync` |
+| Waiting | (deleted) | `POST /api/Auth/steam/complete`. The row is deleted before Steam is asked, so a reply works once even when sent twice at once. It only counts with the same browser key, the exact return URL, and before it expires. | `TryConsumeAsync` |
+| Waiting | (deleted) | Expired. Deleted on the next start and by the Steam profile background job. | `DeleteExpiredAsync` |
+
+After Steam confirms the reply, the account with that verified Steam ID is signed in, or one is made
+with the Steam name as its display name ("name 2" and so on when taken). Two first sign-ins of one Steam
+account at once end with one account (unique index on `SteamId`). Tests: `SteamSignInApiTests`.
 
 ### Notification
 
@@ -184,7 +203,7 @@ or 409. Repositories report races as `WriteOutcome` (Done, Rejected, Conflict) o
 
 `src/services/session.ts` is the only code that touches the stored access token (a JWT that lasts
 `Jwt:AccessTokenMinutes`, 15, kept in `localStorage`). The refresh token is an HttpOnly cookie that
-scripts can't read; the browser sends it only to `/api/Auth` (login, refresh, logout).
+scripts can't read; the browser sends it only to `/api/Auth` (Steam sign-in, refresh, logout).
 
 ```
 signed out --signIn--> signed in --a 401 from the API--> refreshing --new token--> signed in (request sent again)
@@ -193,14 +212,15 @@ signed out --signIn--> signed in --a 401 from the API--> refreshing --new token-
            signed in --logout, or a 401 again after a refresh--> signed out
 ```
 
-`PrivateRoute` sends a signed-out user to `/login`. `SignedOutRoute` sends a signed-in user from
-`/`, `/login` and `/register` to the dashboard. An expired token looks signed in until the first
+`PrivateRoute` sends a signed-out user to `/login` and remembers where they were going (an invite
+link, say), so they end up there after signing in. `SignedOutRoute` sends a signed-in user from `/` and
+`/login` to the dashboard, except while the login page finishes a Steam sign-in. An expired token looks signed in until the first
 API call returns 401. `src/services/api.ts` then calls `POST /Auth/refresh` and sends the request
 again with the new token, once. Every request that gets a 401 while a refresh runs waits for that same
 refresh, and tabs take turns through a Web Lock, so one expired token leads to one refresh. If the
 server refuses the refresh, or the retried request gets 401 again, the session ends and the login
 page loads. A refresh that can't reach the server leaves the user signed in and the request fails as
-usual. The login, refresh and logout requests themselves are never refreshed. Logging out forgets the
+usual. The sign-in, refresh and logout requests themselves are never refreshed. Logging out forgets the
 token and asks the server to revoke the refresh cookie (`POST /Auth/logout`) without waiting.
 Tests: `e2e/auth.spec.ts`, `e2e/steam-account.spec.ts`.
 
@@ -223,7 +243,7 @@ Tests: `e2e/page-states.spec.ts`, `e2e/team-switching.spec.ts`.
 
 ### One request started by the user: `useAction`
 
-`src/hooks/use-action.ts`. Every save, delete, invite and login is one of these:
+`src/hooks/use-action.ts`. Every save, delete, invite and sign-in is one of these:
 
 ```
 idle --run--> running --resolved--> idle
@@ -237,9 +257,9 @@ with several actions (the event dialog has save, delete and "make it an off day"
 any of them runs. Tests: `e2e/modals.spec.ts`, `e2e/calendar.spec.ts`.
 
 Two places keep their own version on purpose, because they run several requests side by side:
-the invite list in `top-navigation.tsx` (one per invite; reading and dismissing reminders there show
-at once and reload the list if the request fails) and `event-types-modal.tsx` (one at a
-time for the whole dialog, keyed by which button started it).
+the bell in `top-navigation.tsx` (reading and dismissing reminders there show at once and reload the
+list if the request fails) and `event-types-modal.tsx` (one at a time for the whole dialog, keyed by
+which button started it).
 
 ### Which dialog is open
 
@@ -262,7 +282,7 @@ form, and cancelling it leaves the form as it was.
 `team-gate.tsx` turns that into what every team page sees:
 
 ```
-loading -> failed (retry) | no team (create or accept an invite) | team selected
+loading -> failed (retry) | no team (create one or open an invite link) | team selected
 ```
 
 A remembered team the user is no longer in falls back to their first team. Pages render their
@@ -275,7 +295,8 @@ content with `key={team.id}`, so switching teams starts every machine on the pag
 | Dragged event (`PendingMove` in `calendar.tsx`) | saving, saved and waiting for the reload, dropped |
 | Availability saves (`MyAvailabilityEditor` in `availability.tsx`) | idle, saving, saved, failed. Saves queue one after another, so the last paint wins; when the queue empties after a failure, the grid reloads what the server has. |
 | Remind players (`RemindPlayers` in `availability.tsx`) | loading, can remind, nothing to remind (everyone filled in), waiting until `nextAllowedAt`, sending (a `useAction`), failed |
-| Register page | form, submitting, registered (then redirects after 2 seconds) |
+| Login page | idle, opening Steam, finishing the sign-in (back from Steam), failed |
+| Join page (`join.tsx`) | loading, failed or link not valid, already on the team, can join, joining, joined (goes to the roster) |
 | Add match form | The status picks the fields: Finished shows a series score, or map scores once maps are picked. Best-of caps the maps. |
 | Toast (`ui/toast.tsx`) | counting down, paused while hovered or focused; errors never count down |
 | Modal (`ui/modal.tsx`) | closed, open, busy (every way of closing is blocked) |
