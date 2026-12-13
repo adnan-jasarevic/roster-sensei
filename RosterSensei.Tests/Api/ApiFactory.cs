@@ -22,10 +22,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     // DbContext opens and closes its own connection, like the pooled Postgres connections in production,
     // so parallel requests never share one SqliteConnection. No pooling: handing a connection back to the
     // pool can fail with "unable to delete/modify collation sequence" while parallel requests run queries.
-    private readonly string _connectionString = TestPostgres.Server is null
-        ? $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False"
-        : TestPostgres.NewDatabase();
+    private readonly string _connectionString;
     private readonly SqliteConnection? _keepAlive;
+    private readonly bool _ownsDatabase;
 
     private readonly IReadOnlyDictionary<string, string> _settings;
     private readonly Action<IServiceCollection>? _configureServices;
@@ -33,12 +32,24 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     // Extra configuration, e.g. to switch on the master tester tools, and service overrides, e.g. a fake Steam.
     // Rate limits are off unless a test switches them on with RateLimiting:Enabled.
+    // shareDatabaseWith runs a second app on the first one's database, like a restarted or second instance;
+    // the first factory must outlive it.
     public ApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configureServices = null,
-        string environment = "Testing")
+        string environment = "Testing", ApiFactory? shareDatabaseWith = null)
     {
         _settings = settings ?? new Dictionary<string, string>();
         _configureServices = configureServices;
         _environment = environment;
+        if (shareDatabaseWith is not null)
+        {
+            _connectionString = shareDatabaseWith._connectionString;
+            return;
+        }
+
+        _ownsDatabase = true;
+        _connectionString = TestPostgres.Server is null
+            ? $"DataSource=file:api-{Guid.NewGuid():N}?mode=memory&cache=shared;Pooling=False"
+            : TestPostgres.NewDatabase();
         if (TestPostgres.Server is null)
         {
             _keepAlive = new SqliteConnection(_connectionString);
@@ -120,7 +131,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && TestPostgres.Server is not null)
+        if (disposing && _ownsDatabase && TestPostgres.Server is not null)
         {
             using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options);
             context.Database.EnsureDeleted();

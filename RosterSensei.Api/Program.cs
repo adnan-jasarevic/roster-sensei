@@ -11,6 +11,7 @@ using RosterSensei.Api.Hosting;
 using RosterSensei.Api.Middleware;
 using RosterSensei.Api.RateLimiting;
 using FluentValidation;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -90,6 +92,15 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
 
+// Data Protection keys live in the database, not in the container. Render throws the file system away on
+// every restart and deploy, so keys kept there would be replaced each time and anything protected with the
+// old ones (Identity tokens, antiforgery, protected cookies) would stop working. The fixed application name
+// keeps the key ring the same no matter which path or instance the app runs from. When two instances start
+// together and both create a key, both rows are kept and either key can read what the other protected.
+builder.Services.AddDataProtection()
+    .SetApplicationName("RosterSensei")
+    .PersistKeysToDbContext<AppDbContext>();
+
 
 builder.Services.AddAuthentication(options =>
 {
@@ -110,7 +121,20 @@ builder.Services.AddAuthentication(options =>
         // The default is 5 minutes, which would stretch a 15-minute token by a third.
         ClockSkew = TimeSpan.FromSeconds(builder.Configuration.GetValue("Jwt:ClockSkewSeconds", 30))
     };
+
+    // An access token outlives a deleted account by up to its lifetime, so each request checks the account still exists.
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var activeUsers = context.HttpContext.RequestServices.GetRequiredService<IActiveUsers>();
+            if (userId == null || !await activeUsers.IsActiveAsync(userId, context.HttpContext.RequestAborted))
+                context.Fail("The account no longer exists.");
+        }
+    };
 });
+builder.Services.AddSingleton<IActiveUsers, ActiveUsers>();
 
 // Short-lived access tokens plus rotating refresh tokens (see AuthService and RefreshTokenStore).
 builder.Services.TryAddSingleton(TimeProvider.System);
@@ -154,6 +178,7 @@ builder.Services.AddScoped<ITeamOffDayRepository, TeamOffDayRepository>();
 builder.Services.AddScoped<ITeamOffDayService, TeamOffDayService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IAccountDataService, AccountDataService>();
 // Steam sign-in returns to the same frontend origins CORS allows. Names and avatars come from public
 // Steam profiles, so no Steam Web API key is needed.
 builder.Services.AddSteam(allowedOrigins);

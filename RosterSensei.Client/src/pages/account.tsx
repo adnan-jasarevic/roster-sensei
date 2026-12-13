@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Gamepad2, LogIn, ShieldAlert, ShieldCheck, Unlink } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Download, ExternalLink, Gamepad2, LogIn, ShieldAlert, ShieldCheck, Trash2, Unlink } from 'lucide-react';
 import api from '../services/api';
+import { signOut } from '../services/session';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { type SteamAccount, type SteamSignInStarted } from '../types';
@@ -26,6 +27,7 @@ export default function Account() {
         <PageContainer>
             <PageHeader title="Account" description="Your own settings. They apply in every team you're in." />
             <SteamAccountCard />
+            <YourDataCard />
         </PageContainer>
     );
 }
@@ -187,6 +189,80 @@ function SteamAccountCard() {
                 error={unlink.error}
             >
                 Your Steam profile will no longer show on your teams' rosters. You can sign in through Steam again at any time.
+            </ConfirmDialog>
+        </Card>
+    );
+}
+
+function YourDataCard() {
+    const toast = useToast();
+    const download = useAction();
+    const remove = useAction();
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+    const handleDownload = async () => {
+        const result = await download.run(() => api.get<unknown>('/account/data'), 'Failed to download your data.');
+        if (!result.ok) return;
+        const blob = new Blob([JSON.stringify(result.data.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `roster-sensei-data-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        // Revoked on the next tick, once the browser has started the download.
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+        toast.success('Your data was downloaded.');
+    };
+
+    const handleDelete = async () => {
+        const result = await remove.run(() => api.delete('/account'), 'Failed to delete your account.');
+        if (!result.ok) return;
+        signOut();
+        window.location.assign('/login');
+    };
+
+    return (
+        <Card>
+            <CardHeader
+                title="Your data"
+                description={<>Download a copy of everything Roster Sensei stores about you, or delete your account. See the <Link to="/privacy" className="font-semibold text-accent-text underline-offset-4 hover:underline">privacy page</Link> for details.</>}
+            />
+            <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
+                {download.error && <Alert tone="danger">{download.error}</Alert>}
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        variant="secondary"
+                        onClick={handleDownload}
+                        loading={download.isRunning}
+                        loadingText="Preparing..."
+                        leftIcon={<Download className="size-4" aria-hidden="true" />}
+                    >
+                        Download my data
+                    </Button>
+                    <Button
+                        variant="danger"
+                        onClick={() => { remove.reset(); setIsDeleteOpen(true); }}
+                        leftIcon={<Trash2 className="size-4" aria-hidden="true" />}
+                    >
+                        Delete my account
+                    </Button>
+                </div>
+            </div>
+
+            <ConfirmDialog
+                open={isDeleteOpen}
+                onClose={() => setIsDeleteOpen(false)}
+                onConfirm={handleDelete}
+                title="Delete my account"
+                confirmLabel="Delete my account"
+                busyLabel="Deleting..."
+                busy={remove.isRunning}
+                error={remove.error}
+                confirmationText="DELETE"
+            >
+                This permanently deletes your account, your team memberships, your availability, your map ratings and your notifications.
+                Your match stats stay with your teams' history, shown as "Deleted player". If you own a team, transfer ownership or delete the team first.
+                This cannot be undone.
             </ConfirmDialog>
         </Card>
     );
