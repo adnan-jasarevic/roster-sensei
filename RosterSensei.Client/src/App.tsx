@@ -10,6 +10,7 @@ import Privacy from './pages/privacy';
 import PrivateRoute, { SignedOutRoute } from './components/private-route';
 import MapPool from './pages/map-pool';
 import AppLayout from './components/app-layout';
+import ServerWakeScreen from './components/server-wake-screen';
 
 // Recharts and react-big-calendar are large, so these pages are only loaded when opened.
 const Statistics = lazy(() => import('./pages/statistics'));
@@ -22,43 +23,46 @@ const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/ui-kit')) : null;
 
 function App() {
     return (
-        <BrowserRouter>
-            <Routes>
-                {/* public routes: a signed-in user is sent on to the dashboard */}
-                <Route path="/" element={<Navigate to="/login" replace />} />
-                <Route path="/login" element={<SignedOutRoute><Login /></SignedOutRoute>} />
-                {/* Sign-up is the first Steam sign-in now; old links land on the login page. */}
-                <Route path="/register" element={<Navigate to="/login" replace />} />
-                {/* open to everyone, signed in or not */}
-                <Route path="/privacy" element={<Privacy />} />
-                {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
+        <>
+            <ServerWakeScreen />
+            <BrowserRouter>
+                <Routes>
+                    {/* public routes: a signed-in user is sent on to the dashboard */}
+                    <Route path="/" element={<Navigate to="/login" replace />} />
+                    <Route path="/login" element={<SignedOutRoute><Login /></SignedOutRoute>} />
+                    {/* Sign-up is the first Steam sign-in now; old links land on the login page. */}
+                    <Route path="/register" element={<Navigate to="/login" replace />} />
+                    {/* open to everyone, signed in or not */}
+                    <Route path="/privacy" element={<Privacy />} />
+                    {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
 
-                {/* private routes */}
-                <Route
-                    element={
-                        <PrivateRoute>
-                            <AppLayout />
-                        </PrivateRoute>
-                    }
-                >
-                    <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/team" element={<TeamRoster />} />
-                    <Route path="/matches" element={<Matches />} />
-                    <Route path="/map-pool" element={<MapPool />} />
-                    <Route path="/calendar" element={<CalendarPage />} />
-                    <Route path="/availability" element={<AvailabilityPage />} />
-                    <Route path="/statistics" element={<Statistics />} />
-                    <Route path="/account" element={<Account />} />
-                    <Route path="/join/:token" element={<Join />} />
-                    <Route path="/feedback" element={<FeedbackInbox />} />
+                    {/* private routes */}
+                    <Route
+                        element={
+                            <PrivateRoute>
+                                <AppLayout />
+                            </PrivateRoute>
+                        }
+                    >
+                        <Route path="/dashboard" element={<Dashboard />} />
+                        <Route path="/team" element={<TeamRoster />} />
+                        <Route path="/matches" element={<Matches />} />
+                        <Route path="/map-pool" element={<MapPool />} />
+                        <Route path="/calendar" element={<CalendarPage />} />
+                        <Route path="/availability" element={<AvailabilityPage />} />
+                        <Route path="/statistics" element={<Statistics />} />
+                        <Route path="/account" element={<Account />} />
+                        <Route path="/join/:token" element={<Join />} />
+                        <Route path="/feedback" element={<FeedbackInbox />} />
 
-                    {/* fallback */}
-                    <Route path="*" element={<Navigate to="/dashboard" replace />} />
-                </Route>
+                        {/* fallback */}
+                        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                    </Route>
 
-                <Route path="*" element={<Navigate to="/login" replace />} />
-            </Routes>
-        </BrowserRouter>
+                    <Route path="*" element={<Navigate to="/login" replace />} />
+                </Routes>
+            </BrowserRouter>
+        </>
     );
 }
 

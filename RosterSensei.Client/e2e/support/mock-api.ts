@@ -309,6 +309,10 @@ export class MockApi {
         const body = (() => { try { return request.postDataJSON(); } catch { return undefined; } })();
         let m: RegExpMatchArray | null;
 
+        if (method === 'GET' && path === '/health') {
+            return { json: { status: 'Healthy', checks: {} } };
+        }
+
         if (method === 'POST' && path === '/Auth/steam') {
             // The real API checks the return URL's origin and adds a one-time state to it.
             const returnTo = `${String(body?.returnUrl)}?rs_state=STATE`;

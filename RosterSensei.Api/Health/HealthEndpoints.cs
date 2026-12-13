@@ -7,6 +7,8 @@ namespace RosterSensei.Api.Health;
 
 // /health answers as long as the process runs (liveness); /health/ready also needs the database (readiness).
 // Neither needs a token, and neither says more than healthy or not, so they're safe to leave public.
+// /api/health is the same liveness check under /api, where the web app (and the Pages proxy) can reach it,
+// so the app can tell when the API is still starting up.
 public static class HealthEndpoints
 {
     public const string ReadyTag = "ready";
@@ -20,6 +22,9 @@ public static class HealthEndpoints
     public static void MapRosterSenseiHealthChecks(this IEndpointRouteBuilder app)
     {
         app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteAsync })
+            .AllowAnonymous()
+            .DisableRateLimiting();
+        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteAsync })
