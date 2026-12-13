@@ -57,7 +57,7 @@ jobs:
         run: |
           name="roster-sensei-db-$(date -u +%Y%m%d-%H%M)"
           echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
-          pg() { docker run --rm -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+          pg() { docker run --rm --user "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
                    -v "$PWD:/work" -w /work "$PG_IMAGE" "$@"; }
           for attempt in 1 2 3; do
             if pg pg_dump --format=custom --compress=9 --no-owner --no-acl --file="$name.dump"; then break; fi
