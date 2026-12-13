@@ -42,6 +42,11 @@ public class TeamRepository : ITeamRepository
             if (await _context.Teams.CountAsync(t => t.OwnerId == team.OwnerId) >= maxOwnedTeams)
                 return WriteOutcome.Rejected;
 
+            // Read inside the same transaction, so a team can't be created for an account that is being
+            // deleted at the same moment (one of the two fails instead).
+            if (!await _context.Users.AnyAsync(u => u.Id == team.OwnerId && u.DeletedAt == null))
+                return WriteOutcome.Conflict;
+
             _context.Teams.Add(team);
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();

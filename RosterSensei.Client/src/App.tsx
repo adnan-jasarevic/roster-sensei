@@ -6,6 +6,7 @@ import Dashboard from './pages/dashboard';
 import TeamRoster from './pages/teamroster';
 import Matches from './pages/matches';
 import Account from './pages/account';
+import Privacy from './pages/privacy';
 import PrivateRoute, { SignedOutRoute } from './components/private-route';
 import MapPool from './pages/map-pool';
 import AppLayout from './components/app-layout';
@@ -26,6 +27,8 @@ function App() {
                 <Route path="/" element={<Navigate to="/login" replace />} />
                 <Route path="/login" element={<SignedOutRoute><Login /></SignedOutRoute>} />
                 <Route path="/register" element={<SignedOutRoute><Register /></SignedOutRoute>} />
+                {/* open to everyone, signed in or not */}
+                <Route path="/privacy" element={<Privacy />} />
                 {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
 
                 {/* private routes */}

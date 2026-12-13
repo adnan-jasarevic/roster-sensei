@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CalendarDays, ChartNoAxesCombined, Moon, Sun, Swords } from 'lucide-react';
 import { useTheme } from '../theme/theme-context';
@@ -78,6 +79,9 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
                     <p className="mt-1 mb-8 text-sm text-fg-muted">{subtitle}</p>
                     {children}
                     <p className="mt-6 text-center text-sm text-fg-muted">{footer}</p>
+                    <p className="mt-3 text-center text-xs text-fg-subtle">
+                        <Link to="/privacy" className="underline-offset-4 hover:underline">Privacy</Link>
+                    </p>
                 </div>
             </main>
         </div>
