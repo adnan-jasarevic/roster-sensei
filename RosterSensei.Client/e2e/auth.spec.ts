@@ -1,47 +1,68 @@
 import { test, expect } from './support/fixtures';
 import type { MockApi } from './support/mock-api';
 
-test.describe('logging in', () => {
-    test('a correct password stores the token and opens the dashboard', async ({ page, api }) => {
+test.describe('signing in with Steam', () => {
+    test('Steam confirms the sign-in, the token is stored and the dashboard opens', async ({ page, api }) => {
         await api.install(page, { signedIn: false });
+        const steamOpened = await api.fakeSteam(page);
         await page.goto('/login');
 
-        await page.getByLabel('Email').fill('sensei@example.com');
-        await page.getByLabel('Password', { exact: true }).fill('correct-horse');
-        await page.getByRole('button', { name: 'Log in' }).click();
+        await page.getByRole('button', { name: 'Sign in with Steam' }).click();
 
         await expect(page).toHaveURL(/\/dashboard$/);
         await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
         expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).toBe('test-token');
-        expect(api.requestsTo('POST', /^\/Auth\/login$/)[0].body).toEqual({ email: 'sensei@example.com', password: 'correct-horse' });
+        // Steam was asked to come back to the login page, and the reply was sent once, even under StrictMode.
+        expect(steamOpened).toHaveLength(1);
+        expect(api.requestsTo('POST', /^\/Auth\/steam$/).map(r => r.body)).toEqual([{ returnUrl: new URL('/login', page.url()).toString() }]);
+        const completes = api.requestsTo('POST', /^\/Auth\/steam\/complete$/);
+        expect(completes).toHaveLength(1);
+        expect((completes[0].body as { parameters: Record<string, string> }).parameters['openid.mode']).toBe('id_res');
     });
 
-    test('a wrong password shows an error and stays on the login page', async ({ page, api }) => {
+    test('cancelling at Steam says so and stays on the login page', async ({ page, api }) => {
+        await api.install(page, { signedIn: false });
+        await api.fakeSteam(page, { cancel: true });
+        await page.goto('/login');
+
+        await page.getByRole('button', { name: 'Sign in with Steam' }).click();
+
+        await expect(page.getByRole('alert')).toHaveText('Steam sign-in was cancelled.');
+        await expect(page).toHaveURL(/\/login$/);
+        await expect(page.getByRole('button', { name: 'Sign in with Steam' })).toBeVisible();
+        expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).toBeNull();
+    });
+
+    test('a failed start shows the error and stays on the page', async ({ page, api }) => {
+        api.fail('POST', /^\/Auth\/steam$/, 400, "Steam sign-in can't return to this site.");
         await api.install(page, { signedIn: false });
         await page.goto('/login');
 
-        await page.getByLabel('Email').fill('sensei@example.com');
-        await page.getByLabel('Password', { exact: true }).fill('wrong');
-        await page.getByRole('button', { name: 'Log in' }).click();
+        await page.getByRole('button', { name: 'Sign in with Steam' }).click();
 
-        await expect(page.getByText('Invalid email or password')).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveText("Steam sign-in can't return to this site.");
         await expect(page).toHaveURL(/\/login$/);
     });
 
-    test('too many attempts say how long to wait', async ({ page, api }) => {
-        api.on('POST', /^\/Auth\/login$/, () => ({
+    test('too many sign-ins say how long to wait', async ({ page, api }) => {
+        api.on('POST', /^\/Auth\/steam$/, () => ({
             status: 429,
-            json: { title: 'Too many requests.', status: 429, detail: 'Too many wrong passwords, so this account is locked for now. Try again in 15 minutes.' },
+            json: { title: 'Too many requests.', status: 429, detail: 'Too many sign-ins from this network. Try again in 10 minutes.' },
         }));
         await api.install(page, { signedIn: false });
         await page.goto('/login');
 
-        await page.getByLabel('Email').fill('sensei@example.com');
-        await page.getByLabel('Password', { exact: true }).fill('correct-horse');
-        await page.getByRole('button', { name: 'Log in' }).click();
+        await page.getByRole('button', { name: 'Sign in with Steam' }).click();
 
-        await expect(page.getByText('Too many wrong passwords, so this account is locked for now. Try again in 15 minutes.')).toBeVisible();
+        await expect(page.getByText('Too many sign-ins from this network. Try again in 10 minutes.')).toBeVisible();
+    });
+
+    test('the old register page sends people to the sign-in page', async ({ page, api }) => {
+        await api.install(page, { signedIn: false });
+        await page.goto('/register');
+
         await expect(page).toHaveURL(/\/login$/);
+        await expect(page.getByRole('button', { name: 'Sign in with Steam' })).toBeVisible();
     });
 
     test('private pages send a signed-out user to the login page', async ({ page, api }) => {
@@ -89,10 +110,8 @@ test.describe('logging in', () => {
         await page.getByRole('button', { name: 'Log out' }).first().click();
         await expect(page).toHaveURL(/\/login$/);
 
-        await page.goto('/register');
-        await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
         await page.goto('/login');
-        await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     });
 });
 
@@ -130,13 +149,13 @@ test.describe('refreshing the session', () => {
         await page.goto('/dashboard');
 
         await refresh.requested;
-        // The teams and the invites load side by side; both are turned away before the refresh is back.
+        // The teams and the bell load side by side; both are turned away before the refresh is back.
         await expect.poll(() => rejected.length).toBeGreaterThanOrEqual(2);
         refresh.release();
 
         await expect(page.getByText('No matches played yet')).toBeVisible();
         expect(api.requestsTo('POST', /^\/Auth\/refresh$/)).toHaveLength(1);
-        expect(api.requestsTo('GET', /^\/Teams\/my-invites$/).length).toBeGreaterThanOrEqual(2);
+        expect(api.requestsTo('GET', /^\/notifications$/i).length).toBeGreaterThanOrEqual(2);
     });
 
     test('a request refused again after a refresh signs the user out', async ({ page, api }) => {
@@ -161,15 +180,15 @@ test.describe('refreshing the session', () => {
         expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).toBe('test-token');
     });
 
-    test('a wrong password is not mistaken for an expired session', async ({ page, api }) => {
+    test('a failed Steam sign-in is not mistaken for an expired session', async ({ page, api }) => {
+        api.fail('POST', /^\/Auth\/steam\/complete$/, 401, "Steam couldn't confirm this sign-in. Please try again.");
         await api.install(page, { signedIn: false });
+        await api.fakeSteam(page);
         await page.goto('/login');
 
-        await page.getByLabel('Email').fill('sensei@example.com');
-        await page.getByLabel('Password', { exact: true }).fill('wrong');
-        await page.getByRole('button', { name: 'Log in' }).click();
+        await page.getByRole('button', { name: 'Sign in with Steam' }).click();
 
-        await expect(page.getByText('Invalid email or password')).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveText("Steam couldn't confirm this sign-in. Please try again.");
         expect(api.requestsTo('POST', /^\/Auth\/refresh$/)).toHaveLength(0);
     });
 });

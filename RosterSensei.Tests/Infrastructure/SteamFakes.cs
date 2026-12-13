@@ -21,7 +21,7 @@ public sealed class FakeSteamOpenIdVerifier : ISteamOpenIdVerifier
 
 public sealed class FakeSteamProfiles : ISteamProfileProvider
 {
-    public Dictionary<string, SteamProfile> Profiles { get; } = new();
+    public System.Collections.Concurrent.ConcurrentDictionary<string, SteamProfile> Profiles { get; } = new();
 
     // Every Steam ID asked for, in order.
     public List<string> Requested { get; } = new();
@@ -67,4 +67,27 @@ public sealed class FakeHttpClientFactory : IHttpClientFactory
     private readonly HttpMessageHandler _handler;
     public FakeHttpClientFactory(HttpMessageHandler handler) => _handler = handler;
     public HttpClient CreateClient(string name) => new(_handler, disposeHandler: false);
+}
+
+// Stands in for Steam's OpenID check by trusting the Steam ID in the reply's openid.claimed_id, so each test
+// user can sign in as their own Steam account. Null (as if Steam said is_valid:false) without one.
+public sealed class ClaimedIdSteamOpenIdVerifier : ISteamOpenIdVerifier
+{
+    public const string ClaimedIdPrefix = "https://steamcommunity.com/openid/id/";
+
+    public string BuildSignInUrl(string returnTo, string realm) =>
+        $"https://steamcommunity.com/openid/login?openid.return_to={Uri.EscapeDataString(returnTo)}&openid.realm={Uri.EscapeDataString(realm)}";
+
+    // False makes every reply fail Steam's check.
+    public bool Confirms { get; set; } = true;
+    public int VerifyCalls;
+
+    public Task<string?> VerifyAsync(IReadOnlyDictionary<string, string> parameters, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref VerifyCalls);
+        if (!Confirms)
+            return Task.FromResult<string?>(null);
+        var claimed = parameters.GetValueOrDefault("openid.claimed_id");
+        return Task.FromResult(claimed != null && claimed.StartsWith(ClaimedIdPrefix) ? claimed[ClaimedIdPrefix.Length..] : null);
+    }
 }

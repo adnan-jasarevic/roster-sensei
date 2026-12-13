@@ -15,8 +15,6 @@ public interface IMasterTesterService
     // Fills one section of a team the tester is in. Section is one of MasterTesterSections.All.
     Task<Result<SeedResultDto>> FillSectionAsync(string userId, int teamId, string section, SeedSectionDto dto);
 
-    // Sends the tester pending invites from made-up teams, for testing the notification bell.
-    Task<Result<SeedResultDto>> SendInvitesAsync(string userId, SeedSectionDto dto);
 
     // Sends the tester sample availability reminders for their first teams, for testing the bell.
     Task<Result<SeedResultDto>> SendNotificationsAsync(string userId, SeedSectionDto dto);

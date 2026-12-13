@@ -50,11 +50,11 @@ export default function Privacy() {
 
                 <Section title="What is stored">
                     <ul className="flex list-disc flex-col gap-2 pl-5">
-                        <li><strong className="text-fg">Your account:</strong> your Steam ID, and the name and avatar from your public Steam profile, refreshed about once a week. Accounts made before Steam sign-in also have an email address and a username.</li>
-                        <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role and when you joined.</li>
+                        <li><strong className="text-fg">Your account:</strong> your Steam ID, the name and avatar from your public Steam profile (refreshed about once a week), and your display name. No email address or password is stored.</li>
+                        <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role, when you joined, and which invite link you joined with.</li>
                         <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, and anything you add to matches and the calendar.</li>
                         <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
-                        <li><strong className="text-fg">Notifications</strong> such as availability reminders and team invites.</li>
+                        <li><strong className="text-fg">Notifications</strong> such as availability reminders.</li>
                         <li><strong className="text-fg">Technical data:</strong> a sign-in cookie that keeps you signed in, and short-lived server logs of requests (page, time and account ID) used to find bugs and stop abuse. Your IP address is used to rate-limit sign-ins and is not stored.</li>
                     </ul>
                     <p>There are no ads, no analytics and no tracking cookies. Your data is never sold or shared for marketing.</p>

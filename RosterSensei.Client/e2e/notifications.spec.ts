@@ -29,9 +29,8 @@ test.describe('notification bell', () => {
         await page.clock.setFixedTime(NOW);
     });
 
-    test('shows invites and reminders together, with one count for both', async ({ page, api }) => {
+    test('lists reminders with one count for the unread ones', async ({ page, api }) => {
         twoTeams(api);
-        api.invites = [{ inviteId: 7, teamId: 9, teamName: 'Kyoto Kitsune', senderUsername: 'kitsune', createdAt: '2026-11-10T12:00:00Z', expiresAt: '2099-11-13T12:00:00Z' }];
         api.notifications = [
             { ...reminder(1, 2, 'Osaka Oni', '2026-11-16'), type: 'AvailabilityNudge', data: { weekStart: '2026-11-16', sentBy: 'oni-captain' } },
             reminder(2, 1, 'Tokyo Ronin', '2026-11-09', { readAt: '2026-11-11T08:30:00Z' }),
@@ -41,12 +40,11 @@ test.describe('notification bell', () => {
         await api.install(page);
         await page.goto('/dashboard');
 
-        const bell = page.getByRole('button', { name: 'Notifications, 2 new' });
+        const bell = page.getByRole('button', { name: 'Notifications, 1 new' });
         await expect(bell).toBeVisible();
         const dialog = await openBell(page);
 
-        await expect(dialog.getByRole('heading', { name: 'Team invites' })).toBeVisible();
-        await expect(dialog.getByRole('button', { name: 'Accept invite to Kyoto Kitsune' })).toBeVisible();
+        await expect(dialog.getByRole('heading', { name: 'Team invites' })).toHaveCount(0);
         const reminders = dialog.getByRole('region', { name: 'Reminders' });
         await expect(reminders.getByRole('listitem')).toHaveCount(2);
         await expect(reminders.getByRole('button', { name: /oni-captain asked you to fill in when you can play in the week of 16 November\..*Unread/ })).toBeVisible();

@@ -4,13 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
+using RosterSensei.Domain.Enums;
 using RosterSensei.Infrastructure.Persistence;
 
 namespace RosterSensei.Infrastructure.Services;
 
 public class AccountDataService : IAccountDataService
 {
-    public const string DeletedUsername = "Deleted player";
+    public const string DeletedUsername = DisplayName.Deleted;
 
     private readonly AppDbContext _db;
     private readonly IActiveUsers _activeUsers;
@@ -114,7 +115,7 @@ public class AccountDataService : IAccountDataService
             .ToListAsync(cancellationToken);
 
         var invites = (await _db.TeamInvites.AsNoTracking()
-            .Where(i => i.TargetUserId == userId)
+            .Where(i => i.AcceptedByUserId == userId)
             .OrderBy(i => i.CreatedAt)
             .ToListAsync(cancellationToken))
             .Select(i => new AccountDataInviteDto
@@ -147,7 +148,6 @@ public class AccountDataService : IAccountDataService
             {
                 UserId = user.Id,
                 Username = user.UserName,
-                Email = user.Email,
                 SteamId = user.SteamId,
                 SteamVerified = user.SteamVerified,
                 SteamPersonaName = user.SteamPersonaName,
@@ -159,7 +159,7 @@ public class AccountDataService : IAccountDataService
             Matches = matches,
             DemoStats = demoStats,
             CoachedMatches = coached,
-            InvitesReceived = invites,
+            InviteLinksUsed = invites,
             Notifications = notifications
         });
     }
@@ -183,16 +183,23 @@ public class AccountDataService : IAccountDataService
                 return Result<string>.Failure(
                     $"You own {string.Join(", ", owned)}. Transfer ownership to an Officer or a Coach or delete the team first.");
 
-            // Invites first: an accept running at the same time either finishes before this (and its new
-            // membership is removed just below) or finds its invite gone.
-            await _db.TeamInvites.Where(i => i.TargetUserId == userId).ExecuteDeleteAsync();
+            var now = _time.GetUtcNow();
+
+            // Invite links first: a join running at the same time either finishes before this (and its new
+            // membership is removed just below) or finds the link already used. Links this user made and
+            // nobody used yet are canceled, since they'd otherwise show up as made by "Deleted player".
+            await _db.TeamInvites.Where(i => i.AcceptedByUserId == userId).ExecuteDeleteAsync();
+            await _db.TeamInvites
+                .Where(i => i.SenderUserId == userId && i.Status == InviteStatus.Pending)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.Status, InviteStatus.Canceled)
+                    .SetProperty(i => i.RespondedAt, now.UtcDateTime));
             await _db.MapRatings.Where(r => r.UserId == userId).ExecuteDeleteAsync();
             await _db.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.AvailabilityOverrides.Where(o => o.UserId == userId).ExecuteDeleteAsync();
             await _db.UserAvailabilities.Where(a => a.UserId == userId).ExecuteDeleteAsync();
             await _db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
-            await _db.SteamSignInStates.Where(s => s.UserId == userId).ExecuteDeleteAsync();
             await _db.UserClaims.Where(c => c.UserId == userId).ExecuteDeleteAsync();
             await _db.UserLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync();
             await _db.UserTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
@@ -208,7 +215,6 @@ public class AccountDataService : IAccountDataService
                 .Where(p => p.UserId == userId)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.SteamId, string.Empty));
 
-            var now = _time.GetUtcNow();
             var updated = await _db.Users
                 .Where(u => u.Id == userId && u.DeletedAt == null)
                 .ExecuteUpdateAsync(s => s

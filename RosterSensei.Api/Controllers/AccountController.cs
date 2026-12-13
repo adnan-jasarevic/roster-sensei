@@ -2,8 +2,6 @@ using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-using RosterSensei.Api.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
@@ -19,23 +17,11 @@ public class AccountController : ApiControllerBase
         _accountService = accountService;
     }
 
-    [HttpGet("steam")]
-    public async Task<IActionResult> GetSteamAccount(CancellationToken cancellationToken)
-        => ToActionResult(await _accountService.GetSteamAccountAsync(UserId, cancellationToken));
+    [HttpGet]
+    public async Task<IActionResult> GetAccount(CancellationToken cancellationToken)
+        => ToActionResult(await _accountService.GetAccountAsync(UserId, cancellationToken));
 
-    // A Steam account is linked only by signing in through Steam, which proves the user owns it.
-    [HttpPost("steam/sign-in")]
-    [EnableRateLimiting(RateLimits.Steam)]
-    public async Task<IActionResult> StartSteamSignIn([FromBody] StartSteamSignInDto dto)
-        => ToActionResult(await _accountService.StartSteamSignInAsync(UserId, dto));
-
-    // Not cancelled when the browser goes away: the one-time sign-in is already used up by then,
-    // so finishing the link is better than leaving the user to start over.
-    [HttpPost("steam/sign-in/complete")]
-    public async Task<IActionResult> CompleteSteamSignIn([FromBody] CompleteSteamSignInDto dto)
-        => ToActionResult(await _accountService.CompleteSteamSignInAsync(UserId, dto));
-
-    [HttpDelete("steam")]
-    public async Task<IActionResult> UnlinkSteamAccount()
-        => ToMessageResult(await _accountService.UnlinkSteamAccountAsync(UserId));
+    [HttpPut("display-name")]
+    public async Task<IActionResult> ChangeDisplayName([FromBody] ChangeDisplayNameDto dto)
+        => ToActionResult(await _accountService.ChangeDisplayNameAsync(UserId, dto));
 }

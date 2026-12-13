@@ -17,7 +17,7 @@ public interface ITeamRepository
     Task<bool> IsUserInTeamAsync(int teamId, string userId, CancellationToken cancellationToken = default);
     Task<int> GetTeamMemberCountAsync(int teamId, CancellationToken cancellationToken = default);
     Task<List<Match>> GetTeamMatchesAsync(int teamId, CancellationToken cancellationToken = default);
-    Task<List<(TeamMember Member, string Email, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default);
+    Task<List<(TeamMember Member, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default);
     Task<TeamMember?> GetTeamMemberAsync(int teamId, string userId, CancellationToken cancellationToken = default);
 
     // Runs a write for a manager (the Owner, or a Captain, Officer or Coach) in one transaction that first
@@ -42,19 +42,19 @@ public interface ITeamRepository
     // Returns false if ownerId no longer owns the team.
     Task<bool> DeleteTeamAsync(int teamId, string ownerId);
 
-    // Marks the user's pending invites to this team that were sent at or before the cutoff as Expired.
-    Task ExpireStaleInvitesAsync(int teamId, string targetUserId, DateTime cutoff);
+    // Pending invites of this team created after the cutoff.
+    Task<int> CountActiveInvitesAsync(int teamId, DateTime cutoff);
 
-    Task<TeamInvite?> GetPendingInviteAsync(int teamId, string targetUserId);
+    // Marks this team's pending invites created at or before the cutoff as Expired.
+    Task ExpireStaleInvitesAsync(int teamId, DateTime cutoff);
 
-    // Returns false when the user already has a pending invite to this team.
-    Task<bool> CreateInviteAsync(TeamInvite invite);
+    Task CreateInviteAsync(TeamInvite invite);
 
-    // Pending invites sent after the cutoff.
-    Task<List<TeamInvite>> GetUserPendingInvitesAsync(string userId, DateTime cutoff);
+    // Pending invites created after the cutoff, newest first.
     Task<List<TeamInvite>> GetTeamPendingInvitesAsync(int teamId, DateTime cutoff, CancellationToken cancellationToken = default);
 
-    Task<TeamInvite?> GetInviteByIdAsync(int inviteId);
+    // The invite with this token hash, with its team, in any status. Null when there is none.
+    Task<TeamInvite?> GetInviteByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
 
     // With sentAfter, the invite must also have been sent after that moment, so it can't expire between check and write.
     Task<bool> CompletePendingInviteAsync(int inviteId, InviteStatus newStatus, TeamMember? newMember = null, DateTime? sentAfter = null);

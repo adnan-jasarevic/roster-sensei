@@ -52,9 +52,7 @@ public class OwnershipTransferTests : IDisposable
     public async Task Old_Owner_who_stays_Captain_can_still_manage_the_team()
     {
         await _db.TeamService().TransferOwnershipAsync(_teamId, _owner, _officer);
-        var invitee = _db.AddUser("invitee");
-
-        var result = await _db.TeamService().InviteMemberAsync(_teamId, _owner, TestDatabase.EmailOf(invitee));
+        var result = await _db.TeamService().CreateInviteAsync(_teamId, _owner);
 
         Assert.True(result.Success, result.ErrorMessage);
     }
