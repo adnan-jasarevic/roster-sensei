@@ -1,3 +1,4 @@
+using RosterSensei.Api.RateLimiting;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -27,16 +28,19 @@ public class AvailabilityController : ApiControllerBase
 
     // PUT: /api/availability/weekly
     [HttpPut("availability/weekly")]
+    [SkipChangeLimit]
     public async Task<IActionResult> SaveWeekly([FromBody] SaveWeeklyAvailabilityDto dto)
         => ToActionResult(await _availabilityService.SaveWeeklyAsync(UserId, dto));
 
     // PUT: /api/availability/days/2026-11-20
     [HttpPut("availability/days/{date}")]
+    [SkipChangeLimit]
     public async Task<IActionResult> SaveDay(DateOnly date, [FromBody] SaveAvailabilityOverrideDto dto)
         => ToActionResult(await _availabilityService.SaveOverrideAsync(UserId, date, dto));
 
     // DELETE: /api/availability/days/2026-11-20
     [HttpDelete("availability/days/{date}")]
+    [SkipChangeLimit]
     public async Task<IActionResult> ResetDay(DateOnly date)
         => ToMessageResult(await _availabilityService.DeleteOverrideAsync(UserId, date));
 

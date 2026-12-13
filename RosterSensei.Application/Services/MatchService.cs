@@ -62,10 +62,14 @@ public class MatchService : IMatchService
             Coaches = coaches
         };
 
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.AddAsync(newMatch));
+        // Counted inside the manager write, so one person's adds run one at a time and can't overshoot the limit.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+            await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches ? null : await _matchRepository.AddAsync(newMatch));
         if (!write.Done)
             return ManagerWriteResults.Failure<MatchDto>(write.Outcome, AddForbiddenMessage);
-        var savedMatch = write.Value!;
+        if (write.Value == null)
+            return Result<MatchDto>.Failure(TeamLimits.MatchesFull);
+        var savedMatch = write.Value;
 
         var usernames = await _identityService.GetUsernamesByIdsAsync(UserIdsOf(savedMatch));
         var resultDto = MapToDto(savedMatch, usernames);

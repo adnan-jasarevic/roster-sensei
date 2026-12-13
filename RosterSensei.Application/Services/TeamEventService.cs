@@ -61,10 +61,16 @@ public class TeamEventService : ITeamEventService
         };
         Apply(teamEvent, dto);
 
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.AddAsync(teamEvent));
+        // Counted inside the manager write, so one person's adds run one at a time and can't overshoot the limit.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+            await _eventRepository.CountAsync(teamId) >= TeamLimits.MaxEvents
+                ? (Full: true, Saved: null)
+                : (Full: false, Saved: await _eventRepository.AddAsync(teamEvent)));
         if (!write.Done)
             return ManagerWriteResults.Failure<TeamEventDto>(write.Outcome, AddForbiddenMessage);
-        var saved = write.Value;
+        if (write.Value.Full)
+            return Result<TeamEventDto>.Failure(TeamLimits.EventsFull);
+        var saved = write.Value.Saved;
         if (saved == null)
             return Result<TeamEventDto>.Conflict(TypeRemovedMessage);
 
