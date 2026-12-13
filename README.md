@@ -233,7 +233,7 @@ npm run test:e2e
 
 They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
-GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build.
+GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build. On pull requests each of these only runs when its own files changed; pushes to `master` run all of them.
 
 ### Demo reader
 
