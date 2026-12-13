@@ -19,6 +19,7 @@ public static class RateLimits
     // Per signed-in user (per IP when there is none).
     public const string Invites = "invites";
     public const string AccountData = "accountData";
+    public const string Feedback = "feedback";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
@@ -26,6 +27,7 @@ public static class RateLimits
         (Refresh, false, 30, 60),
         (Invites, true, 30, 60),
         (AccountData, true, 10, 3600),
+        (Feedback, true, 5, 3600),
     ];
 
     public static IServiceCollection AddRosterSenseiRateLimits(this IServiceCollection services, IConfiguration configuration)

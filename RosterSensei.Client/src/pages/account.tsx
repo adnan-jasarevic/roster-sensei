@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Gamepad2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, ExternalLink, Gamepad2, MessageSquarePlus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '../services/api';
 import { signOut } from '../services/session';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { type Account as AccountData, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
+import FeedbackModal from '../components/feedback-modal';
 import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, Skeleton, useToast } from '../components/ui';
 
 const loadAccount: ResourceLoader<AccountData> = signal =>
@@ -40,6 +41,7 @@ export default function Account() {
                     <DisplayNameCard key={account.displayName} account={account} onSaved={setSaved} />
                     <SteamAccountCard account={account} />
                     <YourDataCard />
+                    <FeedbackCard />
                 </div>
             ) : null}
         </PageContainer>
@@ -211,6 +213,23 @@ function YourDataCard() {
                 Your match stats stay with your teams' history, shown as "Deleted player". If you own a team, transfer ownership or delete the team first.
                 This cannot be undone.
             </ConfirmDialog>
+        </Card>
+    );
+}
+
+function FeedbackCard() {
+    const [open, setOpen] = useState(false);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+
+    return (
+        <Card>
+            <CardHeader title="Feedback" description="Found a bug or have an idea? Send it straight to the developer." />
+            <div className="border-t border-line px-5 py-4">
+                <Button ref={buttonRef} variant="secondary" onClick={() => setOpen(true)} leftIcon={<MessageSquarePlus className="size-4" aria-hidden="true" />}>
+                    Send feedback
+                </Button>
+            </div>
+            <FeedbackModal open={open} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />
         </Card>
     );
 }
