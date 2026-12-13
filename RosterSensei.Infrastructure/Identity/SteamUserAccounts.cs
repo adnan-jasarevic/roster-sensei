@@ -59,7 +59,7 @@ public sealed class SteamUserAccounts : ISteamUserAccounts
             {
                 result = await _userManager.CreateAsync(user);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
             {
                 // Lost a race on a unique index: the failed insert stays tracked unless it's detached.
                 _db.Entry(user).State = EntityState.Detached;

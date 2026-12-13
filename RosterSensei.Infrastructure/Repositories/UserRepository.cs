@@ -44,7 +44,7 @@ public class UserRepository : IUserRepository
                     .SetProperty(u => u.ConcurrencyStamp, Guid.NewGuid().ToString()));
             return updated == 1 ? WriteOutcome.Done : WriteOutcome.Rejected;
         }
-        catch (DbException)
+        catch (DbException ex) when (!ex.IsConnectionFailure())
         {
             return WriteOutcome.Conflict;
         }

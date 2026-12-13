@@ -166,6 +166,14 @@ public class AccountDataService : IAccountDataService
 
     public async Task<Result<string>> DeleteAccountAsync(string userId)
     {
+        var result = await _db.RunWithRetriesAsync(() => DeleteAccountOnceAsync(userId));
+        if (result.Success)
+            _activeUsers.Forget(userId);
+        return result;
+    }
+
+    private async Task<Result<string>> DeleteAccountOnceAsync(string userId)
+    {
         // Serializable: the owner check below and a transfer of ownership to this user (or a new team) at the
         // same moment can't both go through, so the account never ends up owning a team after it's deleted.
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -243,14 +251,13 @@ public class AccountDataService : IAccountDataService
 
             await transaction.CommitAsync();
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException)
+        catch (Exception ex) when ((ex is DbException or DbUpdateException or InvalidOperationException) && !ex.IsConnectionFailure())
         {
             // Lost a race with another change to this account or its teams (serialization failure or deadlock).
             _db.ChangeTracker.Clear();
             return Result<string>.Conflict("Your account changed while it was being deleted. Please try again.");
         }
 
-        _activeUsers.Forget(userId);
         return Result<string>.SuccessResult("Your account was deleted.");
     }
 }

@@ -35,7 +35,7 @@ public class TeamOffDayRepository : ITeamOffDayRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The unique (TeamId, Date) index: the day is already off.
             _context.ChangeTracker.Clear();
