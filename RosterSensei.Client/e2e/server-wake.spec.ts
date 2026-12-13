@@ -1,6 +1,6 @@
 import { test, expect } from './support/fixtures';
 
-const WAKING = 'Waking up the server';
+const WAKING = 'Getting everything ready';
 
 test.describe('server waking up', () => {
     test('a quick answer shows no waking screen', async ({ page, api }) => {
@@ -19,11 +19,11 @@ test.describe('server waking up', () => {
         await page.goto('/dashboard');
         await start.requested;
 
-        await expect(page.getByRole('heading', { name: WAKING })).toBeVisible();
-        await expect(page.getByRole('status').filter({ hasText: 'about a minute' })).toBeVisible();
+        await expect(page.getByText(WAKING)).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: 'Loading Roster Sensei' })).toBeAttached();
 
         start.release();
-        await expect(page.getByRole('heading', { name: WAKING })).toHaveCount(0);
+        await expect(page.getByText(WAKING)).toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
     });
 
@@ -32,21 +32,21 @@ test.describe('server waking up', () => {
         await api.install(page);
         await page.goto('/login');
 
-        await expect(page.getByRole('heading', { name: WAKING })).toBeVisible();
+        await expect(page.getByText(WAKING)).toBeVisible();
         await expect.poll(() => api.requestsTo('GET', /^\/health$/).length).toBeGreaterThan(1);
 
         recover();
-        await expect(page.getByRole('heading', { name: WAKING })).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.getByText(WAKING)).toHaveCount(0, { timeout: 10_000 });
     });
 
     test('Escape does not close the waking screen', async ({ page, api }) => {
         const start = api.hold('GET', /^\/health$/);
         await api.install(page);
         await page.goto('/dashboard');
-        await expect(page.getByRole('heading', { name: WAKING })).toBeVisible();
+        await expect(page.getByText(WAKING)).toBeVisible();
 
         await page.keyboard.press('Escape');
-        await expect(page.getByRole('heading', { name: WAKING })).toBeVisible();
+        await expect(page.getByText(WAKING)).toBeVisible();
         start.release();
     });
 
