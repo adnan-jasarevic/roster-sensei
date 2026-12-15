@@ -102,7 +102,7 @@ test.describe('Demo import', () => {
 
         const [request] = api.requestsTo('POST', /^\/DemoImport\/1\/7$/);
         expect(request.body).toEqual({
-            demo: { ...DEMO, parserVersion: 'demoinfocs-golang 5.3.0' },
+            demo: { ...DEMO, parserVersion: 'demoinfocs-golang 5.3.0, reader 2' },
             ourSide: 1,
             mapOrder: 1,
             players: [
