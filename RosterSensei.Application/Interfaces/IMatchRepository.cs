@@ -21,6 +21,8 @@ public interface IMatchRepository
 {
     Task<Match> AddAsync(Match match);
 
+    Task<int> CountAsync(int teamId);
+
     // The match with its maps and lineup, tracked for an edit. Null when the team has no such match.
     Task<Match?> GetForEditAsync(int teamId, int matchId);
 

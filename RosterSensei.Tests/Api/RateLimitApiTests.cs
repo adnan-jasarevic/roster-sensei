@@ -115,4 +115,49 @@ public class RateLimitApiTests : IDisposable
 
         Assert.Contains(responses, r => r.StatusCode == HttpStatusCode.TooManyRequests);
     }
+
+    private static ApiFactory ChangeLimitApi() => new(new Dictionary<string, string>
+    {
+        ["RateLimiting:Enabled"] = "true",
+        ["RateLimiting:Changes:PermitLimit"] = "3",
+        ["RateLimiting:Global:PermitLimit"] = "100",
+    });
+
+    private static Task<HttpResponseMessage> RenameAsync(HttpClient client, string name) =>
+        client.PutAsJsonAsync("/api/Account/display-name", new ChangeDisplayNameDto { DisplayName = name });
+
+    [Fact]
+    public async Task Changes_are_limited_per_user_and_reads_are_not()
+    {
+        using var api = ChangeLimitApi();
+        var alice = await api.SignedInClientAsync("alice");
+        var bob = await api.SignedInClientAsync("bob");
+
+        for (var i = 0; i < 3; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await RenameAsync(alice, $"Alice {i}")).StatusCode);
+
+        var refused = await RenameAsync(alice, "Alice 3");
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.NotNull(refused.Headers.RetryAfter);
+        using (var body = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()))
+            Assert.StartsWith("You're making changes too quickly. Try again in", body.RootElement.GetProperty("detail").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync("/api/Account")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RenameAsync(bob, "Bobby")).StatusCode);
+    }
+
+    // Painting availability or typing map ratings sends a quick burst of saves that only overwrite the
+    // user's own rows, so those don't count.
+    [Fact]
+    public async Task Availability_saves_do_not_count_towards_the_change_limit()
+    {
+        using var api = ChangeLimitApi();
+        var alice = await api.SignedInClientAsync("alice");
+        var weekly = new SaveWeeklyAvailabilityDto { TimeZone = "Europe/Sarajevo", Weekly = Enumerable.Repeat(new string('0', 48), 7).ToList() };
+
+        for (var i = 0; i < 6; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await alice.PutAsJsonAsync("/api/availability/weekly", weekly)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await RenameAsync(alice, "Alice")).StatusCode);
+    }
 }

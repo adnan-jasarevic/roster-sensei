@@ -43,6 +43,9 @@ public class TeamEventRepository : ITeamEventRepository
         }
     }
 
+    public Task<int> CountAsync(int teamId) =>
+        _context.TeamEvents.CountAsync(e => e.TeamId == teamId);
+
     public async Task<bool> EventTypeExistsAsync(int teamId, int typeId)
     {
         return await _context.TeamEventTypes.AnyAsync(t => t.Id == typeId && t.TeamId == teamId);

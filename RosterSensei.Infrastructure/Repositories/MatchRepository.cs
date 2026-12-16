@@ -24,6 +24,9 @@ public class MatchRepository : IMatchRepository
         return match;
     }
 
+    public Task<int> CountAsync(int teamId) =>
+        _context.Matches.CountAsync(m => m.TeamId == teamId);
+
     public async Task<Match?> GetForEditAsync(int teamId, int matchId)
     {
         return await _context.Matches
