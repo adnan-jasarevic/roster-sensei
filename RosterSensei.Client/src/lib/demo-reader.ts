@@ -2,7 +2,7 @@ import { MAP_POOL } from '../constants/maps';
 import type { DemoSummary } from '../types';
 
 /** Saved with every import, so it is known which reader version read each demo. */
-export const DEMO_PARSER_VERSION = 'demoinfocs-golang 5.3.0';
+export const DEMO_PARSER_VERSION = 'demoinfocs-golang 5.3.0, reader 2';
 
 /** The biggest file the reader accepts, packed or not. */
 export const MAX_DEMO_BYTES = 1024 ** 3;

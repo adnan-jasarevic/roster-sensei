@@ -247,7 +247,7 @@ GitHub Actions runs on every pull request and on every push to `master`: it buil
 
 ### Demo reader
 
-Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program built on [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) and compiled to WebAssembly. It reads the file piece by piece in a Web Worker, so even a big demo uses little memory. The build lives in `RosterSensei.Client/public/demo-reader`; after changing the Go code or updating demoinfocs-golang, rebuild it (needs the Go version in `go.mod`) and bump `DEMO_PARSER_VERSION` in `src/lib/demo-reader.ts`:
+Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program built on [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) and compiled to WebAssembly. It runs in a Web Worker and only parses what the scoreboard needs: the start of the demo and everything after its last full snapshot (GOTV writes one about every minute), so a 400 MB demo takes a few seconds. The worker unpacks .gz and .zip with the browser's own decompression and computes the SHA-256 fingerprint with [hash-wasm](https://github.com/Daninet/hash-wasm) (`sha256.umd.min.js`, v4.13.0). A demo whose last part doesn't hold the damage numbers is read again in full. The build lives in `RosterSensei.Client/public/demo-reader`; after changing the Go code or updating demoinfocs-golang, rebuild it (needs the Go version in `go.mod`) and bump `DEMO_PARSER_VERSION` in `src/lib/demo-reader.ts`:
 
 ```bash
 ./RosterSensei.DemoReader/build.sh

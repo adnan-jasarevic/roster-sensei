@@ -2,8 +2,7 @@
 package reader
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +12,9 @@ import (
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
 	common "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
-	events "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/sendtables"
 )
-
-const roundsPerHalf = 12
 
 type Player struct {
 	SteamID       string `json:"steamId"`
@@ -51,12 +47,6 @@ type Summary struct {
 	Sides        []Side `json:"sides"`
 }
 
-// Who was on which team, and each team's score, after a given number of rounds.
-type snapshot struct {
-	score   map[common.Team]int
-	members map[uint64]common.Team
-}
-
 func intProp(e st.Entity, name string) int {
 	if e == nil {
 		return 0
@@ -68,12 +58,26 @@ func intProp(e st.Entity, name string) int {
 	return v.Int()
 }
 
-// Read parses the demo from r. The fingerprint is the SHA-256 of exactly the bytes read, so pass the
-// uncompressed demo. On failure, patch is still the demo's CS2 patch when its header could be read
+// ErrNeedsWholeDemo means the trimmed demo doesn't hold everything the scoreboard needs. Damage isn't in
+// the full snapshots; the game only sends it at the end of each round. When the demo goes on for longer
+// than a snapshot interval after the last round, the trimmed part never sees it.
+var ErrNeedsWholeDemo = errors.New("the trimmed demo is missing the damage numbers")
+
+// Parse reads the end-of-match scoreboard from a whole demo. Fingerprint is left empty; it's the hash of
+// the original file. On failure, patch is still the demo's CS2 patch when its header could be read
 // (0 otherwise), so a failure after a game update can be told apart from a broken file.
-func Read(r io.Reader) (summary *Summary, patch int, err error) {
-	hash := sha256.New()
-	p := demoinfocs.NewParser(io.TeeReader(r, hash))
+func Parse(r io.Reader) (summary *Summary, patch int, err error) {
+	return parse(r, false)
+}
+
+// ParseTrimmed reads the scoreboard from a demo cut down by Trimmer, which gives the same result as Parse
+// on the whole demo, or ErrNeedsWholeDemo when it can't.
+func ParseTrimmed(demo []byte) (summary *Summary, patch int, err error) {
+	return parse(bytes.NewReader(demo), true)
+}
+
+func parse(r io.Reader, trimmed bool) (summary *Summary, patch int, err error) {
+	p := demoinfocs.NewParser(r)
 	defer p.Close()
 
 	var mapName string
@@ -82,28 +86,6 @@ func Read(r io.Reader) (summary *Summary, patch int, err error) {
 		patch = int(m.GetPatchVersion())
 	})
 
-	snapshots := map[int]snapshot{}
-
-	take := func() {
-		gs := p.GameState()
-		s := snapshot{score: map[common.Team]int{}, members: map[uint64]common.Team{}}
-		for _, team := range []common.Team{common.TeamTerrorists, common.TeamCounterTerrorists} {
-			ts := gs.Team(team)
-			if ts == nil {
-				continue
-			}
-			s.score[team] = ts.Score()
-			for _, pl := range ts.Members() {
-				if pl != nil && pl.SteamID64 != 0 {
-					s.members[pl.SteamID64] = team
-				}
-			}
-		}
-		// A round restored from a backup is played again: the later snapshot replaces the earlier one.
-		snapshots[gs.TotalRoundsPlayed()] = s
-	}
-
-	p.RegisterEventHandler(func(events.RoundEndOfficial) { take() })
 	// The parser panics on data it doesn't understand, e.g. after a CS2 update.
 	defer func() {
 		if r := recover(); r != nil {
@@ -114,7 +96,6 @@ func Read(r io.Reader) (summary *Summary, patch int, err error) {
 	if err = p.ParseToEnd(); err != nil && !errors.Is(err, demoinfocs.ErrUnexpectedEndOfDemo) {
 		return nil, patch, err
 	}
-	take()
 
 	gs := p.GameState()
 	rounds := gs.TotalRoundsPlayed()
@@ -122,53 +103,34 @@ func Read(r io.Reader) (summary *Summary, patch int, err error) {
 		return nil, patch, errors.New("the demo has no played rounds")
 	}
 
-	final := snapshots[rounds]
-	sides := map[common.Team]*Side{common.TeamTerrorists: {}, common.TeamCounterTerrorists: {}}
-	for team, side := range sides {
-		side.Score = final.score[team]
-	}
-
-	// The team a player ended on, mapped to the team entity they were on at a given point.
-	teamAt := func(round int, finalTeam common.Team) common.Team {
-		s, ok := snapshots[round]
-		if !ok {
-			return common.TeamUnassigned
+	// The game keeps each team's score per half on the team entity, and moves it along with the team
+	// when sides switch, so the final state is enough. A round restored from a backup is already counted
+	// the way it was replayed.
+	sides := map[common.Team]*Side{}
+	for _, team := range []common.Team{common.TeamTerrorists, common.TeamCounterTerrorists} {
+		side := &Side{}
+		if ts := gs.Team(team); ts != nil {
+			side.Score = ts.Score()
+			side.FirstHalf = intProp(ts.Entity, "m_scoreFirstHalf")
+			side.SecondHalf = intProp(ts.Entity, "m_scoreSecondHalf")
 		}
-		for id, t := range final.members {
-			if t == finalTeam {
-				if then, ok := s.members[id]; ok {
-					return then
-				}
-			}
-		}
-		return common.TeamUnassigned
-	}
-	for team, side := range sides {
-		half := min(rounds, roundsPerHalf)
-		if t := teamAt(half, team); t != common.TeamUnassigned {
-			side.FirstHalf = snapshots[half].score[t]
-		}
-		if rounds > roundsPerHalf {
-			end := min(rounds, 2*roundsPerHalf)
-			if t := teamAt(end, team); t != common.TeamUnassigned {
-				side.SecondHalf = snapshots[end].score[t] - side.FirstHalf
-			}
-		}
+		sides[team] = side
 	}
 
 	for _, pl := range gs.Participants().All() {
-		if pl == nil || pl.SteamID64 == 0 || pl.IsBot {
+		if pl == nil || pl.SteamID64 == 0 || pl.IsBot || pl.Entity == nil {
 			continue
 		}
-		team, ok := final.members[pl.SteamID64]
-		if !ok {
-			team = pl.Team
-		}
-		side, ok := sides[team]
+		side, ok := sides[pl.Team]
 		if !ok {
 			continue
 		}
 		id := strconv.FormatUint(pl.SteamID64, 10)
+		if trimmed {
+			if v, ok := pl.Entity.PropertyValue("m_pActionTrackingServices.m_iDamage"); !ok || v.Any == nil {
+				return nil, patch, ErrNeedsWholeDemo
+			}
+		}
 		kills := intProp(pl.Entity, "m_pActionTrackingServices.m_iKills")
 		damage := intProp(pl.Entity, "m_pActionTrackingServices.m_iDamage")
 		name := pl.Name
@@ -194,19 +156,21 @@ func Read(r io.Reader) (summary *Summary, patch int, err error) {
 		})
 	}
 
-	// Drain whatever the parser didn't read, so the fingerprint covers the whole file.
-	if _, err := io.Copy(io.Discard, r); err != nil {
-		return nil, patch, err
-	}
-
-	out := &Summary{Fingerprint: hex.EncodeToString(hash.Sum(nil)), MapName: mapName, Rounds: rounds}
+	out := &Summary{MapName: mapName, Rounds: rounds}
 	if patch > 0 {
 		v := patch
 		out.PatchVersion = &v
 	}
 	for _, team := range []common.Team{common.TeamTerrorists, common.TeamCounterTerrorists} {
 		side := sides[team]
-		sort.Slice(side.Players, func(i, j int) bool { return side.Players[i].Kills > side.Players[j].Kills })
+		// Ties broken by Steam ID, so the order is the same on every read.
+		sort.Slice(side.Players, func(i, j int) bool {
+			if side.Players[i].Kills != side.Players[j].Kills {
+				return side.Players[i].Kills > side.Players[j].Kills
+			}
+			return side.Players[i].SteamID < side.Players[j].SteamID
+		})
+		sort.Slice(side.Coaches, func(i, j int) bool { return side.Coaches[i].SteamID < side.Coaches[j].SteamID })
 		if side.Players == nil {
 			side.Players = []Player{}
 		}
