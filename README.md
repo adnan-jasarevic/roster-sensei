@@ -1,8 +1,10 @@
-﻿# Roster Sensei
+# Roster Sensei
 
 A web app for amateur Counter-Strike 2 teams to manage their roster, schedule matches and track results.
 
-> Work in progress. See [Roadmap](#roadmap) for what's next.
+**Live site: [roster-sensei.pages.dev](https://roster-sensei.pages.dev)**. Sign in with Steam, create a team and send your teammates an invite link.
+
+It's free to use and runs on free hosting, so the first visit after a quiet spell can take up to a minute while the server wakes up. The site shows a loading screen meanwhile.
 
 ## Features
 
@@ -30,6 +32,10 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 - **Availability (When2Play):** each member paints when they can play, When2Meet style, in half hours. A usual week repeats every week, and any date can be changed on its own and reset later. Times are saved in the member's time zone, so they stay put across daylight saving changes and teammates abroad see them at the right moment. The Team view is a heatmap of how many players are free, with who is free at each half hour and the week's lineup windows. Coaches can fill theirs in but don't count.
   - **Reminders:** every player (not coaches) who hasn't filled in the coming week gets a reminder in the notification bell from Friday noon in their own time zone. Filling in means a usual week with free time, or any changed day in that week. The Owner, Captain, Officers and Coaches can also remind the players missing the week shown on the Team view with **Remind players**, at most once every 12 hours per team and week; the button shows when the last reminder went out and who sent it.
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
+- **Map pool:** every member rates each map's T and CT side from 1 to 10 (one decimal). Each player only edits their own column, and anyone can sort the table; the sort is kept in the browser. A member's ratings are removed when they leave the team.
+- **Feedback:** a small form (top bar on desktop, Account page on every screen size) sends a message of up to 1,000 characters straight to the site's admin, at most 5 an hour and 10 a day per user. The admin reads them on an inbox page nobody else can open; the admin is set by SteamID64 in configuration (`Feedback:AdminSteamId`), never in the code.
+- **Limits:** a team can hold up to 2,000 matches, 5,000 calendar events and 1,000 off days, far more than a real team uses, so one team can't fill the database for everyone. A signed-in user can make 60 changes a minute; saving availability and map pool ratings doesn't count.
+- **Waking up:** when the server has been asleep, a loading screen shows while it starts instead of a broken page, and requests that were waiting go through once it's up. If it doesn't come up within 3 minutes, the screen offers **Try again**.
 - **Your data:** the Account page downloads everything stored about you as a JSON file, and deletes your account. An Owner transfers ownership or deletes their teams first. A deleted account's match stats stay in its teams' history as "Deleted player", its unused invite links are canceled, and its access token stops working straight away. Nobody else can pick "Deleted player" as a display name. The privacy page at /privacy is open without signing in.
 - **Steam:** signing in through Steam (OpenID) proves the account is yours; Roster Sensei never sees the Steam password. One Steam account is one Roster Sensei account. The Team roster shows each member's Steam name and avatar and links to their profile. A sign-in can only be finished in the browser that started it (a short-lived cookie holds a key the server checks), so nobody can trick someone else into signing in as them.
 
@@ -41,6 +47,9 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 | Auth | ASP.NET Core Identity, JWT bearer tokens, rotating refresh tokens in an HttpOnly cookie |
 | Validation | FluentValidation, applied by a global action filter |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router 7, Axios |
+| Demo reader | Go ([demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang)) compiled to WebAssembly, run in a Web Worker |
+| Hosting | Cloudflare Pages (website and `/api` proxy), Render (API, Docker), Neon (PostgreSQL) |
+| Tests and CI | xUnit, Playwright, axe, GitHub Actions |
 
 ## Project structure
 
@@ -54,6 +63,7 @@ RosterSensei.Application       DTOs, services, validators, repository interfaces
 RosterSensei.Infrastructure    EF Core DbContext, migrations, repositories, Identity
 RosterSensei.Api               Controllers, validation filter, exception handler, startup
 RosterSensei.Client            React frontend
+RosterSensei.DemoReader        Go demo reader, built to WebAssembly for the browser
 RosterSensei.Tests             xUnit tests for the services and the HTTP API, run against an in-memory SQLite database
 ```
 
@@ -132,7 +142,7 @@ Everything here is set through configuration (environment variables like `Jwt__K
 - **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
 - **Behind the Cloudflare Pages proxy:** set `TrustedProxy:Secret` (see [Deploying](#deploying)).
 - **Behind another proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
-- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: Steam sign-in 20 per 10 minutes (starting and finishing share the count, so that's 10 sign-ins), refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); making and opening invite links 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
+- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: Steam sign-in 20 per 10 minutes (starting and finishing share the count, so that's 10 sign-ins), refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); making and opening invite links 30 a minute per user; feedback 5 an hour per user; other changes by a signed-in user 60 a minute; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
@@ -152,6 +162,7 @@ Render settings (environment variables on the service):
 | `Cors__AllowedOrigins__0` | `https://<pages project>.pages.dev` |
 | `TrustedProxy__Secret` | at least 32 random characters, the same as the `PROXY_SECRET` repository secret |
 | `PORT` | `8080` |
+| `Feedback__AdminSteamId` | SteamID64 of the account that reads feedback (optional; empty means nobody) |
 
 Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is fine for this app: it uses no session settings, advisory locks or SQL-level `PREPARE`. A small pool is enough, since one instance serves a small group, and idle connections close after a minute so Neon can scale to zero. Keep the Neon compute size fixed at 0.25 CU so the free compute hours last the month.
 
