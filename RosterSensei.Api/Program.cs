@@ -37,7 +37,12 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
 // In Production, also refuse other settings that are only safe on a developer's machine.
 ProductionConfigChecks.ThrowIfUnsafe(builder.Configuration, builder.Environment);
 
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    // Kestrel's default is 30 MB, too much for a small server. An endpoint that needs more sets [RequestSizeLimit].
+    options.Limits.MaxRequestBodySize = 1_000_000;
+});
 
 // Crash reports to Sentry when Sentry:Dsn is set.
 builder.AddErrorReporting();

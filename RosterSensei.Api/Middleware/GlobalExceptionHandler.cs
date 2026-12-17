@@ -35,6 +35,19 @@ public class GlobalExceptionHandler : IExceptionHandler
             return true;
         }
 
+        // The request itself can't be read, e.g. its body is over the size limit. That's the caller's mistake.
+        if (exception is BadHttpRequestException badRequest)
+        {
+            _logger.LogInformation("Request {Path} was refused: {Message}",
+                SanitizeForLog(httpContext.Request.Path.Value), badRequest.Message);
+
+            httpContext.Response.StatusCode = badRequest.StatusCode;
+            await httpContext.Response.WriteAsJsonAsync(badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? ProblemResponses.Create(httpContext, badRequest.StatusCode, "Request too large.", "The request is larger than the server accepts.")
+                : ProblemResponses.Create(httpContext, badRequest.StatusCode, "Bad request.", "The request could not be read."), cancellationToken);
+            return true;
+        }
+
         _logger.LogError(exception, "A critical error occurred: {Message}", exception.Message);
 
         var problemDetails = ProblemResponses.Create(httpContext, StatusCodes.Status500InternalServerError,
