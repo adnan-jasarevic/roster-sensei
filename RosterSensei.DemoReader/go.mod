@@ -5,7 +5,7 @@ go 1.24.7
 require (
 	github.com/golang/snappy v1.0.0
 	github.com/markus-wa/demoinfocs-golang/v5 v5.3.0
-	google.golang.org/protobuf v1.36.11
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
