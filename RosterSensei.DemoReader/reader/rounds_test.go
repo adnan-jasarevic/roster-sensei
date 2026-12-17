@@ -368,7 +368,9 @@ func TestRoundLogMatchesAFullParse(t *testing.T) {
 	t.Logf("%d rounds checked", len(want))
 }
 
-type multiWriter struct{ a, b interface{ Write([]byte) (int, error) } }
+type multiWriter struct {
+	a, b interface{ Write([]byte) (int, error) }
+}
 
 func (m multiWriter) Write(p []byte) (int, error) {
 	if n, err := m.a.Write(p); err != nil {
