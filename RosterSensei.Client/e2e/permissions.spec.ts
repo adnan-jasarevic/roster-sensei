@@ -40,6 +40,7 @@ test.describe('what each role can do', () => {
 
             await page.goto('/calendar');
             await expect(page.getByRole('button', { name: 'Add event' })).toHaveCount(c.manage ? 1 : 0);
+            await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(c.manage ? 1 : 0);
         });
     }
 

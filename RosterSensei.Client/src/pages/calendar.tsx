@@ -5,7 +5,7 @@ import axios from 'axios';
 import { addDays, endOfMonth, format, getDay, parse, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import { Link } from 'react-router-dom';
-import { CalendarOff, CalendarPlus, Tags, UsersRound } from 'lucide-react';
+import { CalendarOff, CalendarPlus, Import, Tags, UsersRound } from 'lucide-react';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 import './calendar.css';
@@ -15,6 +15,7 @@ import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
 import EventModal from '../components/event-modal';
 import EventTypesModal from '../components/event-types-modal';
+import CalendarImportModal from '../components/calendar-import-modal';
 import { EventTypeIcon, eventTitle, otherTypeOf, textColorFor } from '../lib/event-types';
 import { getApiErrorMessage } from '../services/errors';
 import { lineupWindows, listNames, windowTimes, type LineupWindow } from '../lib/availability';
@@ -93,7 +94,8 @@ type ModalState =
     | { mode: 'create'; start: Date; end: Date }
     | { mode: 'open'; event: TeamEvent; cancelled: boolean }
     | { mode: 'offDay'; day: Date }
-    | { mode: 'types' };
+    | { mode: 'types' }
+    | { mode: 'import' };
 
 interface CalendarData {
     events: TeamEvent[];
@@ -382,6 +384,7 @@ function CalendarContent({ team }: { team: Team }) {
                 description={<>Your team's schedule.{canManage && <span className="max-sm:hidden"> Click a day or drag over a time range to add an event or mark an off day. Drag an event to move it.</span>}</>}
                 actions={canManage && (
                     <>
+                        <Button variant="secondary" onClick={() => setModal({ mode: 'import' })} disabled={!data} leftIcon={<Import className="size-4" aria-hidden="true" />}>Import</Button>
                         <Button variant="secondary" onClick={() => setModal({ mode: 'types' })} disabled={!data} leftIcon={<Tags className="size-4" aria-hidden="true" />}>Event types</Button>
                         <Button onClick={openNewEvent} disabled={!data} leftIcon={<CalendarPlus className="size-4" aria-hidden="true" />}>Add event</Button>
                     </>
@@ -503,6 +506,13 @@ function CalendarContent({ team }: { team: Team }) {
                     eventTypes={data.eventTypes}
                     onClose={() => setModal({ mode: 'closed' })}
                     onChanged={reload}
+                />
+            )}
+            {modal.mode === 'import' && (
+                <CalendarImportModal
+                    teamId={team.id}
+                    onClose={() => setModal({ mode: 'closed' })}
+                    onImported={reload}
                 />
             )}
         </PageContainer>

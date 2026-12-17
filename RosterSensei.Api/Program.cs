@@ -171,6 +171,7 @@ builder.Services.AddScoped<IDemoImportService, DemoImportService>();
 builder.Services.AddSingleton<IDemoImportSwitch, RosterSensei.Infrastructure.Services.ConfigurationDemoImportSwitch>();
 builder.Services.AddScoped<ITeamEventRepository, TeamEventRepository>();
 builder.Services.AddScoped<ITeamEventService, TeamEventService>();
+builder.Services.AddScoped<ICalendarImportService, CalendarImportService>();
 builder.Services.AddScoped<ITeamEventTypeRepository, TeamEventTypeRepository>();
 builder.Services.AddScoped<ITeamEventTypeService, TeamEventTypeService>();
 builder.Services.AddScoped<ITeamOffDayRepository, TeamOffDayRepository>();

@@ -20,6 +20,7 @@ public static class RateLimits
     public const string Invites = "invites";
     public const string AccountData = "accountData";
     public const string Feedback = "feedback";
+    public const string CalendarImport = "calendarImport";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
@@ -28,6 +29,8 @@ public static class RateLimits
         (Invites, true, 30, 60),
         (AccountData, true, 10, 3600),
         (Feedback, true, 5, 3600),
+        // A full 5,000-event calendar is 10 batches.
+        (CalendarImport, true, 60, 3600),
     ];
 
     public static IServiceCollection AddRosterSenseiRateLimits(this IServiceCollection services, IConfiguration configuration)

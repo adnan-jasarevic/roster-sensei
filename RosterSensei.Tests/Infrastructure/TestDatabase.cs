@@ -130,6 +130,12 @@ public sealed class TestDatabase : IDisposable
         return new TeamEventTypeService(new TeamEventTypeRepository(context), Teams(context));
     }
 
+    public CalendarImportService CalendarImportService()
+    {
+        var context = CreateContext();
+        return new CalendarImportService(new TeamEventRepository(context), new TeamEventTypeRepository(context), Teams(context));
+    }
+
     public TeamOffDayService OffDayService()
     {
         var context = CreateContext();

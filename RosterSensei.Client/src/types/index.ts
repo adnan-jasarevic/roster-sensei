@@ -373,7 +373,7 @@ export interface UpdateMatchRequest extends CreateMatchRequest {
 /** The premade types, by the name the API uses. Matches EventTypePreset in RosterSensei.Domain. */
 export type EventTypePreset =
     | 'Pracc' | 'OfficialMatch' | 'Scrim' | 'VodReview' | 'RecordedMatch'
-    | 'Theory' | 'Break' | 'Warmup' | 'Meet' | 'Other';
+    | 'Theory' | 'Break' | 'Warmup' | 'Meet' | 'Other' | 'Imported';
 
 /** One of the team's own event types. */
 export interface TeamEventType {
@@ -397,6 +397,24 @@ export interface TeamEventTypes {
     types: TeamEventType[];
     /** Premade types the team doesn't have right now. */
     availablePresets: EventTypePresetOption[];
+}
+
+/** One event read from a calendar file, as POST /teams/{teamId}/events/import takes it. */
+export interface ImportedCalendarEvent {
+    sourceId: string;
+    title: string;
+    description: string | null;
+    startTime: string;
+    endTime: string;
+}
+
+/** What one batch of a calendar import saved. */
+export interface CalendarImportResult {
+    added: number;
+    /** Already on the calendar from an earlier import of the same file. */
+    alreadyThere: number;
+    eventTypeId: number;
+    eventTypeName: string;
 }
 
 export interface SaveEventTypeRequest {

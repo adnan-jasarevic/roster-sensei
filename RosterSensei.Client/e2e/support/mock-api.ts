@@ -166,6 +166,8 @@ export class MockApi {
     readonly requests: RecordedRequest[] = [];
     private readonly overrides: { method: string; pattern: RegExp; handler: Handler }[] = [];
     private nextId = 1000;
+    // Calendar import ids each team already has, like the API's ImportKey index.
+    private importedIds = new Map<number, Set<string>>();
 
     constructor(teams: MockTeam[] = [team(1, 'Tokyo Ronin')]) {
         this.teams = teams;
@@ -585,6 +587,30 @@ export class MockApi {
                 t.events.push(created);
                 return { json: created };
             }
+        }
+
+        if ((m = path.match(/^\/teams\/(\d+)\/events\/import$/i)) && method === 'POST') {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 404, json: { message: 'Team not found.' } };
+            let type = t.eventTypes.find(x => x.preset === 'Imported');
+            if (!type) {
+                type = { id: this.nextId++, name: 'Imported', color: '#84cc16', preset: 'Imported', isLocked: false };
+                t.eventTypes.splice(t.eventTypes.length - 1, 0, type);
+            }
+            const known = this.importedIds.get(t.id) ?? new Set<string>();
+            this.importedIds.set(t.id, known);
+            let added = 0;
+            let alreadyThere = 0;
+            for (const e of (body?.events ?? []) as { sourceId: string; title: string; description: string | null; startTime: string; endTime: string }[]) {
+                if (known.has(e.sourceId)) {
+                    alreadyThere++;
+                    continue;
+                }
+                known.add(e.sourceId);
+                t.events.push({ id: this.nextId++, teamId: t.id, title: e.title, description: e.description, startTime: e.startTime, endTime: e.endTime, eventTypeId: type.id, version: 1 });
+                added++;
+            }
+            return { json: { added, alreadyThere, eventTypeId: type.id, eventTypeName: type.name } };
         }
 
         if ((m = path.match(/^\/teams\/(\d+)\/events\/(\d+)$/i))) {

@@ -699,6 +699,10 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("EventTypeId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ImportKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("timestamp with time zone");
 
@@ -717,6 +721,9 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EventTypeId");
+
+                    b.HasIndex("TeamId", "ImportKey")
+                        .IsUnique();
 
                     b.HasIndex("TeamId", "StartTime");
 

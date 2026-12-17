@@ -36,5 +36,7 @@ public enum EventTypePreset
     Theory = 6,
     Break = 7,
     Warmup = 8,
-    Meet = 9
+    Meet = 9,
+    // Made by the calendar file import for the events it copies in. Not on the list of premade types to add.
+    Imported = 10
 }

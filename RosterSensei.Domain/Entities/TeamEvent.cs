@@ -18,6 +18,10 @@ public class TeamEvent
     public int EventTypeId { get; set; }
     public TeamEventType EventType { get; set; } = null!;
 
+    // Set on events copied in from a calendar file: a SHA-256 of the event's id in that file (its UID plus
+    // which occurrence it is). Unique per team, so importing the same file again skips what's already here.
+    public string? ImportKey { get; set; }
+
     public string CreatedByUserId { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

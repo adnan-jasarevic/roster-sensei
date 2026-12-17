@@ -8,9 +8,6 @@ namespace RosterSensei.Application.Services;
 
 public class TeamEventTypeService : ITeamEventTypeService
 {
-    // Plenty for a calendar legend, and keeps the event form's type picker usable.
-    private const int MaxTypesPerTeam = 30;
-
     private const string ManageForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can manage event types.";
     private const string OtherLockedMessage = "\"Other\" can't be changed or removed. It's where events go when their type is removed.";
 
@@ -35,7 +32,7 @@ public class TeamEventTypeService : ITeamEventTypeService
         {
             Types = types.Select(ToDto).ToList(),
             AvailablePresets = EventTypeCatalog.Presets
-                .Where(p => !presetsInUse.Contains(p.Preset))
+                .Where(p => p.Addable && !presetsInUse.Contains(p.Preset))
                 .Select(p => new EventTypePresetDto { Preset = p.Preset.ToString(), Name = p.Name, Color = p.Color })
                 .ToList()
         });
@@ -55,7 +52,8 @@ public class TeamEventTypeService : ITeamEventTypeService
         if (!await CanManageAsync(teamId, userId))
             return Result<TeamEventTypeDto>.Forbidden(ManageForbiddenMessage);
 
-        if (!Enum.TryParse<EventTypePreset>(preset, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed))
+        if (!Enum.TryParse<EventTypePreset>(preset, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed)
+            || !EventTypeCatalog.Get(parsed).Addable)
             return Result<TeamEventTypeDto>.NotFound("There's no premade event type with that name.");
 
         var types = await _typeRepository.GetByTeamAsync(teamId);
@@ -142,8 +140,8 @@ public class TeamEventTypeService : ITeamEventTypeService
     private async Task<Result<TeamEventTypeDto>> AddAsync(string userId, int teamId, TeamEventType type, List<TeamEventType>? existing = null)
     {
         existing ??= await _typeRepository.GetByTeamAsync(teamId);
-        if (existing.Count >= MaxTypesPerTeam)
-            return Result<TeamEventTypeDto>.Failure($"A team can have at most {MaxTypesPerTeam} event types.");
+        if (existing.Count >= TeamLimits.MaxEventTypes)
+            return Result<TeamEventTypeDto>.Failure($"A team can have at most {TeamLimits.MaxEventTypes} event types.");
         if (existing.Any(t => NamesMatch(t.Name, type.Name)))
             return Result<TeamEventTypeDto>.Failure(DuplicateNameMessage(type.Name));
 

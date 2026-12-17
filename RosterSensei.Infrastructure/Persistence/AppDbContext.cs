@@ -212,6 +212,12 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
             e.HasIndex(te => new { te.TeamId, te.StartTime });
 
+            // Hex SHA-256. Both databases let any number of rows share a NULL, so hand-made events don't clash.
+            e.Property(te => te.ImportKey)
+                .HasMaxLength(64);
+            e.HasIndex(te => new { te.TeamId, te.ImportKey })
+                .IsUnique();
+
             // A type can't be deleted while events still use it; the service moves them to "Other" first.
             e.HasOne(te => te.EventType)
                 .WithMany()

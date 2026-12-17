@@ -3,7 +3,8 @@ namespace RosterSensei.Domain.Entities;
 // The premade event types. A new team starts with the ones marked OnByDefault; the rest can be added later.
 public static class EventTypeCatalog
 {
-    public sealed record PresetInfo(EventTypePreset Preset, string Name, string Color, bool OnByDefault);
+    // Addable: shown in the list of premade types a team can add by hand.
+    public sealed record PresetInfo(EventTypePreset Preset, string Name, string Color, bool OnByDefault, bool Addable = true);
 
     public static readonly IReadOnlyList<PresetInfo> Presets =
     [
@@ -17,6 +18,7 @@ public static class EventTypeCatalog
         new(EventTypePreset.Warmup, "Warmup", "#F97316", false),
         new(EventTypePreset.Meet, "Meet", "#EC4899", false),
         new(EventTypePreset.Other, "Other", "#6E6468", true),
+        new(EventTypePreset.Imported, "Imported", "#84CC16", false, Addable: false),
     ];
 
     public static PresetInfo Get(EventTypePreset preset) => Presets.Single(p => p.Preset == preset);

@@ -46,6 +46,38 @@ public class TeamEventRepository : ITeamEventRepository
     public Task<int> CountAsync(int teamId) =>
         _context.TeamEvents.CountAsync(e => e.TeamId == teamId);
 
+    public async Task<EventImportOutcome> ImportAsync(int teamId, IReadOnlyList<TeamEvent> events, int maxEvents)
+    {
+        var keys = events.Select(e => e.ImportKey!).Distinct().ToList();
+        var known = (await _context.TeamEvents
+                .Where(e => e.TeamId == teamId && e.ImportKey != null && keys.Contains(e.ImportKey))
+                .Select(e => e.ImportKey!)
+                .ToListAsync())
+            .ToHashSet();
+
+        // Also drops repeats inside the batch itself.
+        var fresh = events.Where(e => known.Add(e.ImportKey!)).ToList();
+        if (fresh.Count == 0)
+            return new EventImportOutcome(0, events.Count, null, false);
+
+        var count = await CountAsync(teamId);
+        if (count + fresh.Count > maxEvents)
+            return new EventImportOutcome(0, 0, Math.Max(0, maxEvents - count), false);
+
+        _context.TeamEvents.AddRange(fresh);
+        try
+        {
+            await _context.SaveChangesAsync();
+            return new EventImportOutcome(fresh.Count, events.Count - fresh.Count, null, false);
+        }
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException && !ex.IsConnectionFailure())
+        {
+            // The unique ImportKey index (a simultaneous import of the same file) or the event type's foreign key.
+            _context.ChangeTracker.Clear();
+            return new EventImportOutcome(0, 0, null, true);
+        }
+    }
+
     public async Task<bool> EventTypeExistsAsync(int teamId, int typeId)
     {
         return await _context.TeamEventTypes.AnyAsync(t => t.Id == typeId && t.TeamId == teamId);

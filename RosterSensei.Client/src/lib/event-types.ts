@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { BookOpen, Circle, Clapperboard, ClipboardCheck, Coffee, Crosshair, Flame, Swords, Tag, Trophy, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, Circle, Clapperboard, ClipboardCheck, Coffee, Crosshair, Flame, Import, Swords, Tag, Trophy, Users, type LucideIcon } from 'lucide-react';
 import type { EventTypePreset, TeamEventType } from '../types';
 
 // Every premade type has its own icon as well as a colour, so types can be told apart without seeing colour.
@@ -15,6 +15,7 @@ const PRESET_ICONS: Record<EventTypePreset, LucideIcon> = {
     Warmup: Flame,
     Meet: Users,
     Other: Circle,
+    Imported: Import,
 };
 
 const iconFor = (type: Pick<TeamEventType, 'preset'>): LucideIcon =>
