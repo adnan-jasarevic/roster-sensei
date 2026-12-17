@@ -83,7 +83,7 @@ public class NotificationRepository : INotificationRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The unique (UserId, Key) index: it was already sent, by an earlier pass or another API instance.
             _context.ChangeTracker.Clear();
@@ -101,7 +101,7 @@ public class NotificationRepository : INotificationRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // Added by a simultaneous request: renew that one instead.
             _context.ChangeTracker.Clear();
@@ -149,7 +149,7 @@ public class NotificationRepository : INotificationRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The first reminder for this week, sent by someone else at the same moment.
             _context.ChangeTracker.Clear();

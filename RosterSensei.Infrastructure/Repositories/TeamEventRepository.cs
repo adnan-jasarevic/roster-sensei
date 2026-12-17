@@ -35,13 +35,16 @@ public class TeamEventRepository : ITeamEventRepository
             await _context.SaveChangesAsync();
             return teamEvent;
         }
-        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException)
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException && !ex.IsConnectionFailure())
         {
             // The foreign key to the event type failed: the type was removed after the service checked it.
             _context.ChangeTracker.Clear();
             return null;
         }
     }
+
+    public Task<int> CountAsync(int teamId) =>
+        _context.TeamEvents.CountAsync(e => e.TeamId == teamId);
 
     public async Task<bool> EventTypeExistsAsync(int teamId, int typeId)
     {
@@ -68,7 +71,7 @@ public class TeamEventRepository : ITeamEventRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The UPDATE matched no row (someone changed or deleted the event meanwhile), or the new
             // event type was removed after the service checked it.

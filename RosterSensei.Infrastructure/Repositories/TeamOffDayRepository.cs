@@ -23,6 +23,9 @@ public class TeamOffDayRepository : ITeamOffDayRepository
             .ToListAsync(cancellationToken);
     }
 
+    public Task<int> CountOtherDaysAsync(int teamId, DateOnly date) =>
+        _context.TeamOffDays.CountAsync(d => d.TeamId == teamId && d.Date != date);
+
     public async Task<bool> AddAsync(TeamOffDay offDay)
     {
         // Cheap check for the usual case; the unique index below still catches two requests at once.
@@ -35,7 +38,7 @@ public class TeamOffDayRepository : ITeamOffDayRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The unique (TeamId, Date) index: the day is already off.
             _context.ChangeTracker.Clear();

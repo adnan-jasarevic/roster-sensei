@@ -58,9 +58,15 @@ public class TeamOffDayService : ITeamOffDayService
 
         // Marking a day that's already off (twice in a row, or by two people at once) is not an error.
         // Events already on the day are left alone: they show as cancelled and come back if the day is unmarked.
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _offDayRepository.AddAsync(offDay));
+        // Marking a day that's already off still works at the limit, since it adds nothing.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+            await _offDayRepository.CountOtherDaysAsync(teamId, date) >= TeamLimits.MaxOffDays
+                ? (bool?)null
+                : await _offDayRepository.AddAsync(offDay));
         if (!write.Done)
             return ManagerWriteResults.Failure<TeamOffDayDto>(write.Outcome, ManageForbiddenMessage);
+        if (write.Value == null)
+            return Result<TeamOffDayDto>.Failure(TeamLimits.OffDaysFull);
         return Result<TeamOffDayDto>.SuccessResult(ToDto(offDay));
     }
 

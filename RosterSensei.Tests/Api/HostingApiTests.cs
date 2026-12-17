@@ -28,6 +28,15 @@ public class HostingApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Liveness_also_answers_under_api_for_the_web_app()
+    {
+        var response = await _api.CreateClient().GetAsync("/api/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
     public async Task Readiness_checks_the_database()
     {
         var response = await _api.CreateClient().GetAsync("/health/ready");

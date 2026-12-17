@@ -9,6 +9,8 @@ public interface ITeamEventRepository
     Task<TeamEvent?> GetByIdAsync(int teamId, int eventId);
     // Returns null when the save failed because the event's type was removed in the meantime.
     Task<TeamEvent?> AddAsync(TeamEvent teamEvent);
+
+    Task<int> CountAsync(int teamId);
     // Saves an edit made from expectedVersion and moves the event to the next version.
     // Returns false when the event was changed or deleted by another request in the meantime,
     // or its new type was removed.

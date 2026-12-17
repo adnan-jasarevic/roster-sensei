@@ -1,19 +1,21 @@
-﻿# Roster Sensei
+# Roster Sensei
 
 A web app for amateur Counter-Strike 2 teams to manage their roster, schedule matches and track results.
 
-> Work in progress. See [Roadmap](#roadmap) for what's next.
+**Live site: [roster-sensei.pages.dev](https://roster-sensei.pages.dev)**. Sign in with Steam, create a team and send your teammates an invite link.
+
+It's free to use and runs on free hosting, so the first visit after a quiet spell can take up to a minute while the server wakes up. The site shows a loading screen meanwhile.
 
 ## Features
 
-- **Accounts:** register and log in with email and password (JWT authentication).
-- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. After 5 wrong passwords in a row an account is locked for 15 minutes, and login, sign-up, Steam sign-in and invites are rate limited.
+- **Accounts:** sign in with Steam, nothing else. The first sign-in makes the account, with the Steam name as the starting display name (changeable on the Account page). No email or password is ever stored.
+- **Sessions:** you stay logged in for two weeks of use. The app holds a short-lived access token and swaps it for a new one in the background when it runs out, using a refresh cookie that page scripts can't read. Logging out ends the session on the server too. If a stolen refresh token is used, the whole session is ended. Steam sign-in and invite links are rate limited.
 - **Teams:** create up to 3 teams you own and switch between all the teams you're in.
 - **Roles:** every member is a Captain, Officer, Player or Coach. A team has one Captain and any number of Officers and Coaches, who have the same rights as the Captain: they invite players, record matches and manage the calendar. Coaches don't play, so they can't be put in a lineup and have no player statistics.
 - **Ownership:** each team has one Owner, who also has a role. Whoever creates a team is its Owner and Captain. Only the Owner manages roles, removes players, transfers ownership (only to an Officer or a Coach) and deletes the team.
 - **Leaving:** any member except the Owner can leave a team. The Owner transfers ownership or deletes the team first.
-- **Invites:** invite registered users by email. They accept or decline from the notification bell.
-- **Notifications:** the bell lists pending invites and reminders together, with one count of what's new. Opening a reminder marks it read and goes to the Availability page for that week; reminders can be marked read all at once or dismissed. Reminders about a team you left aren't shown.
+- **Invites:** a manager makes an invite link and sends it to the player any way they like (Discord, Steam chat...). The first person who opens it and signs in joins as a Player. A link works once and expires after 72 hours; unused links can be canceled from the Team roster. Only a hash of the link is stored, so it can't be shown again later.
+- **Notifications:** the bell lists reminders, with a count of what's new. Opening a reminder marks it read and goes to the Availability page for that week; reminders can be marked read all at once or dismissed. Reminders about a team you left aren't shown.
 - **Dashboard:** win rate, member count, recent results and upcoming matches for the selected team.
 - **Matches:** schedule or record matches with opponent, tournament, format (Bo1/Bo2/Bo3/Bo5), maps in play order, score and notes. Filter by upcoming, needs result or results. Any match can be edited later: a scheduled match whose time has passed shows "Needs result" with an **Add result** button, and results can be corrected or a match cancelled. If someone else saved the match after you opened it, your save is refused instead of overwriting theirs.
 - **Lineups:** the Owner, Captain, Officers and Coaches record who played each match from the Lineup dialog on the Matches page, with an optional free-text role and whether they played or sat on the bench. The match list shows each lineup.
@@ -30,7 +32,13 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 - **Availability (When2Play):** each member paints when they can play, When2Meet style, in half hours. A usual week repeats every week, and any date can be changed on its own and reset later. Times are saved in the member's time zone, so they stay put across daylight saving changes and teammates abroad see them at the right moment. The Team view is a heatmap of how many players are free, with who is free at each half hour and the week's lineup windows. Coaches can fill theirs in but don't count.
   - **Reminders:** every player (not coaches) who hasn't filled in the coming week gets a reminder in the notification bell from Friday noon in their own time zone. Filling in means a usual week with free time, or any changed day in that week. The Owner, Captain, Officers and Coaches can also remind the players missing the week shown on the Team view with **Remind players**, at most once every 12 hours per team and week; the button shows when the last reminder went out and who sent it.
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
-- **Steam:** link your Steam account on the Account page by signing in through Steam (OpenID), which proves the account is yours; Roster Sensei never sees the Steam password. The Team roster shows each member's Steam name and avatar and links to their profile. One Steam account can be linked to one user. Links pasted before Steam sign-in existed show as Unverified until the user signs in through Steam.
+- **Map pool:** every member rates each map's T and CT side from 1 to 10 (one decimal). Each player only edits their own column, and anyone can sort the table; the sort is kept in the browser. A member's ratings are removed when they leave the team.
+- **Feedback:** a small form (top bar on desktop, Account page on every screen size) sends a message of up to 1,000 characters straight to the site's admin, at most 5 an hour and 10 a day per user. The admin reads them on an inbox page nobody else can open; the admin is set by SteamID64 in configuration (`Feedback:AdminSteamId`), never in the code.
+- **Limits:** a team can hold up to 2,000 matches, 5,000 calendar events and 1,000 off days, far more than a real team uses, so one team can't fill the database for everyone. A signed-in user can make 60 changes a minute; saving availability and map pool ratings doesn't count.
+- **Waking up:** when the server has been asleep, a loading screen shows while it starts instead of a broken page, and requests that were waiting go through once it's up. If it doesn't come up within 3 minutes, the screen offers **Try again**.
+- **Your data:** the Account page downloads everything stored about you as a JSON file, and deletes your account. An Owner transfers ownership or deletes their teams first. A deleted account's match stats stay in its teams' history as "Deleted player", its unused invite links are canceled, and its access token stops working straight away. Nobody else can pick "Deleted player" as a display name. The privacy page at /privacy is open without signing in.
+- **Steam:** signing in through Steam (OpenID) proves the account is yours; Roster Sensei never sees the Steam password. One Steam account is one Roster Sensei account. The Team roster shows each member's Steam name and avatar and links to their profile. A sign-in can only be finished in the browser that started it (a short-lived cookie holds a key the server checks), so nobody can trick someone else into signing in as them.
+- **Changelog:** a Changelog page (sidebar, and the Account page on phones) lists what changed in each version, and the version is shown at the bottom of the sidebar. The first time someone opens the app after an update, a "What's new" popup shows that version's changes once. Versions follow semantic versioning: a fix bumps the last number, new features the middle one, and anything before 1.0.0 is a beta. A release is a new entry at the top of `RosterSensei.Client/src/lib/changelog.ts`; the app takes its version from there.
 
 ## Tech stack
 
@@ -40,6 +48,9 @@ A web app for amateur Counter-Strike 2 teams to manage their roster, schedule ma
 | Auth | ASP.NET Core Identity, JWT bearer tokens, rotating refresh tokens in an HttpOnly cookie |
 | Validation | FluentValidation, applied by a global action filter |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router 7, Axios |
+| Demo reader | Go ([demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang)) compiled to WebAssembly, run in a Web Worker |
+| Hosting | Cloudflare Pages (website and `/api` proxy), Render (API, Docker), Neon (PostgreSQL) |
+| Tests and CI | xUnit, Playwright, axe, GitHub Actions |
 
 ## Project structure
 
@@ -53,6 +64,7 @@ RosterSensei.Application       DTOs, services, validators, repository interfaces
 RosterSensei.Infrastructure    EF Core DbContext, migrations, repositories, Identity
 RosterSensei.Api               Controllers, validation filter, exception handler, startup
 RosterSensei.Client            React frontend
+RosterSensei.DemoReader        Go demo reader, built to WebAssembly for the browser
 RosterSensei.Tests             xUnit tests for the services and the HTTP API, run against an in-memory SQLite database
 ```
 
@@ -131,7 +143,7 @@ Everything here is set through configuration (environment variables like `Jwt__K
 - **Refresh cookie:** keep `RefreshTokens:CookieSameSite` at `Strict` when the frontend and the API share a site (`app.example.com` and `api.example.com`). If they're on different sites, set it to `None`; some browsers block such cookies, so the same site is the better choice.
 - **Behind the Cloudflare Pages proxy:** set `TrustedProxy:Secret` (see [Deploying](#deploying)).
 - **Behind another proxy:** set `ForwardedHeaders:Enabled` to true and list the proxy under `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges). Without that, rate limits and logs see the proxy's address instead of the user's, and the HTTPS redirect can't tell the original scheme.
-- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: login 10 a minute, sign-up 5 an hour, refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); starting a Steam sign-in 10 an hour and invites 30 a minute per user; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
+- **Rate limits:** set under `RateLimiting` in `appsettings.json`, each a number of requests per window: Steam sign-in 20 per 10 minutes (starting and finishing share the count, so that's 10 sign-ins), refresh and logout 30 a minute per IP address (IPv6 addresses count per /64); making and opening invite links 30 a minute per user; feedback 5 an hour per user; other changes by a signed-in user 60 a minute; and 600 a minute per IP address for everything else. A request over the limit gets 429 with a `Retry-After` header. The counts are kept in memory, so they reset when the API restarts and with several API instances each counts on its own.
 - **Health checks:** `GET /health` answers 200 while the API runs; `GET /health/ready` also checks the database and answers 503 when it can't be reached. Neither needs a token.
 - **Logs:** one line per request with method, path, status, time taken and user. Outside Development they're written to the console as JSON. Every request has a correlation ID: the caller's `X-Correlation-ID` header if it sends a sane one, otherwise a new one. It's returned in the same header, written with every log line of the request, and included in error responses as `correlationId`.
 - **Security headers:** every response has `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a Content Security Policy that allows nothing, since the API only returns JSON. Swagger UI in Development gets a looser one so it still works. These cover the API only; the frontend's host needs its own.
@@ -152,12 +164,27 @@ Render settings (environment variables on the service):
 | `TrustedProxy__Secret` | at least 32 random characters, the same as the `PROXY_SECRET` repository secret |
 | `PORT` | `8080` |
 | `Sentry__Dsn` | optional, the DSN of the API's Sentry project |
+| `Feedback__AdminSteamId` | SteamID64 of the account that reads feedback (optional; empty means nobody) |
 
 Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is fine for this app: it uses no session settings, advisory locks or SQL-level `PREPARE`. A small pool is enough, since one instance serves a small group, and idle connections close after a minute so Neon can scale to zero. Keep the Neon compute size fixed at 0.25 CU so the free compute hours last the month.
 
 The `Deploy` workflow (`.github/workflows/deploy.yml`) runs after CI passes on `master`, or by hand from the Actions tab. It builds the API image for `linux/amd64` and pushes it to GitHub Container Registry tagged with the commit, applies migrations to Neon with the image's `efbundle` (over the direct, non-pooled host), triggers Render's deploy hook with that image, then builds the website and uploads it with the proxy function to Cloudflare Pages. It reads the repository variables `PAGES_PROJECT` and `API_ORIGIN` and the secrets `DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `PROXY_SECRET`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and is skipped while `PAGES_PROJECT` isn't set. The `roster-sensei-api` package on GitHub is public so Render can pull it without credentials. Rolling back is running the workflow on an older commit; migrations only ever add, so an older API still runs on a newer schema.
 
 Crash reports go to Sentry (free plan) when a DSN is set: `Sentry__Dsn` on Render for the API, and the repository variable `SENTRY_DSN_WEB` for the website, which is baked in at build time and also added to the site's `connect-src`. Only errors are sent, no performance tracing or session replay. Reports carry no user, IP, cookies, headers, query strings or request bodies, and long IDs in website paths are masked. API reports are tagged with the request's correlation ID, so they can be matched with Render's logs. Without a DSN nothing is sent.
+#### Backups
+
+The `Database backup` workflow (`.github/workflows/database-backup.yml`) runs every night at 02:17 UTC, and by hand from the Actions tab. It runs `pg_dump` against Neon, encrypts the dump with GnuPG (AES-256) using the `BACKUP_PASSPHRASE` secret and keeps it as a workflow artifact for 90 days. The repository is public, so anyone signed in to GitHub can download the artifacts; they are only readable with the passphrase, which is also kept outside GitHub. One run takes a minute or two of Neon compute. GitHub turns off scheduled workflows after 60 days without a commit, so if the repository goes quiet, re-enable the workflow on the Actions tab.
+
+The `Database restore` workflow puts a backup back into the live database. Run it from the Actions tab with the backup's run ID (the number at the end of that run's address, or empty for the latest backup) and `RESTORE` typed in the confirm box. It first saves the current database as a `before-restore-...` artifact, then restores in one transaction, so a failed restore changes nothing.
+
+To restore on your own machine instead (needs `gpg` and the Postgres 17 client tools):
+
+```bash
+gpg -o backup.dump -d roster-sensei-db-<date>.dump.gpg          # asks for the passphrase
+pg_restore --clean --if-exists --no-owner --no-acl --single-transaction -d "<postgres:// URL>" backup.dump
+```
+
+Neon also keeps its own short history (a few hours on the free plan) for undoing a mistake made in the last moments.
 
 #### Self-hosting on one server
 
@@ -194,21 +221,15 @@ On a server, the `TrustedProxy` setting stays empty; Caddy plays that part with 
 
 ### Master tester tools (development only)
 
-A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends test invites and sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
+A master tester account gets a **Tester** button in the corner of every page. It creates a full team in one click (made-up players, matches with maps and lineups, calendar events, off days, availability and map pool ratings), fills any single section of the selected team, and sends sample availability reminders to the bell. Availability is only ever made up for the made-up players, never for the tester, so the heatmap and the calendar's free-time bands fill in without five real accounts. Each section can be filled with **Add**, which keeps what's there, or **Replace**, which clears it first. Replace only works on teams the tester owns.
 
-The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by email in user-secrets, never in the code:
+The tools are only switched on in Development (`MasterTester:Enabled` in `appsettings.Development.json`) and always off in every other environment. Testers are listed by SteamID64 in user-secrets, never in the code, and only count once they've signed in through Steam:
 
 ```bash
-dotnet user-secrets set "MasterTester:Emails:0" "<tester account email>" --project RosterSensei.Api
+dotnet user-secrets set "MasterTester:SteamIds:0" "<your SteamID64>" --project RosterSensei.Api
 ```
 
-The tester account's email also has to be confirmed. There are no confirmation emails yet, so a local tester account is confirmed in the database:
-
-```sql
-UPDATE "AspNetUsers" SET "EmailConfirmed" = true WHERE "Email" = '<tester account email>';
-```
-
-For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players use `@rostersensei.test` emails and have no password, so nobody can log in as them. That domain can't be used to register, and an older account on it that has a password is never used as a made-up player.
+For everyone else, the endpoints under `/api/master-tester` answer 404. Made-up players are found again by their `@rostersensei.test` emails (real accounts have no email) and have no password or verified Steam account, so nobody can sign in as them. An older account on that domain that has a password is never used as a made-up player.
 
 ## Tests and CI
 
@@ -224,7 +245,7 @@ To run the same tests on Postgres, set `TEST_POSTGRES` to a connection string wi
 TEST_POSTGRES="Host=localhost;Username=postgres;Password=<password>" dotnet test RosterSensei.Tests
 ```
 
-They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in and account linking, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check sign-up, login, the refresh cookie, logout, lockout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
+They cover team membership, invites, roles and permissions, ownership transfer, leaving and deleting teams, Steam sign-in, invite links, match lineups, availability reminders and notifications, and refresh token rotation and reuse. The tests in `RosterSensei.Tests/Api` also start the whole API in memory and call it over HTTP, to check Steam sign-in, the refresh cookie, logout, JWT validation, request validation, the status codes errors map to, rate limits, health checks, correlation IDs, security headers, and the Production HTTPS redirect and startup checks. Rate limits are off in these tests except in `RateLimitApiTests`, which switches them on with small limits.
 
 The frontend has browser tests (Playwright and axe) that run the production build against a mocked API, so they need no backend either:
 
@@ -236,11 +257,11 @@ npm run test:e2e
 
 They cover logging in, refreshing an expired session (one refresh for requests that fail together, and logging out when it's refused), the notification bell and reminding players, modal and menu focus, switching teams, loading, empty and error states, what each role can do, the Add Match request, and accessibility scans in both themes.
 
-GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on SQLite and on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build.
+GitHub Actions runs on every pull request and on every push to `master`: it builds the API and runs the tests on Postgres, rebuilds the demo reader and checks it matches the committed file, then lints and builds the frontend and runs its browser tests, and checks that both Docker images build. On pull requests each of these only runs when its own files changed; pushes to `master` run all of them.
 
 ### Demo reader
 
-Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program built on [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) and compiled to WebAssembly. It reads the file piece by piece in a Web Worker, so even a big demo uses little memory. The build lives in `RosterSensei.Client/public/demo-reader`; after changing the Go code or updating demoinfocs-golang, rebuild it (needs the Go version in `go.mod`) and bump `DEMO_PARSER_VERSION` in `src/lib/demo-reader.ts`:
+Demos are read in the browser by `RosterSensei.DemoReader`, a small Go program built on [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) and compiled to WebAssembly. It runs in a Web Worker and only parses what the scoreboard needs: the start of the demo and everything after its last full snapshot (GOTV writes one about every minute), so a 400 MB demo takes a few seconds. The worker unpacks .gz and .zip with the browser's own decompression and computes the SHA-256 fingerprint with [hash-wasm](https://github.com/Daninet/hash-wasm) (`sha256.umd.min.js`, v4.13.0). A demo whose last part doesn't hold the damage numbers is read again in full. The build lives in `RosterSensei.Client/public/demo-reader`; after changing the Go code or updating demoinfocs-golang, rebuild it (needs the Go version in `go.mod`) and bump `DEMO_PARSER_VERSION` in `src/lib/demo-reader.ts`:
 
 ```bash
 ./RosterSensei.DemoReader/build.sh

@@ -1,7 +1,7 @@
 ﻿import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, Map as MapIcon, Swords, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, ScrollText, Map as MapIcon, Swords, UserRound, Users, type LucideIcon } from 'lucide-react';
 import api, { logOut } from '../services/api';
 import { useResource } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
@@ -11,6 +11,8 @@ import { type LayoutContext } from './layout-context';
 import TopNavigation from './top-navigation';
 import { PageSkeleton } from './page-skeletons';
 import MasterTesterPanel from './master-tester-panel';
+import WhatsNewModal from './whats-new-modal';
+import { VERSION_LABEL } from '../lib/changelog';
 
 // `shortLabel` is for the bottom tabs on phones and tablets: seven tabs leave each about 47px on a 360px phone.
 const NAV_ITEMS: { to: string; label: string; shortLabel?: string; icon: LucideIcon }[] = [
@@ -90,7 +92,7 @@ export default function AppLayout() {
         navigate('/login');
     };
 
-    const currentPage = pathname.startsWith('/account') ? 'Account' : NAV_ITEMS.find(item => pathname.startsWith(item.to))?.label;
+    const currentPage = pathname.startsWith('/account') ? 'Account' : pathname.startsWith('/changelog') ? 'Changelog' : NAV_ITEMS.find(item => pathname.startsWith(item.to))?.label;
 
     return (
         <div className="flex h-dvh overflow-hidden bg-canvas text-fg">
@@ -119,9 +121,13 @@ export default function AppLayout() {
                     <NavLink to="/account" className={({ isActive }) => cx('flex h-11 w-full items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors', isActive ? 'bg-hover text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg')}>
                         <UserRound className="size-5" aria-hidden="true" /> Account
                     </NavLink>
+                    <NavLink to="/changelog" className={({ isActive }) => cx('flex h-11 w-full items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors', isActive ? 'bg-hover text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg')}>
+                        <ScrollText className="size-5" aria-hidden="true" /> Changelog
+                    </NavLink>
                     <button type="button" onClick={handleLogout} className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-sm font-semibold text-fg-muted transition-colors hover:bg-hover hover:text-fg">
                         <LogOut className="size-5" aria-hidden="true" /> Log out
                     </button>
+                    <p className="px-3 pt-2 text-xs text-fg-subtle tabular-nums">Version {VERSION_LABEL}</p>
                 </div>
             </aside>
 
@@ -130,7 +136,6 @@ export default function AppLayout() {
                     teams={teams ?? []}
                     selectedTeam={selectedTeam}
                     onSelectTeam={selectTeam}
-                    onInviteAccepted={reloadTeams}
                     onLogout={handleLogout}
                     refreshKey={dataVersion}
                 />
@@ -158,6 +163,8 @@ export default function AppLayout() {
                     ))}
                 </nav>
             </div>
+
+            <WhatsNewModal />
 
             {/* Renders nothing unless the API says this user is a master tester. */}
             <MasterTesterPanel selectedTeam={selectedTeam} onTeamCreated={handleTestTeamCreated} onDataChanged={handleTestDataChanged} />

@@ -24,6 +24,9 @@ public class MatchRepository : IMatchRepository
         return match;
     }
 
+    public Task<int> CountAsync(int teamId) =>
+        _context.Matches.CountAsync(m => m.TeamId == teamId);
+
     public async Task<Match?> GetForEditAsync(int teamId, int matchId)
     {
         return await _context.Matches
@@ -46,7 +49,7 @@ public class MatchRepository : IMatchRepository
             await _context.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
         {
             // The UPDATE matched no row: someone changed or removed the match meanwhile. Includes a
             // lineup player added twice at once (refused by the unique index); nothing was saved.
@@ -68,7 +71,10 @@ public class MatchRepository : IMatchRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<LineupWriteOutcome> ReplaceLineupAsync(int teamId, int matchId, List<MatchParticipation> lineup, bool requireFinished = false)
+    public Task<LineupWriteOutcome> ReplaceLineupAsync(int teamId, int matchId, List<MatchParticipation> lineup, bool requireFinished = false) =>
+        _context.RunWithRetriesAsync(() => ReplaceLineupOnceAsync(teamId, matchId, lineup, requireFinished));
+
+    private async Task<LineupWriteOutcome> ReplaceLineupOnceAsync(int teamId, int matchId, List<MatchParticipation> lineup, bool requireFinished)
     {
         // Joins a manager write's transaction when there is one.
         await using var transaction = await _context.Database.BeginOrJoinTransactionAsync();
@@ -120,7 +126,7 @@ public class MatchRepository : IMatchRepository
             return LineupWriteOutcome.Done;
         }
         // A duplicate player (refused by the unique index), a deadlock or a serialization failure: nothing was saved.
-        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             _context.ChangeTracker.Clear();
             return LineupWriteOutcome.Conflict;

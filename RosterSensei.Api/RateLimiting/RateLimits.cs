@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
@@ -13,21 +13,21 @@ namespace RosterSensei.Api.RateLimiting;
 // counts on its own.
 public static class RateLimits
 {
-    // Per IP.
-    public const string Login = "login";
-    public const string Register = "register";
+    // Per IP. Starting and finishing a Steam sign-in share one count, so one sign-in uses two.
+    public const string SignIn = "signIn";
     public const string Refresh = "refresh";
     // Per signed-in user (per IP when there is none).
-    public const string Steam = "steam";
     public const string Invites = "invites";
+    public const string AccountData = "accountData";
+    public const string Feedback = "feedback";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
-        (Login, false, 10, 60),
-        (Register, false, 5, 3600),
+        (SignIn, false, 20, 600),
         (Refresh, false, 30, 60),
-        (Steam, true, 10, 3600),
         (Invites, true, 30, 60),
+        (AccountData, true, 10, 3600),
+        (Feedback, true, 5, 3600),
     ];
 
     public static IServiceCollection AddRosterSenseiRateLimits(this IServiceCollection services, IConfiguration configuration)
@@ -49,7 +49,11 @@ public static class RateLimits
                     : context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName is { } name
                         && segments.TryGetValue(name, out var segment) ? segment
                     : null;
-                var problem = ProblemResponses.TooManyRequests(context.HttpContext, retryAfter);
+                var reason = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>() == null
+                    && ChangeLimitKey(context.HttpContext) != null
+                    ? "You're making changes too quickly."
+                    : "Too many attempts.";
+                var problem = ProblemResponses.TooManyRequests(context.HttpContext, retryAfter, reason);
                 await context.HttpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
             };
 
@@ -64,14 +68,25 @@ public static class RateLimits
                     : RateLimitPartition.GetNoLimiter(string.Empty));
             }
 
-            // A generous ceiling per IP on everything else, so one client can't flood the API.
+            // A generous ceiling per IP on everything else, so one client can't flood the API, and a limit per
+            // signed-in user on changes, so one account can't fill the database with a script.
             if (enabled)
             {
                 var global = section.GetSection("Global");
                 var permits = global.GetValue("PermitLimit", 600);
                 var window = TimeSpan.FromSeconds(global.GetValue("WindowSeconds", 60));
-                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                var perIp = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                     RateLimitPartition.GetFixedWindowLimiter(Ip(context), _ => Window(permits, window)));
+
+                var changes = section.GetSection("Changes");
+                var changePermits = changes.GetValue("PermitLimit", 60);
+                var changeWindow = TimeSpan.FromSeconds(changes.GetValue("WindowSeconds", 60));
+                var perUser = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    ChangeLimitKey(context) is { } key
+                        ? RateLimitPartition.GetFixedWindowLimiter(key, _ => Window(changePermits, changeWindow))
+                        : RateLimitPartition.GetNoLimiter(string.Empty));
+
+                options.GlobalLimiter = PartitionedRateLimiter.CreateChained(perIp, perUser);
             }
         });
         return services;
@@ -119,6 +134,18 @@ public static class RateLimits
         }
 
         return "ip:" + address;
+    }
+
+    // Changes (anything but reads) by a signed-in user count towards the change limit, except on endpoints
+    // marked [SkipChangeLimit], which only overwrite a fixed amount of the user's own data.
+    internal static string? ChangeLimitKey(HttpContext context)
+    {
+        var method = context.Request.Method;
+        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
+            return null;
+        if (context.GetEndpoint()?.Metadata.GetMetadata<SkipChangeLimitAttribute>() != null)
+            return null;
+        return context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId ? "changes:" + userId : null;
     }
 
     private static string UserOrIp(HttpContext context) =>
