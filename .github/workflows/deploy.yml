@@ -48,13 +48,13 @@ jobs:
       API_IMAGE: ghcr.io/adnan-jasarevic/roster-sensei-api
       PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHA }}
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -93,7 +93,7 @@ jobs:
           curl -fsS -X POST "$HOOK&imgURL=$image" > /dev/null
           echo "Render is deploying $API_IMAGE:$SHA."
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -111,6 +111,12 @@ jobs:
           npx vite build
           node ../deploy/cloudflare/headers.mjs dist
 
+      # The version is fixed by the package-lock.json there. Separate from the upload, so install scripts
+      # never see the secrets.
+      - name: Install wrangler
+        working-directory: deploy/cloudflare
+        run: npm ci
+
       # Run from deploy/cloudflare so wrangler picks up the functions/ folder with the /api proxy.
       - name: Upload to Cloudflare Pages
         working-directory: deploy/cloudflare
@@ -121,12 +127,12 @@ jobs:
           PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
         run: |
           # Creates the project on the first deploy; later runs find it already there.
-          npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch master 2>/dev/null || true
+          npx wrangler pages project create "$PAGES_PROJECT" --production-branch master 2>/dev/null || true
           if [ -n "$API_ORIGIN" ] && [ -n "$PROXY_SECRET" ]; then
-            printf '%s' "$API_ORIGIN" | npx --yes wrangler@4 pages secret put API_ORIGIN --project-name "$PAGES_PROJECT"
-            printf '%s' "$PROXY_SECRET" | npx --yes wrangler@4 pages secret put PROXY_SECRET --project-name "$PAGES_PROJECT"
+            printf '%s' "$API_ORIGIN" | npx wrangler pages secret put API_ORIGIN --project-name "$PAGES_PROJECT"
+            printf '%s' "$PROXY_SECRET" | npx wrangler pages secret put PROXY_SECRET --project-name "$PAGES_PROJECT"
           else
             echo "::warning::API_ORIGIN or PROXY_SECRET isn't set, so the site can't reach the API yet."
           fi
-          npx --yes wrangler@4 pages deploy ../../RosterSensei.Client/dist \
+          npx wrangler pages deploy ../../RosterSensei.Client/dist \
             --project-name "$PAGES_PROJECT" --branch master --commit-hash "$SHA"
