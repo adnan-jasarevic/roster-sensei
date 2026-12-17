@@ -1,0 +1,17 @@
+version: 2
+
+updates:
+  # The commit hashes the workflows use.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Wrangler, which uploads the website to Cloudflare Pages.
+  - package-ecosystem: npm
+    directory: /deploy/cloudflare
+    schedule:
+      interval: weekly
