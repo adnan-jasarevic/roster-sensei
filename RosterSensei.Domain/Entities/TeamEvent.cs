@@ -22,6 +22,15 @@ public class TeamEvent
     // which occurrence it is). Unique per team, so importing the same file again skips what's already here.
     public string? ImportKey { get; set; }
 
+    // Set while the event is kept in sync with a linked calendar. Such an event follows the original and
+    // can't be edited here. Removing the link either deletes its events or keeps them as normal events.
+    public int? FeedId { get; set; }
+    public TeamCalendarFeed? Feed { get; set; }
+
+    // The scheduled match a linked calendar's event added to the Matches page, if it did.
+    public int? MatchId { get; set; }
+    public Match? Match { get; set; }
+
     public string CreatedByUserId { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

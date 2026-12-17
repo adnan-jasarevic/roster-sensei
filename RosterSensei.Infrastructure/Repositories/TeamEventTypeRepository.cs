@@ -116,6 +116,10 @@ public class TeamEventTypeRepository : ITeamEventTypeRepository
                     .SetProperty(e => e.EventTypeId, otherId.Value)
                     .SetProperty(e => e.Version, e => e.Version + 1));
 
+            await _context.TeamCalendarFeeds
+                .Where(f => f.TeamId == teamId && types.Any(t => t.Id == f.EventTypeId))
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.EventTypeId, otherId.Value));
+
             var deleted = await types.ExecuteDeleteAsync();
 
             if (transaction != null)

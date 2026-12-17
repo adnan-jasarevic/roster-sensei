@@ -251,10 +251,10 @@ public class CalendarImportTests : IDisposable
     [Fact]
     public void Import_keys_are_a_fixed_length_whatever_the_id()
     {
-        Assert.Equal(64, Application.Services.CalendarImportService.ImportKeyFor(new string('x', 1000)).Length);
+        Assert.Equal(64, CalendarImportKeys.ForImport(new string('x', 1000)).Length);
         Assert.NotEqual(
-            Application.Services.CalendarImportService.ImportKeyFor("a|2025-03-03T18:00:00Z"),
-            Application.Services.CalendarImportService.ImportKeyFor("a|2025-03-10T18:00:00Z"));
+            CalendarImportKeys.ForImport("a|2025-03-03T18:00:00Z"),
+            CalendarImportKeys.ForImport("a|2025-03-10T18:00:00Z"));
     }
 
     private static ImportCalendarEventsDto Batch(params EventRecord[] events) => new()

@@ -136,6 +136,16 @@ public sealed class TestDatabase : IDisposable
         return new CalendarImportService(new TeamEventRepository(context), new TeamEventTypeRepository(context), Teams(context));
     }
 
+    public FakeCalendarFetcher CalendarFetcher { get; } = new();
+
+    public CalendarFeedService CalendarFeedService()
+    {
+        var context = CreateContext();
+        var import = new CalendarImportService(new TeamEventRepository(context), new TeamEventTypeRepository(context), Teams(context));
+        return new CalendarFeedService(new CalendarFeedRepository(context), new TeamEventRepository(context), Teams(context),
+            CalendarFetcher, new RosterSensei.Infrastructure.Calendars.IcsCalendarReader(), new FakeLinkProtector(), import, Time);
+    }
+
     public TeamOffDayService OffDayService()
     {
         var context = CreateContext();

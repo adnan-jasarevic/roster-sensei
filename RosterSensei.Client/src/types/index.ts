@@ -417,6 +417,27 @@ export interface CalendarImportResult {
     eventTypeName: string;
 }
 
+/** A calendar kept in sync through its link. The link itself never comes back from the API. */
+export interface CalendarFeed {
+    id: number;
+    name: string;
+    /** The link's host, such as pracc.com. */
+    urlHint: string;
+    eventTypeId: number;
+    createMatches: boolean;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+}
+
+export interface SaveCalendarFeedRequest {
+    name: string;
+    /** Required when linking; left out when editing keeps the current link. */
+    url?: string;
+    eventTypeId: number;
+    createMatches: boolean;
+    timeZone: string;
+}
+
 export interface SaveEventTypeRequest {
     name: string;
     color: string;
@@ -473,6 +494,8 @@ export interface TeamEvent {
     eventTypeId: number;
     /** Goes up on every edit; sent back when saving so a newer edit isn't overwritten. */
     version: number;
+    /** Set while the event is kept in sync with a linked calendar; it can only be changed there. */
+    feedId?: number | null;
 }
 
 export interface SaveTeamEventRequest {

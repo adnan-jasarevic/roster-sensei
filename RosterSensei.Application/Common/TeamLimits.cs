@@ -9,6 +9,8 @@ public static class TeamLimits
     public const int MaxOffDays = 1_000;
     // Plenty for a calendar legend, and keeps the event form's type picker usable.
     public const int MaxEventTypes = 30;
+    // Linked calendars kept in sync. Each one is fetched from outside, so keep it to a handful.
+    public const int MaxCalendarFeeds = 5;
 
     public static readonly string MatchesFull =
         $"This team has reached the limit of {MaxMatches:N0} matches.";

@@ -21,6 +21,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<TeamEvent> TeamEvents { get; set; }
     public DbSet<TeamEventType> TeamEventTypes { get; set; }
     public DbSet<TeamOffDay> TeamOffDays { get; set; }
+    public DbSet<TeamCalendarFeed> TeamCalendarFeeds { get; set; }
     public DbSet<MapRating> MapRatings { get; set; }
     public DbSet<SteamSignInState> SteamSignInStates { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
@@ -218,6 +219,18 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
             e.HasIndex(te => new { te.TeamId, te.ImportKey })
                 .IsUnique();
 
+            // Removing a link with "keep its events" just clears this.
+            e.HasOne(te => te.Feed)
+                .WithMany()
+                .HasForeignKey(te => te.FeedId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // A deleted match leaves its calendar event in place.
+            e.HasOne(te => te.Match)
+                .WithMany()
+                .HasForeignKey(te => te.MatchId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             // A type can't be deleted while events still use it; the service moves them to "Other" first.
             e.HasOne(te => te.EventType)
                 .WithMany()
@@ -254,6 +267,29 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
             type.HasIndex(t => new { t.TeamId, t.Name })
                 .IsUnique();
+        });
+
+        builder.Entity<TeamCalendarFeed>(feed =>
+        {
+            feed.HasOne(f => f.Team)
+                .WithMany()
+                .HasForeignKey(f => f.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Like events, a link moves to "Other" before its type is removed.
+            feed.HasOne(f => f.EventType)
+                .WithMany()
+                .HasForeignKey(f => f.EventTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            feed.Property(f => f.Name).IsRequired().HasMaxLength(50);
+            feed.Property(f => f.ProtectedUrl).IsRequired().HasMaxLength(4000);
+            feed.Property(f => f.UrlHint).IsRequired().HasMaxLength(255);
+            feed.Property(f => f.TimeZone).IsRequired().HasMaxLength(64);
+            feed.Property(f => f.LastError).HasMaxLength(300);
+            feed.Property(f => f.CreatedByUserId).IsRequired().HasMaxLength(450);
+
+            feed.HasIndex(f => f.TeamId);
         });
 
         builder.Entity<TeamOffDay>(day =>

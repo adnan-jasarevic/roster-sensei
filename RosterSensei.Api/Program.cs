@@ -10,6 +10,7 @@ using RosterSensei.Api.Health;
 using RosterSensei.Api.Hosting;
 using RosterSensei.Api.Middleware;
 using RosterSensei.Api.RateLimiting;
+using RosterSensei.Infrastructure.Calendars;
 using FluentValidation;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -172,6 +173,16 @@ builder.Services.AddSingleton<IDemoImportSwitch, RosterSensei.Infrastructure.Ser
 builder.Services.AddScoped<ITeamEventRepository, TeamEventRepository>();
 builder.Services.AddScoped<ITeamEventService, TeamEventService>();
 builder.Services.AddScoped<ICalendarImportService, CalendarImportService>();
+builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
+builder.Services.AddScoped<ICalendarFeedRepository, CalendarFeedRepository>();
+builder.Services.AddSingleton<ICalendarReader, IcsCalendarReader>();
+builder.Services.AddSingleton<ICalendarLinkProtector, CalendarLinkProtector>();
+builder.Services.AddSingleton<ICalendarFetcher, CalendarFetcher>();
+// Pooled through the factory, so connections are reused and released instead of piling up. No request
+// logging: the default logs each request's full address, and a calendar link is a secret.
+builder.Services.AddHttpClient(CalendarFetcher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(CalendarFetcher.CreateHandler)
+    .RemoveAllLoggers();
 builder.Services.AddScoped<ITeamEventTypeRepository, TeamEventTypeRepository>();
 builder.Services.AddScoped<ITeamEventTypeService, TeamEventTypeService>();
 builder.Services.AddScoped<ITeamOffDayRepository, TeamOffDayRepository>();

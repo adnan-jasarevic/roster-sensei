@@ -18,6 +18,8 @@ interface EventModalProps {
     types: TeamEventType[];
     // True when the event sits on an off day, which makes it cancelled.
     onOffDay?: boolean;
+    // The linked calendar the event follows. It can only be changed there, so the dialog is read-only.
+    syncedFrom?: string;
     canManage: boolean;
     onClose: () => void;
     onSaved: () => void;
@@ -33,7 +35,7 @@ const toInputValue = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
 const defaultTypeId = (types: TeamEventType[]) =>
     (types.find(t => t.preset === 'Pracc') ?? pickableTypes(types)[0] ?? otherTypeOf(types))?.id ?? 0;
 
-export default function EventModal({ teamId, event, initialStart, initialEnd, types, onOffDay = false, canManage, onClose, onSaved, onMarkOffDay }: EventModalProps) {
+export default function EventModal({ teamId, event, initialStart, initialEnd, types, onOffDay = false, syncedFrom, canManage, onClose, onSaved, onMarkOffDay }: EventModalProps) {
     const [title, setTitle] = useState(event?.title ?? '');
     const [description, setDescription] = useState(event?.description ?? '');
     // An event whose type was removed a moment ago is under Other by now.
@@ -55,7 +57,7 @@ export default function EventModal({ teamId, event, initialStart, initialEnd, ty
     const offDay = useAction();
     const isBusy = save.isRunning || remove.isRunning || offDay.isRunning;
 
-    const readOnly = !canManage;
+    const readOnly = !canManage || Boolean(syncedFrom);
     const selectedType = types.find(t => t.id === eventTypeId);
     const startError = showFieldErrors && !start ? 'Pick a start time.' : undefined;
     const endError = showFieldErrors && !end
@@ -175,6 +177,11 @@ export default function EventModal({ teamId, event, initialStart, initialEnd, ty
         >
             <form id="event-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
                 {error && <Alert tone="danger">{error}</Alert>}
+                {syncedFrom && (
+                    <Alert tone="info">
+                        This event comes from the linked calendar {syncedFrom} and follows it. Change it there; changes show up here within 15 minutes.
+                    </Alert>
+                )}
                 {onOffDay && (
                     <Alert tone="warning">
                         This day is an off day, so the event is cancelled. It comes back if the day stops being an off day.

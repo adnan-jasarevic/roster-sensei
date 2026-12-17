@@ -117,10 +117,16 @@ async function openImport(page: Page) {
     return page.getByRole('dialog', { name: 'Import a calendar' });
 }
 
+async function openOneTimeImport(page: Page) {
+    const dialog = await openImport(page);
+    await dialog.getByRole('button', { name: /One-time import/ }).click();
+    return dialog;
+}
+
 test.describe('calendar import', () => {
     test('a Google Calendar export is read, the picked calendar is copied, and a second import adds nothing twice', async ({ page, api }) => {
         await api.install(page);
-        const dialog = await openImport(page);
+        const dialog = await openOneTimeImport(page);
         const exportZip = zip({
             'Team_abc@group.calendar.google.com.ics': TEAM_CALENDAR,
             'me@gmail.com.ics': PERSONAL_CALENDAR,
@@ -153,7 +159,7 @@ test.describe('calendar import', () => {
         await expect(page.getByRole('list', { name: 'Event types' }).getByText('Imported')).toBeVisible();
         await expect(page.locator('.rbc-calendar').getByText('VOD review')).toBeVisible();
 
-        const again = await openImport(page);
+        const again = await openOneTimeImport(page);
         await again.getByLabel('Calendar file').setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer: exportZip });
         await again.getByRole('checkbox', { name: /Team/ }).check();
         await again.getByRole('checkbox', { name: /Personal/ }).check();
@@ -163,7 +169,7 @@ test.describe('calendar import', () => {
 
     test('a big calendar is sent in batches of 500', async ({ page, api }) => {
         await api.install(page);
-        const dialog = await openImport(page);
+        const dialog = await openOneTimeImport(page);
         const daily = calendar('Daily', `BEGIN:VEVENT
 DTSTART:20250101T170000Z
 DTEND:20250101T180000Z
@@ -181,11 +187,53 @@ END:VEVENT`);
 
     test('a file that is not a calendar says so', async ({ page, api }) => {
         await api.install(page);
-        const dialog = await openImport(page);
+        const dialog = await openOneTimeImport(page);
 
         await dialog.getByLabel('Calendar file').setInputFiles({ name: 'notes.ics', mimeType: 'text/calendar', buffer: Buffer.from('hello there') });
 
         await expect(dialog.getByRole('alert')).toContainText("isn't a calendar file");
         await expect(dialog.getByRole('button', { name: 'Choose calendar file' })).toBeVisible();
+    });
+
+    test('a Pracc calendar is linked to keep in sync, its events are read-only, and unlinking can keep them', async ({ page, api }) => {
+        const link = 'https://pracc.example.com/api/matches/abc/calendar.ics';
+        api.linkedCalendars.set(link, [{ title: 'Scrim vs Tokyo Ronin', startTime: '2026-11-12T18:00:00Z', endTime: '2026-11-12T20:00:00Z' }]);
+        await api.install(page);
+        const dialog = await openImport(page);
+
+        await dialog.getByRole('button', { name: /Keep in sync/ }).click();
+        const form = page.getByRole('dialog', { name: 'Keep a calendar in sync' });
+        await form.getByLabel(/^Calendar link/).fill(link);
+        await form.getByRole('checkbox', { name: /Also add each upcoming event as a scrim/ }).check();
+        await form.getByRole('button', { name: 'Link calendar' }).click();
+
+        // Back on the first screen, with the link listed.
+        await expect(dialog.getByRole('heading', { name: 'Linked calendars' })).toBeVisible();
+        await expect(dialog.getByText('pracc.example.com')).toBeVisible();
+        const [request] = api.requestsTo('POST', /^\/teams\/1\/calendar-feeds$/);
+        expect(request.body).toMatchObject({ url: link, name: 'Linked calendar', eventTypeId: 1, createMatches: true, timeZone: 'Europe/Sarajevo' });
+
+        await dialog.getByRole('button', { name: 'Done' }).click();
+        await page.locator('.rbc-calendar').getByText('Scrim vs Tokyo Ronin').click();
+        const event = page.getByRole('dialog', { name: 'Event' });
+        await expect(event.getByText(/comes from the linked calendar Linked calendar/)).toBeVisible();
+        await expect(event.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(event).toBeHidden();
+
+        const again = await openImport(page);
+        await again.getByRole('button', { name: 'Unlink Linked calendar' }).click();
+        const confirm = page.getByRole('dialog', { name: 'Unlink Linked calendar?' });
+        await confirm.getByRole('button', { name: 'Unlink' }).click();
+        await expect(confirm).toBeHidden();
+        expect(api.requestsTo('DELETE', /calendar-feeds\/\d+\?keepEvents=true$/)).toHaveLength(1);
+    });
+
+    test('the calendar asks for a sync of linked calendars when it opens', async ({ page, api }) => {
+        await api.install(page);
+        await page.clock.setFixedTime(NOW);
+        await page.goto('/calendar');
+        await expect(page.locator('.rbc-calendar')).toBeVisible();
+        await expect.poll(() => api.requestsTo('POST', /^\/teams\/1\/calendar-feeds\/sync$/).length).toBeGreaterThan(0);
     });
 });

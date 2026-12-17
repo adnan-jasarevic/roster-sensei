@@ -11,6 +11,8 @@ public class TeamEventDto
     public DateTime EndTime { get; set; }
     public int EventTypeId { get; set; }
     public int Version { get; set; }
+    // The linked calendar this event is kept in sync with. Such an event can only be changed in that calendar.
+    public int? FeedId { get; set; }
 }
 
 // Used for both creating and editing an event.

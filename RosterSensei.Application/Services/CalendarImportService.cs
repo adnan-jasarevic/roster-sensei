@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
@@ -116,12 +114,8 @@ public class CalendarImportService : ICalendarImportService
         Description = string.IsNullOrWhiteSpace(e.Description) ? null : e.Description.Trim(),
         StartTime = e.StartTime.ToUniversalTime(),
         EndTime = e.EndTime.ToUniversalTime(),
-        ImportKey = ImportKeyFor(e.SourceId)
+        ImportKey = CalendarImportKeys.ForImport(e.SourceId)
     };
-
-    // Fixed length whatever the file put in its UIDs.
-    public static string ImportKeyFor(string sourceId) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sourceId)));
 
     private static string FullMessage(int roomLeft) => roomLeft == 0
         ? TeamLimits.EventsFull
