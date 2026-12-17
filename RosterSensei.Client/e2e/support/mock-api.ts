@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from '@playwright/test';
 import type { Account, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats } from '../../src/types';
+import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
@@ -241,7 +242,7 @@ export class MockApi {
         return this.requests.filter(r => r.method === method && pattern.test(r.path));
     }
 
-    async install(page: Page, { signedIn = true } = {}) {
+    async install(page: Page, { signedIn = true, showWhatsNew = false } = {}) {
         await page.route(/\/api\//, route => this.route(route));
         if (signedIn) {
             // Only on the first page load, so a test can still see the app remove the token.
@@ -250,6 +251,12 @@ export class MockApi {
                 sessionStorage.setItem('e2e-signed-in', '1');
                 localStorage.setItem('jwt_token', 'test-token');
             });
+        }
+        if (!showWhatsNew) {
+            // Most tests aren't about the "What's new" popup, so it starts as already seen.
+            await page.addInitScript(version => {
+                if (!localStorage.getItem('rs-seen-version')) localStorage.setItem('rs-seen-version', version);
+            }, APP_VERSION);
         }
     }
 

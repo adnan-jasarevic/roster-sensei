@@ -7,6 +7,7 @@ import Matches from './pages/matches';
 import Account from './pages/account';
 import Join from './pages/join';
 import Privacy from './pages/privacy';
+import Changelog from './pages/changelog';
 import PrivateRoute, { SignedOutRoute } from './components/private-route';
 import MapPool from './pages/map-pool';
 import AppLayout from './components/app-layout';
@@ -54,6 +55,7 @@ function App() {
                         <Route path="/account" element={<Account />} />
                         <Route path="/join/:token" element={<Join />} />
                         <Route path="/feedback" element={<FeedbackInbox />} />
+                        <Route path="/changelog" element={<Changelog />} />
 
                         {/* fallback */}
                         <Route path="*" element={<Navigate to="/dashboard" replace />} />
