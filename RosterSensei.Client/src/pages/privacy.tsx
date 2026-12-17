@@ -5,7 +5,7 @@ import { Logo } from '../components/brand/logo';
 import { isSignedIn } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
-const LAST_UPDATED = '10 December 2026';
+const LAST_UPDATED = '17 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -82,6 +82,7 @@ export default function Privacy() {
                         <li><strong className="text-fg">Neon</strong> hosts the database, in Frankfurt, Germany.</li>
                         <li><strong className="text-fg">Cloudflare</strong> delivers the website through its worldwide network.</li>
                         <li><strong className="text-fg">GitHub</strong> stores encrypted database backups.</li>
+                        <li><strong className="text-fg">Sentry</strong> receives crash reports when something breaks. They contain the error and the page or request it happened on, but not your name, IP address, cookies or anything you typed.</li>
                         <li><strong className="text-fg">Steam (Valve)</strong> confirms who you are when you sign in. Roster Sensei never sees your Steam password.</li>
                     </ul>
                     <p>Some of these companies are based in the United States and use the EU's standard contractual clauses or the EU-US Data Privacy Framework for transfers.</p>
@@ -91,7 +92,7 @@ export default function Privacy() {
                     <p>
                         Your data is kept while you have an account. When you delete your account, your personal data is removed straight away.
                         Match stats you were part of stay in your teams' history, shown as "Deleted player" and no longer linked to you or your Steam account.
-                        Encrypted backups roll over and are gone within 90 days. Server logs are kept for a few days.
+                        Encrypted backups roll over and are gone within 90 days. Server logs are kept for a few days, and crash reports for 30 days.
                     </p>
                 </Section>
 
