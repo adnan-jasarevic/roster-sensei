@@ -39,4 +39,5 @@ public interface IMatchRepository
 
     // Played maps of finished matches, grouped by map in the database. WinRatePercentage is left at 0.
     Task<List<MapStatsDto>> GetMapStatsAsync(int teamId, MatchKind? type, CancellationToken cancellationToken = default);
+    Task<OpeningCounts> GetOpeningCountsAsync(int teamId, MatchKind? type, CancellationToken cancellationToken = default);
 }

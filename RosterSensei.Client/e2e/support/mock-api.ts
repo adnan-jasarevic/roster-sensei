@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats } from '../../src/types';
+import type { Account, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -140,6 +140,15 @@ export function finishedMatch(id: number, opponentName: string, ourScore: number
  * real controllers do for the data it holds, records what the app sent, and lets a test replace
  * any endpoint (to fail it, delay it, or hold it until the test says so).
  */
+const emptySplit = (): OpeningSplit => ({
+    advantageRounds: 0, advantageWins: 0, disadvantageRounds: 0, disadvantageWins: 0,
+    advantageWinRatePercentage: null, disadvantageWinRatePercentage: null,
+});
+
+export const emptyOpenings = (): OpeningStats => ({
+    mapsWithRounds: 0, mapsWithoutRounds: 0, overall: emptySplit(), t: emptySplit(), ct: emptySplit(), maps: [], players: [],
+});
+
 export class MockApi {
     teams: MockTeam[];
     /** Unused invite links each team has made, by team id, as its managers see them. */
@@ -160,6 +169,8 @@ export class MockApi {
     myAvailability: MyAvailability = { timeZone: null, weekly: Array.from({ length: 7 }, () => '0'.repeat(48)), overrides: [] };
     /** The access token a refresh hands out, or null when the refresh cookie is no good (the default). */
     refreshedToken: string | null = null;
+    /** What the statistics page shows for rounds after the first kill. */
+    openings: OpeningStats = emptyOpenings();
     /** The bell's notifications, as GET /notifications returns them. */
     notifications: AppNotification[] = [];
     /** The last manager reminder per team and week ("1:2026-11-09"). */
@@ -450,7 +461,7 @@ export class MockApi {
         if ((m = path.match(/^\/Matches\/(\d+)\/stats$/)) && method === 'GET') {
             const t = this.findTeam(m[1]);
             const finished = t?.matches.filter(x => x.status === 'Finished') ?? [];
-            const stats: TeamStats = { matchesPlayed: finished.length, mapsPlayed: finished.length, maps: [], form: [] };
+            const stats: TeamStats = { matchesPlayed: finished.length, mapsPlayed: finished.length, maps: [], form: [], openings: this.openings };
             return { json: stats };
         }
 

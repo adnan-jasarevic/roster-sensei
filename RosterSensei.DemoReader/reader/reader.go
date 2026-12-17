@@ -45,6 +45,15 @@ type Summary struct {
 	MapName      string `json:"mapName"`
 	Rounds       int    `json:"rounds"`
 	Sides        []Side `json:"sides"`
+	// Null when the demo's events couldn't be followed through every round. Filled by AddRoundLog.
+	RoundLog []Round `json:"roundLog"`
+
+	slots map[int]Slot
+}
+
+// AddRoundLog fills RoundLog from a scanner that has seen the whole demo.
+func (s *Summary) AddRoundLog(rounds *RoundScanner) {
+	s.RoundLog = rounds.Rounds(s, s.slots)
 }
 
 func intProp(e st.Entity, name string) int {
@@ -117,6 +126,15 @@ func parse(r io.Reader, trimmed bool) (summary *Summary, patch int, err error) {
 		sides[team] = side
 	}
 
+	// Every player slot at the end, for the round log. A slot is the controller's entity index minus one,
+	// the same number game events call userid.
+	slots := map[int]Slot{}
+	for _, pl := range gs.Participants().All() {
+		if pl != nil && pl.Entity != nil && pl.SteamID64 != 0 && !pl.IsBot {
+			slots[pl.Entity.ID()-1] = Slot{SteamID: pl.SteamID64, Team: int(pl.Team)}
+		}
+	}
+
 	for _, pl := range gs.Participants().All() {
 		if pl == nil || pl.SteamID64 == 0 || pl.IsBot || pl.Entity == nil {
 			continue
@@ -156,7 +174,7 @@ func parse(r io.Reader, trimmed bool) (summary *Summary, patch int, err error) {
 		})
 	}
 
-	out := &Summary{MapName: mapName, Rounds: rounds}
+	out := &Summary{MapName: mapName, Rounds: rounds, slots: slots}
 	if patch > 0 {
 		v := patch
 		out.PatchVersion = &v
@@ -181,6 +199,10 @@ func parse(r io.Reader, trimmed bool) (summary *Summary, patch int, err error) {
 	}
 	return out, patch, nil
 }
+
+func parseSteamID(s string) (uint64, error) { return strconv.ParseUint(s, 10, 64) }
+
+func formatSteamID(id uint64) string { return strconv.FormatUint(id, 10) }
 
 // "COACH Kairi" becomes "Kairi".
 func cutCoachTag(name string) (string, bool) {

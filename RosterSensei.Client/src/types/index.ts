@@ -98,6 +98,18 @@ export interface DemoSummary {
     rounds: number;
     /** Always two, in no particular order. */
     sides: DemoSide[];
+    /** Every round in order, sides as indexes into `sides`. Null when the rounds couldn't be read. */
+    roundLog: DemoRound[] | null;
+}
+
+export interface DemoRound {
+    number: number;
+    winner: number;
+    ctSide: number;
+    /** The side that lost a player first. Null when nobody died. */
+    firstDeathSide: number | null;
+    firstDeathSteamId?: string;
+    openingKillSteamId?: string;
 }
 
 export interface DemoSide {
@@ -491,6 +503,40 @@ export interface TeamStats {
     mapsPlayed: number;
     maps: MapStats[];
     form: FormPoint[];
+    openings: OpeningStats;
+}
+
+/** Rounds after the first kill: 5v4 when we got it, 4v5 when we lost a player first. */
+export interface OpeningSplit {
+    advantageRounds: number;
+    advantageWins: number;
+    disadvantageRounds: number;
+    disadvantageWins: number;
+    advantageWinRatePercentage: number | null;
+    disadvantageWinRatePercentage: number | null;
+}
+
+export interface OpeningSides {
+    overall: OpeningSplit;
+    t: OpeningSplit;
+    ct: OpeningSplit;
+}
+
+export interface OpeningStats extends OpeningSides {
+    /** Imported maps with round data, and ones read before round data existed. */
+    mapsWithRounds: number;
+    mapsWithoutRounds: number;
+    maps: (OpeningSides & { mapName: string })[];
+    players: PlayerOpeningStats[];
+}
+
+export interface PlayerOpeningStats {
+    userId: string;
+    username: string;
+    rounds: number;
+    openingKills: number;
+    firstDeaths: number;
+    openingSuccessPercentage: number | null;
 }
 
 // Everyone but Players (and the Owner, whatever their role) can invite and manage matches and the calendar.

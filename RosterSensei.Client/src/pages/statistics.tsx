@@ -4,6 +4,7 @@ import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import PageHeader, { PageContainer } from '../components/page-header';
 import { PanelSkeleton, StatsSkeleton } from '../components/page-skeletons';
 import ScrimAnalytics, { type MatchTypeFilter } from '../components/scrim-analytics';
+import OpeningStats from '../components/opening-stats';
 import PlayerStatistics from '../components/player-statistics';
 import TeamCharts from '../components/team-charts';
 import TeamGate from '../components/team-gate';
@@ -63,6 +64,7 @@ function StatisticsContent({ team }: { team: Team }) {
                     <div className="flex flex-col gap-4">
                         {stats.error && <Alert tone="danger">{stats.error}</Alert>}
                         <TeamCharts stats={stats.data} />
+                        <OpeningStats stats={stats.data.openings} />
                     </div>
                 )}
             </div>

@@ -92,6 +92,43 @@ public class DemoImportTests : IDisposable
         }
     };
 
+    private static DemoRoundDto R(int number, int winner, int ctSide, int? firstDeathSide, string? firstDeath, string? openingKill) =>
+        new() { Number = number, Winner = winner, CtSide = ctSide, FirstDeathSide = firstDeathSide, FirstDeathSteamId = firstDeath, OpeningKillSteamId = openingKill };
+
+    // The same scrim's rounds, as the demo reader read them. Our side (1) is CT in the first half.
+    private static DemoSummaryDto ScrimWithRounds(string fingerprint = Fingerprint)
+    {
+        var demo = Scrim(fingerprint);
+        demo.RoundLog = new()
+        {
+            R(1, 0, 1, 1, "76561198259230534", "76561198339617378"),
+            R(2, 1, 1, 1, "76561198209342312", "76561198102158293"),
+            R(3, 1, 1, 0, "76561198860321247", "76561198212412773"),
+            R(4, 1, 1, 0, "76561199044291307", "76561198259230534"),
+            R(5, 1, 1, 0, "76561198981293954", "76561198182462587"),
+            R(6, 0, 1, 1, "76561198209342312", "76561198339617378"),
+            R(7, 0, 1, 0, "76561198339617378", "76561198259230534"),
+            R(8, 1, 1, 0, "76561198102158293", "76561198259230534"),
+            R(9, 0, 1, 1, "76561198259230534", "76561199044291307"),
+            R(10, 1, 1, 1, "76561198259230534", "76561198102158293"),
+            R(11, 1, 1, 0, "76561198981293954", "76561198212412773"),
+            R(12, 1, 1, 0, "76561198339617378", "76561198259230534"),
+            R(13, 0, 0, 1, "76561198209342312", "76561198981293954"),
+            R(14, 0, 0, 1, "76561198182462587", "76561198981293954"),
+            R(15, 1, 0, 0, "76561198339617378", "76561198176422667"),
+            R(16, 1, 0, 0, "76561198981293954", "76561198182462587"),
+            R(17, 1, 0, 0, "76561198339617378", "76561198209342312"),
+            R(18, 1, 0, 1, "76561198209342312", "76561199044291307"),
+            R(19, 1, 0, 0, "76561198981293954", "76561198176422667"),
+            R(20, 1, 0, 0, "76561198860321247", "76561198212412773"),
+            R(21, 1, 0, 1, "76561198209342312", "76561198981293954"),
+            R(22, 1, 0, 1, "76561198209342312", "76561198860321247"),
+            R(23, 0, 0, 0, "76561199044291307", "76561198259230534"),
+            R(24, 1, 0, 0, "76561198102158293", "76561198212412773"),
+        };
+        return demo;
+    }
+
     private int AddMatch(MatchStatus status = MatchStatus.Scheduled, int? bestOf = 1, params string[] maps)
     {
         using var context = _db.CreateContext();
@@ -522,6 +559,92 @@ public class DemoImportTests : IDisposable
     {
         var result = new DemoSummaryDtoValidator().Validate(Scrim());
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        result = new DemoSummaryDtoValidator().Validate(ScrimWithRounds());
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+    }
+
+    [Fact]
+    public void A_round_log_that_does_not_match_the_demo_is_refused()
+    {
+        var validator = new DemoSummaryDtoValidator();
+
+        var missingRound = ScrimWithRounds(); missingRound.RoundLog!.RemoveAt(23);
+        var outOfOrder = ScrimWithRounds(); outOfOrder.RoundLog![0].Number = 2;
+        var wrongWinner = ScrimWithRounds(); wrongWinner.RoundLog![0].Winner = 1;
+        var badSide = ScrimWithRounds(); badSide.RoundLog![0].CtSide = 2;
+        // Muciek is on side 1, so he can't be side 0's first death or kill side 1's player.
+        var victimOnOtherSide = ScrimWithRounds(); victimOnOtherSide.RoundLog![0].FirstDeathSide = 0;
+        var killerOnSameSide = ScrimWithRounds(); killerOnSameSide.RoundLog![0].OpeningKillSteamId = "76561198212412773";
+        var unknownPlayer = ScrimWithRounds(); unknownPlayer.RoundLog![0].OpeningKillSteamId = "76561190000000000";
+        var nobodyDiedButNamed = ScrimWithRounds(); nobodyDiedButNamed.RoundLog![0].FirstDeathSide = null;
+
+        foreach (var demo in new[] { missingRound, outOfOrder, wrongWinner, badSide, victimOnOtherSide, killerOnSameSide, unknownPlayer, nobodyDiedButNamed })
+            Assert.False(validator.Validate(demo).IsValid);
+    }
+
+    [Fact]
+    public async Task Import_saves_the_rounds_and_opening_duels_from_our_side()
+    {
+        var matchId = AddMatch(maps: "Mirage");
+        await Import(matchId, ScrimWithRounds());
+
+        using var context = _db.CreateContext();
+        var import = await context.MatchDemoImports.Include(i => i.RoundLog).Include(i => i.Players).SingleAsync(i => i.MatchId == matchId);
+        var rounds = import.RoundLog.OrderBy(r => r.Number).ToList();
+        Assert.Equal(Enumerable.Range(1, 24), rounds.Select(r => r.Number));
+        // Round 1: our CT side lost Muciek first and lost the round. Round 3: they lost a player first.
+        Assert.Equal((true, false, OpeningDuel.Lost), (rounds[0].OurSideCt, rounds[0].Won, rounds[0].Opening));
+        Assert.Equal((true, true, OpeningDuel.Won), (rounds[2].OurSideCt, rounds[2].Won, rounds[2].Opening));
+        Assert.Equal((false, true, OpeningDuel.Won), (rounds[23].OurSideCt, rounds[23].Won, rounds[23].Opening));
+        Assert.Equal(17, rounds.Count(r => r.Won));
+
+        var players = import.Players.ToDictionary(p => p.UserId);
+        Assert.Equal((4, 0), (players[_maze].OpeningKills, players[_maze].FirstDeaths));
+        Assert.Equal((5, 3), (players[_muciek].OpeningKills, players[_muciek].FirstDeaths));
+        Assert.Equal((1, 6), (players[_altekz].OpeningKills, players[_altekz].FirstDeaths));
+    }
+
+    [Fact]
+    public async Task Team_stats_show_win_rates_after_the_first_kill_overall_per_side_map_and_player()
+    {
+        var matchId = AddMatch(maps: "Mirage");
+        await Import(matchId, ScrimWithRounds());
+        // Imported before round logs existed.
+        var older = AddMatch(maps: "Mirage");
+        await Import(older, Scrim(fingerprint: new string('c', 64)));
+
+        var openings = (await _db.MatchService().GetTeamStatsAsync(_owner, _teamId, null)).AssertSuccess().Openings;
+
+        Assert.Equal((1, 1), (openings.MapsWithRounds, openings.MapsWithoutRounds));
+        static (int, int, int, int, int?, int?) Of(OpeningSplitDto s) =>
+            (s.AdvantageRounds, s.AdvantageWins, s.DisadvantageRounds, s.DisadvantageWins, s.AdvantageWinRatePercentage, s.DisadvantageWinRatePercentage);
+        Assert.Equal((14, 12, 10, 5, 86, 50), Of(openings.Overall));
+        Assert.Equal((7, 6, 5, 2, 86, 40), Of(openings.Ct));
+        Assert.Equal((7, 6, 5, 3, 86, 60), Of(openings.T));
+        var mirage = Assert.Single(openings.Maps);
+        Assert.Equal("Mirage", mirage.MapName);
+        Assert.Equal(Of(openings.Ct), Of(mirage.Ct));
+
+        var muciek = openings.Players.Single(p => p.UserId == _muciek);
+        Assert.Equal(("muciek", 24, 5, 3, 62), (muciek.Username, muciek.Rounds, muciek.OpeningKills, muciek.FirstDeaths, muciek.OpeningSuccessPercentage));
+        Assert.Equal(3, openings.Players.Count);
+
+        // Only official matches: nothing.
+        var official = (await _db.MatchService().GetTeamStatsAsync(_owner, _teamId, MatchKind.Official)).AssertSuccess().Openings;
+        Assert.Equal((0, 0, 0), (official.MapsWithRounds, official.Overall.AdvantageRounds, official.Players.Count));
+        Assert.Null(official.Overall.AdvantageWinRatePercentage);
+    }
+
+    [Fact]
+    public async Task Importing_a_map_again_replaces_its_round_log()
+    {
+        var matchId = AddMatch(maps: "Mirage");
+        await Import(matchId, ScrimWithRounds());
+        await Import(matchId, Scrim(fingerprint: new string('d', 64)));
+
+        using var context = _db.CreateContext();
+        Assert.Equal(0, await context.Set<DemoRound>().CountAsync());
+        Assert.Null((await context.Set<DemoPlayerStats>().FirstAsync()).OpeningKills);
     }
 
     [Fact]

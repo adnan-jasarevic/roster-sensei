@@ -2,6 +2,7 @@ import { format, parseISO } from 'date-fns';
 
 // Newest release first. A release adds an entry at the top; the app's version is read from it.
 // Version numbers: a fix bumps the last number (0.9.1), new features the middle one (0.10.0).
+// Changes go into UNRELEASED as they are merged, and move into a new entry when a release is made.
 
 export interface ChangelogGroup {
     title: string;
@@ -16,6 +17,18 @@ export interface ChangelogEntry {
     summary: string;
     groups: ChangelogGroup[];
 }
+
+// Merged since the last release. Not shown in the app.
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'New',
+        items: [
+            'Statistics: round win rate after getting the first kill (5v4) and after losing a player first (4v5), for both sides, T and CT, and per map.',
+            'Statistics: opening kills, first deaths and opening success for each player.',
+            'Demo import shows the 5v4 and 4v5 rounds of the demo before saving. Demos imported earlier count once they are imported again.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

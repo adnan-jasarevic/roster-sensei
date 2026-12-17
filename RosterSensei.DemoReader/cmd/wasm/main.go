@@ -106,11 +106,15 @@ func summaryJSON(summary *reader.Summary, fingerprint string) (any, error) {
 // from those. Most of a demo is only looked at for its frame headers.
 func trimmedReader() map[string]any {
 	trimmer := reader.NewTrimmer()
+	rounds := reader.NewRoundScanner()
 	return map[string]any{
 		"write": js.FuncOf(func(_ js.Value, args []js.Value) any {
 			chunk := bytesFromJS(args[0])
 			return promise(func() (any, error) {
-				_, err := trimmer.Write(chunk)
+				if _, err := trimmer.Write(chunk); err != nil {
+					return nil, err
+				}
+				_, err := rounds.Write(chunk)
 				return nil, err
 			})
 		}),
@@ -126,6 +130,8 @@ func trimmedReader() map[string]any {
 				if err != nil {
 					return nil, readError{err, patch}
 				}
+				summary.AddRoundLog(rounds)
+				rounds = nil
 				return summaryJSON(summary, fingerprint)
 			})
 		}),
@@ -145,6 +151,7 @@ type parseResult struct {
 // Parses the whole demo as it streams in. Slower, but works for every demo.
 func wholeReader() map[string]any {
 	pr, pw := io.Pipe()
+	rounds := reader.NewRoundScanner()
 	done := make(chan parseResult, 1)
 	go func() {
 		var res parseResult
@@ -163,6 +170,7 @@ func wholeReader() map[string]any {
 		"write": js.FuncOf(func(_ js.Value, args []js.Value) any {
 			chunk := bytesFromJS(args[0])
 			return promise(func() (any, error) {
+				rounds.Write(chunk)
 				if _, err := pw.Write(chunk); err != nil && !errors.Is(err, errParseDone) {
 					return nil, err
 				}
@@ -177,6 +185,7 @@ func wholeReader() map[string]any {
 				if res.err != nil {
 					return nil, readError{res.err, res.patch}
 				}
+				res.summary.AddRoundLog(rounds)
 				return summaryJSON(res.summary, fingerprint)
 			})
 		}),
