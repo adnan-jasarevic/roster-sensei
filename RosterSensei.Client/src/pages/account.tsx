@@ -8,6 +8,7 @@ import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { type Account as AccountData, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import FeedbackModal from '../components/feedback-modal';
+import { VERSION_LABEL } from '../lib/changelog';
 import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, Skeleton, useToast } from '../components/ui';
 
 const loadAccount: ResourceLoader<AccountData> = signal =>
@@ -44,6 +45,10 @@ export default function Account() {
                     <FeedbackCard />
                 </div>
             ) : null}
+            {/* Phones have no sidebar, so the version and the changelog live here too. */}
+            <p className="mt-8 text-center text-xs text-fg-subtle">
+                Roster Sensei {VERSION_LABEL} · <Link to="/changelog" className="font-semibold text-accent-text underline-offset-4 hover:underline">Changelog</Link>
+            </p>
         </PageContainer>
     );
 }
