@@ -710,6 +710,70 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("Teams");
                 });
 
+            modelBuilder.Entity("RosterSensei.Domain.Entities.TeamCalendarFeed", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CreateMatches")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<int>("EventTypeId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("LastSyncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ProtectedUrl")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UrlHint")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventTypeId");
+
+                    b.HasIndex("TeamId");
+
+                    b.ToTable("TeamCalendarFeeds");
+                });
+
             modelBuilder.Entity("RosterSensei.Domain.Entities.TeamEvent", b =>
                 {
                     b.Property<int>("Id")
@@ -736,6 +800,16 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("EventTypeId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("FeedId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ImportKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("MatchId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("timestamp with time zone");
 
@@ -754,6 +828,13 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EventTypeId");
+
+                    b.HasIndex("FeedId");
+
+                    b.HasIndex("MatchId");
+
+                    b.HasIndex("TeamId", "ImportKey")
+                        .IsUnique();
 
                     b.HasIndex("TeamId", "StartTime");
 
@@ -1305,7 +1386,7 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RosterSensei.Domain.Entities.TeamEvent", b =>
+            modelBuilder.Entity("RosterSensei.Domain.Entities.TeamCalendarFeed", b =>
                 {
                     b.HasOne("RosterSensei.Domain.Entities.TeamEventType", "EventType")
                         .WithMany()
@@ -1320,6 +1401,39 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("EventType");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.TeamEvent", b =>
+                {
+                    b.HasOne("RosterSensei.Domain.Entities.TeamEventType", "EventType")
+                        .WithMany()
+                        .HasForeignKey("EventTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RosterSensei.Domain.Entities.TeamCalendarFeed", "Feed")
+                        .WithMany()
+                        .HasForeignKey("FeedId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RosterSensei.Domain.Entities.Match", "Match")
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RosterSensei.Domain.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EventType");
+
+                    b.Navigation("Feed");
+
+                    b.Navigation("Match");
 
                     b.Navigation("Team");
                 });

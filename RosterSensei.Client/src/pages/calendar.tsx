@@ -5,7 +5,7 @@ import axios from 'axios';
 import { addDays, endOfMonth, format, getDay, parse, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import { Link } from 'react-router-dom';
-import { CalendarOff, CalendarPlus, Tags, UsersRound } from 'lucide-react';
+import { CalendarOff, CalendarPlus, Import, Tags, UsersRound } from 'lucide-react';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 import './calendar.css';
@@ -15,13 +15,14 @@ import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
 import EventModal from '../components/event-modal';
 import EventTypesModal from '../components/event-types-modal';
+import CalendarImportModal from '../components/calendar-import-modal';
 import { EventTypeIcon, eventTitle, otherTypeOf, textColorFor } from '../lib/event-types';
 import { getApiErrorMessage } from '../services/errors';
 import { lineupWindows, listNames, windowTimes, type LineupWindow } from '../lib/availability';
 import PageHeader, { PageContainer } from '../components/page-header';
 import TeamGate from '../components/team-gate';
 import { Alert, Button, Card, ErrorState, Modal, Skeleton, useToast } from '../components/ui';
-import { type Match, type Team, type SaveTeamEventRequest, type TeamEvent, type TeamEventType, type TeamAvailability, type TeamEventTypes, type TeamOffDay, canManageTeam, hasResult } from '../types';
+import { type CalendarFeed, type Match, type Team, type SaveTeamEventRequest, type TeamEvent, type TeamEventType, type TeamAvailability, type TeamEventTypes, type TeamOffDay, canManageTeam, hasResult } from '../types';
 
 // Weeks start on Monday.
 const localizer = dateFnsLocalizer({
@@ -93,7 +94,8 @@ type ModalState =
     | { mode: 'create'; start: Date; end: Date }
     | { mode: 'open'; event: TeamEvent; cancelled: boolean }
     | { mode: 'offDay'; day: Date }
-    | { mode: 'types' };
+    | { mode: 'types' }
+    | { mode: 'import' };
 
 interface CalendarData {
     events: TeamEvent[];
@@ -102,6 +104,7 @@ interface CalendarData {
     offDays: TeamOffDay[];
     /** Null when it couldn't be loaded: the calendar still works, just without the free-time bands. */
     availability: TeamAvailability | null;
+    feeds: CalendarFeed[];
 }
 
 // A planned session starts at the free window and lasts this long, or less if the window is shorter.
@@ -129,7 +132,7 @@ function CalendarContent({ team }: { team: Team }) {
 
     const load = useCallback<ResourceLoader<CalendarData>>(async signal => {
         const range = { from: from.toISOString(), to: to.toISOString() };
-        const [events, matches, eventTypes, offDays, availability] = await Promise.all([
+        const [events, matches, eventTypes, offDays, availability, feeds] = await Promise.all([
             api.get<TeamEvent[]>(`/teams/${team.id}/events`, { signal, params: range }),
             api.get<Match[]>(`/Matches/${team.id}`, { signal }),
             api.get<TeamEventTypes>(`/teams/${team.id}/event-types`, { signal }),
@@ -139,12 +142,27 @@ function CalendarContent({ team }: { team: Team }) {
                     if (signal.aborted) throw error;
                     return null;
                 }),
+            // Only names synced events; the calendar works without it.
+            api.get<CalendarFeed[]>(`/teams/${team.id}/calendar-feeds`, { signal })
+                .then(response => response.data, (error: unknown) => {
+                    if (signal.aborted) throw error;
+                    return [];
+                }),
         ]);
-        return { events: events.data, matches: matches.data, eventTypes: eventTypes.data, offDays: offDays.data, availability };
+        return { events: events.data, matches: matches.data, eventTypes: eventTypes.data, offDays: offDays.data, availability, feeds };
     }, [team.id, from, to]);
 
     // Keeps the current events on screen while the next month loads, instead of blanking the grid.
     const { data, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load the calendar.', { keepPrevious: true });
+
+    // Linked calendars are synced when the calendar opens; the server skips any synced in the last 15 minutes.
+    // Reloads only when something changed. Aborted when the page goes away.
+    useEffect(() => {
+        const controller = new AbortController();
+        api.post<{ changed: boolean }>(`/teams/${team.id}/calendar-feeds/sync`, null, { signal: controller.signal })
+            .then(response => { if (response.data.changed) reload(); }, () => { /* the calendar works without it */ });
+        return () => controller.abort();
+    }, [team.id, reload]);
 
     const [moves, setMoves] = useState<Record<number, PendingMove>>({});
     // The latest data, for a save that finishes after the calendar has reloaded.
@@ -226,7 +244,7 @@ function CalendarContent({ team }: { team: Team }) {
                     type,
                     event: e,
                     cancelled: onOffDay(start, end),
-                    draggable: canManage && !moves[e.id]?.saving,
+                    draggable: canManage && !e.feedId && !moves[e.id]?.saving,
                 };
             });
 
@@ -382,6 +400,7 @@ function CalendarContent({ team }: { team: Team }) {
                 description={<>Your team's schedule.{canManage && <span className="max-sm:hidden"> Click a day or drag over a time range to add an event or mark an off day. Drag an event to move it.</span>}</>}
                 actions={canManage && (
                     <>
+                        <Button variant="secondary" onClick={() => setModal({ mode: 'import' })} disabled={!data} leftIcon={<Import className="size-4" aria-hidden="true" />}>Import</Button>
                         <Button variant="secondary" onClick={() => setModal({ mode: 'types' })} disabled={!data} leftIcon={<Tags className="size-4" aria-hidden="true" />}>Event types</Button>
                         <Button onClick={openNewEvent} disabled={!data} leftIcon={<CalendarPlus className="size-4" aria-hidden="true" />}>Add event</Button>
                     </>
@@ -480,6 +499,7 @@ function CalendarContent({ team }: { team: Team }) {
                     initialEnd={modal.mode === 'create' ? modal.end : undefined}
                     types={types}
                     onOffDay={modal.mode === 'open' && modal.cancelled}
+                    syncedFrom={modal.mode === 'open' && modal.event.feedId ? data?.feeds.find(f => f.id === modal.event.feedId)?.name ?? 'calendar' : undefined}
                     canManage={canManage}
                     onClose={() => setModal({ mode: 'closed' })}
                     onSaved={reload}
@@ -503,6 +523,15 @@ function CalendarContent({ team }: { team: Team }) {
                     eventTypes={data.eventTypes}
                     onClose={() => setModal({ mode: 'closed' })}
                     onChanged={reload}
+                />
+            )}
+            {modal.mode === 'import' && (
+                <CalendarImportModal
+                    teamId={team.id}
+                    types={types}
+                    feeds={data?.feeds ?? []}
+                    onClose={() => setModal({ mode: 'closed' })}
+                    onImported={reload}
                 />
             )}
         </PageContainer>

@@ -22,6 +22,9 @@ public class TeamEventService : ITeamEventService
     private const string TypeRemovedMessage =
         "That event type was just removed. Pick another type and save again.";
 
+    private const string SyncedMessage =
+        "This event comes from a linked calendar and follows it. Change it there, or unlink the calendar and keep its events.";
+
     private readonly ITeamEventRepository _eventRepository;
     private readonly ITeamRepository _teamRepository;
 
@@ -89,6 +92,9 @@ public class TeamEventService : ITeamEventService
         if (teamEvent == null)
             return Result<TeamEventDto>.NotFound("Event was not found.");
 
+        if (teamEvent.FeedId != null)
+            return Result<TeamEventDto>.Failure(SyncedMessage);
+
         if (teamEvent.Version != dto.Version)
             return Result<TeamEventDto>.Conflict(EditConflictMessage);
 
@@ -120,6 +126,10 @@ public class TeamEventService : ITeamEventService
     {
         if (!await CanManageAsync(teamId, userId))
             return Result<string>.Forbidden(DeleteForbiddenMessage);
+
+        var teamEvent = await _eventRepository.GetByIdAsync(teamId, eventId);
+        if (teamEvent?.FeedId != null)
+            return Result<string>.Failure(SyncedMessage);
 
         // One conditional delete, so two people deleting the same event at once get a 404 instead of an error.
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.DeleteAsync(teamId, eventId));
@@ -173,6 +183,7 @@ public class TeamEventService : ITeamEventService
         StartTime = e.StartTime,
         EndTime = e.EndTime,
         EventTypeId = e.EventTypeId,
-        Version = e.Version
+        Version = e.Version,
+        FeedId = e.FeedId
     };
 }

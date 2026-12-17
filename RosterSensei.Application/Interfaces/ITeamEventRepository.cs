@@ -16,6 +16,10 @@ public interface ITeamEventRepository
     // or its new type was removed.
     Task<bool> UpdateAsync(TeamEvent teamEvent, int expectedVersion);
 
+    // Saves events copied in from a calendar file, skipping any whose ImportKey the team already has.
+    // Nothing is saved when the new ones would take the team past maxEvents.
+    Task<EventImportOutcome> ImportAsync(int teamId, IReadOnlyList<TeamEvent> events, int maxEvents);
+
     Task<bool> EventTypeExistsAsync(int teamId, int typeId);
 
     // The first off day that overlaps [start, end), if any.
@@ -23,4 +27,11 @@ public interface ITeamEventRepository
 
     // Returns false when the event was deleted by another request in the meantime.
     Task<bool> DeleteAsync(int teamId, int eventId);
+}
+
+// Conflict: the save failed because another request got there first (the same events imported at the same
+// moment, or the event type was removed). Running the import again sorts it out.
+public sealed record EventImportOutcome(int Added, int AlreadyThere, int? RoomLeft, bool Conflict)
+{
+    public bool Full => RoomLeft != null;
 }

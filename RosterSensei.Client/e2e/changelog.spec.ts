@@ -1,6 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { team } from './support/mock-api';
-import { APP_VERSION, VERSION_LABEL } from '../src/lib/changelog';
+import { APP_VERSION, UNRELEASED, VERSION_LABEL } from '../src/lib/changelog';
 
 test.describe('changelog', () => {
     test('greets with what is new once per version', async ({ page, api }) => {
@@ -54,5 +54,15 @@ test.describe('changelog', () => {
         await page.getByRole('link', { name: 'Dashboard' }).first().click();
         await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
         await expect(page.getByRole('dialog')).toBeHidden();
+    });
+
+    test('changes that are not released yet stay out of sight', async ({ page, api }) => {
+        api.teams = [team(1, 'Sensei Five')];
+        await api.install(page, { showWhatsNew: true });
+        await page.goto('/changelog');
+
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.getByText(APP_VERSION).first()).toBeVisible();
+        for (const item of UNRELEASED.flatMap(g => g.items)) await expect(page.getByText(item, { exact: true })).toHaveCount(0);
     });
 });

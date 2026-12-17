@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
+import type { Account, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -178,6 +178,12 @@ export class MockApi {
     readonly requests: RecordedRequest[] = [];
     private readonly overrides: { method: string; pattern: RegExp; handler: Handler }[] = [];
     private nextId = 1000;
+    // Calendar import ids each team already has, like the API's ImportKey index.
+    private importedIds = new Map<number, Set<string>>();
+    /** Linked calendars per team. */
+    feeds = new Map<number, CalendarFeed[]>();
+    /** What a linked calendar holds when it's linked, by link. A link not here fails like an unreachable one. */
+    linkedCalendars = new Map<string, { title: string; startTime: string; endTime: string }[]>();
 
     constructor(teams: MockTeam[] = [team(1, 'Tokyo Ronin')]) {
         this.teams = teams;
@@ -603,6 +609,62 @@ export class MockApi {
                 t.events.push(created);
                 return { json: created };
             }
+        }
+
+        if ((m = path.match(/^\/teams\/(\d+)\/calendar-feeds(?:\/(\d+))?(\/sync)?(?:\?(.*))?$/i))) {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 404, json: { message: 'Team not found.' } };
+            const feeds = this.feeds.get(t.id) ?? [];
+            this.feeds.set(t.id, feeds);
+            const feedId = m[2] ? Number(m[2]) : undefined;
+            const feed = feeds.find(f => f.id === feedId);
+            if (!feedId && m[3] && method === 'POST') return { json: { changed: false } };
+            if (!feedId && method === 'GET') return { json: feeds };
+            if (!feedId && method === 'POST') {
+                const events = this.linkedCalendars.get(String(body?.url ?? ''));
+                if (!events) return { status: 400, json: { message: "The calendar wasn't found. The link may have been changed or turned off." } };
+                const created: CalendarFeed = { id: this.nextId++, name: body.name, urlHint: new URL(body.url.replace(/^webcal:/, 'https:')).host, eventTypeId: body.eventTypeId, createMatches: body.createMatches, lastSyncedAt: new Date().toISOString(), lastError: null };
+                feeds.push(created);
+                for (const e of events) t.events.push({ id: this.nextId++, teamId: t.id, title: e.title, description: null, startTime: e.startTime, endTime: e.endTime, eventTypeId: created.eventTypeId, version: 1, feedId: created.id });
+                return { json: created };
+            }
+            if (!feed) return { status: 404, json: { message: 'That linked calendar was not found.' } };
+            if (m[3] && method === 'POST') return { json: feed };
+            if (method === 'PUT') {
+                Object.assign(feed, { name: body.name, eventTypeId: body.eventTypeId, createMatches: body.createMatches });
+                for (const e of t.events) if (e.feedId === feed.id) e.eventTypeId = feed.eventTypeId;
+                return { json: feed };
+            }
+            if (method === 'DELETE') {
+                const keep = new URLSearchParams(m[4] ?? '').get('keepEvents') === 'true';
+                feeds.splice(feeds.indexOf(feed), 1);
+                t.events = keep ? t.events.map(e => (e.feedId === feed.id ? { ...e, feedId: null } : e)) : t.events.filter(e => e.feedId !== feed.id);
+                return { json: { message: 'Calendar unlinked.' } };
+            }
+        }
+
+        if ((m = path.match(/^\/teams\/(\d+)\/events\/import$/i)) && method === 'POST') {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 404, json: { message: 'Team not found.' } };
+            let type = t.eventTypes.find(x => x.preset === 'Imported');
+            if (!type) {
+                type = { id: this.nextId++, name: 'Imported', color: '#84cc16', preset: 'Imported', isLocked: false };
+                t.eventTypes.splice(t.eventTypes.length - 1, 0, type);
+            }
+            const known = this.importedIds.get(t.id) ?? new Set<string>();
+            this.importedIds.set(t.id, known);
+            let added = 0;
+            let alreadyThere = 0;
+            for (const e of (body?.events ?? []) as { sourceId: string; title: string; description: string | null; startTime: string; endTime: string }[]) {
+                if (known.has(e.sourceId)) {
+                    alreadyThere++;
+                    continue;
+                }
+                known.add(e.sourceId);
+                t.events.push({ id: this.nextId++, teamId: t.id, title: e.title, description: e.description, startTime: e.startTime, endTime: e.endTime, eventTypeId: type.id, version: 1 });
+                added++;
+            }
+            return { json: { added, alreadyThere, eventTypeId: type.id, eventTypeName: type.name } };
         }
 
         if ((m = path.match(/^\/teams\/(\d+)\/events\/(\d+)$/i))) {

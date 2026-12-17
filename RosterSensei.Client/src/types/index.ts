@@ -385,7 +385,7 @@ export interface UpdateMatchRequest extends CreateMatchRequest {
 /** The premade types, by the name the API uses. Matches EventTypePreset in RosterSensei.Domain. */
 export type EventTypePreset =
     | 'Pracc' | 'OfficialMatch' | 'Scrim' | 'VodReview' | 'RecordedMatch'
-    | 'Theory' | 'Break' | 'Warmup' | 'Meet' | 'Other';
+    | 'Theory' | 'Break' | 'Warmup' | 'Meet' | 'Other' | 'Imported';
 
 /** One of the team's own event types. */
 export interface TeamEventType {
@@ -409,6 +409,45 @@ export interface TeamEventTypes {
     types: TeamEventType[];
     /** Premade types the team doesn't have right now. */
     availablePresets: EventTypePresetOption[];
+}
+
+/** One event read from a calendar file, as POST /teams/{teamId}/events/import takes it. */
+export interface ImportedCalendarEvent {
+    sourceId: string;
+    title: string;
+    description: string | null;
+    startTime: string;
+    endTime: string;
+}
+
+/** What one batch of a calendar import saved. */
+export interface CalendarImportResult {
+    added: number;
+    /** Already on the calendar from an earlier import of the same file. */
+    alreadyThere: number;
+    eventTypeId: number;
+    eventTypeName: string;
+}
+
+/** A calendar kept in sync through its link. The link itself never comes back from the API. */
+export interface CalendarFeed {
+    id: number;
+    name: string;
+    /** The link's host, such as pracc.com. */
+    urlHint: string;
+    eventTypeId: number;
+    createMatches: boolean;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+}
+
+export interface SaveCalendarFeedRequest {
+    name: string;
+    /** Required when linking; left out when editing keeps the current link. */
+    url?: string;
+    eventTypeId: number;
+    createMatches: boolean;
+    timeZone: string;
 }
 
 export interface SaveEventTypeRequest {
@@ -467,6 +506,8 @@ export interface TeamEvent {
     eventTypeId: number;
     /** Goes up on every edit; sent back when saving so a newer edit isn't overwritten. */
     version: number;
+    /** Set while the event is kept in sync with a linked calendar; it can only be changed there. */
+    feedId?: number | null;
 }
 
 export interface SaveTeamEventRequest {

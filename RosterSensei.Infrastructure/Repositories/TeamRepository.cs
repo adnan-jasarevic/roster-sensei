@@ -243,6 +243,8 @@ public class TeamRepository : ITeamRepository
 
         // Events go before the team so they're gone before their event types cascade away.
         await _context.TeamEvents.Where(e => e.TeamId == teamId).ExecuteDeleteAsync();
+        // Linked calendars too, before their event types.
+        await _context.TeamCalendarFeeds.Where(f => f.TeamId == teamId).ExecuteDeleteAsync();
 
         // Event types, off days, members and invites cascade from the team.
         var deleted = await _context.Teams

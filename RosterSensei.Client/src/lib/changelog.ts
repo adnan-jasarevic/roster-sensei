@@ -2,7 +2,10 @@ import { format, parseISO } from 'date-fns';
 
 // Newest release first. A release adds an entry at the top; the app's version is read from it.
 // Version numbers: a fix bumps the last number (0.9.1), new features the middle one (0.10.0).
-// Changes go into UNRELEASED as they are merged, and move into a new entry when a release is made.
+//
+// Changes that are merged but not released yet collect in UNRELEASED. Nobody sees them in the app: not on
+// the Changelog page, not in the "What's new" popup, and the version stays the same. Releasing moves them
+// into a new entry at the top of CHANGELOG, with a version, date and summary, and empties UNRELEASED.
 
 export interface ChangelogGroup {
     title: string;
@@ -18,11 +21,13 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-// Merged since the last release. Not shown in the app.
 export const UNRELEASED: ChangelogGroup[] = [
     {
         title: 'New',
         items: [
+            'Import a calendar once, for when you move over from Google Calendar or another calendar: from a Google export, an .ics file or a calendar link, past and future events included.',
+            'Keep a calendar in sync, like your Pracc.com scrims or a Google Calendar: new, moved and cancelled events follow on their own, under the event type you pick.',
+            'Linked calendars can also add each upcoming scrim to the Matches page, ready for results and demos.',
             'Statistics: round win rate after getting the first kill (5v4) and after losing a player first (4v5), for both sides, T and CT, and per map.',
             'Statistics: opening kills, first deaths and opening success for each player.',
             'Demo import shows the 5v4 and 4v5 rounds of the demo before saving. Demos imported earlier count once they are imported again.',

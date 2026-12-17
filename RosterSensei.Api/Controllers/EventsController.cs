@@ -2,6 +2,8 @@ using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using RosterSensei.Api.RateLimiting;
 
 namespace RosterSensei.Api.Controllers;
 
@@ -10,10 +12,14 @@ namespace RosterSensei.Api.Controllers;
 public class EventsController : ApiControllerBase
 {
     private readonly ITeamEventService _eventService;
+    private readonly ICalendarImportService _importService;
+    private readonly ICalendarFeedService _feedService;
 
-    public EventsController(ITeamEventService eventService)
+    public EventsController(ITeamEventService eventService, ICalendarImportService importService, ICalendarFeedService feedService)
     {
         _eventService = eventService;
+        _importService = importService;
+        _feedService = feedService;
     }
 
     // GET: /api/teams/{teamId}/events?from=...&to=...
@@ -35,4 +41,19 @@ public class EventsController : ApiControllerBase
     [HttpDelete("{eventId}")]
     public async Task<IActionResult> DeleteEvent(int teamId, int eventId)
         => ToMessageResult(await _eventService.DeleteEventAsync(UserId, teamId, eventId));
+
+    // POST: /api/teams/{teamId}/events/import
+    // One batch of events read from a calendar file in the browser. 500 events at their longest fit in 2 MB.
+    [HttpPost("import")]
+    [RequestSizeLimit(2_000_000)]
+    [EnableRateLimiting(RateLimits.CalendarImport)]
+    public async Task<IActionResult> ImportEvents(int teamId, [FromBody] ImportCalendarEventsDto dto)
+        => ToActionResult(await _importService.ImportAsync(UserId, teamId, dto));
+
+    // POST: /api/teams/{teamId}/events/import-link
+    // A one-time import from a calendar link, read here instead of in the browser.
+    [HttpPost("import-link")]
+    [EnableRateLimiting(RateLimits.CalendarImport)]
+    public async Task<IActionResult> ImportLink(int teamId, [FromBody] ImportCalendarLinkDto dto)
+        => ToActionResult(await _feedService.ImportLinkAsync(UserId, teamId, dto));
 }
