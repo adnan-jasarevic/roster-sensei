@@ -29,6 +29,7 @@ public static class ErrorReporting
             options.SendDefaultPii = false;
             options.MaxRequestBodySize = RequestSize.None;
             options.TracesSampleRate = 0;
+            options.AutoSessionTracking = false;
             options.SampleRate = builder.Configuration.GetValue("Sentry:SampleRate", 1.0f);
             options.MinimumEventLevel = LogLevel.Error;
             // Information-level request logs carry user IDs; only warnings and up go along as breadcrumbs.

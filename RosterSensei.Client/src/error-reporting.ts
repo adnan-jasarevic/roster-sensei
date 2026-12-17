@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react';
 
 // Crash reports to Sentry. Only on when the build has VITE_SENTRY_DSN, so local builds send nothing.
-// Errors only: no performance tracing or session replay, to stay inside the free plan.
+// Errors only: no performance tracing, session replay or visit counts, to stay inside the free plan.
 //
 // Reports carry no personal data: no user, IP, cookies, headers or query strings, and long IDs or tokens in
 // paths (invite links, team IDs) are masked.
@@ -62,6 +62,8 @@ export function startErrorReporting() {
             urlQueryParams: false,
         },
         sampleRate: 1,
+        // On by default: a ping for every visit, which isn't an error.
+        integrations: (defaults) => defaults.filter((integration) => integration.name !== 'BrowserSession'),
         beforeSend: scrubEvent,
         beforeBreadcrumb: scrubBreadcrumb,
     });
