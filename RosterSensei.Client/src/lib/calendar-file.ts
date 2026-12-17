@@ -237,14 +237,24 @@ function zonedToUtc(time: ICAL.Time, timeZone: string): Date | null {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
+/** Removes markup, again and again until none is left, so pieces like "<scr<b>ipt>" can't join into a tag. */
+function stripTags(html: string) {
+    let previous;
+    let text = html;
+    do {
+        previous = text;
+        text = text.replace(/<[^<>]*>/g, '');
+    } while (text !== previous);
+    return text;
+}
+
 /** Google stores descriptions as simple HTML. Keeps the words and line breaks, drops the markup. */
 function cleanText(value: string, multiline = false) {
     let text = value;
     if (multiline) {
-        text = text
+        text = stripTags(text
             .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<\/(p|div|li)>/gi, '\n')
-            .replace(/<[^>]+>/g, '')
+            .replace(/<\/(p|div|li)>/gi, '\n'))
             .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (match, code: string) => {
                 if (code[0] === '#') {
                     const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
