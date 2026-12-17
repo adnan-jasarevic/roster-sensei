@@ -249,8 +249,11 @@ public class DemoImportService : IDemoImportService
                 Deaths = p.Player.Deaths,
                 Assists = p.Player.Assists,
                 Damage = p.Player.Damage,
-                HeadshotKills = p.Player.HeadshotKills
-            }).ToList()
+                HeadshotKills = p.Player.HeadshotKills,
+                OpeningKills = demo.RoundLog?.Count(r => r.OpeningKillSteamId == p.Player.SteamId),
+                FirstDeaths = demo.RoundLog?.Count(r => r.FirstDeathSteamId == p.Player.SteamId)
+            }).ToList(),
+            RoundLog = RoundLogFor(demo.RoundLog, dto.OurSide)
         });
 
         // Lineup totals are the sums over every imported map. They replace stats entered by hand;
@@ -313,6 +316,18 @@ public class DemoImportService : IDemoImportService
         var usernames = await _identityService.GetUsernamesByIdsAsync(MatchService.UserIdsOf(match));
         return Result<MatchDto>.SuccessResult(MatchService.MapToDto(match, usernames));
     }
+
+    // The demo's rounds as our team saw them.
+    public static List<DemoRound> RoundLogFor(IEnumerable<DemoRoundDto>? log, int ourSide) =>
+        log?.Select(r => new DemoRound
+        {
+            Number = r.Number,
+            OurSideCt = r.CtSide == ourSide,
+            Won = r.Winner == ourSide,
+            Opening = r.FirstDeathSide == null ? OpeningDuel.None
+                : r.FirstDeathSide == ourSide ? OpeningDuel.Lost
+                : OpeningDuel.Won
+        }).ToList() ?? new List<DemoRound>();
 
     private sealed record Link(string UserId, string Username, bool CanPlay, bool Verified);
 

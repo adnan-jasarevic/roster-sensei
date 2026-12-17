@@ -13,6 +13,22 @@ public class DemoSummaryDto
     public int Rounds { get; set; }
     // Exactly two: the two teams, in any order.
     public List<DemoSideDto> Sides { get; set; } = new();
+    // Every round in order, with sides given as indexes into Sides. Null when the reader couldn't
+    // follow the rounds, or is older than round logs.
+    public List<DemoRoundDto>? RoundLog { get; set; }
+}
+
+public class DemoRoundDto
+{
+    public int Number { get; set; }
+    public int Winner { get; set; }
+    // The side that played CT.
+    public int CtSide { get; set; }
+    // The side that lost a player first after the freeze time. Null when nobody died.
+    public int? FirstDeathSide { get; set; }
+    // Who died first, and who killed them when it was an enemy. Null when not known.
+    public string? FirstDeathSteamId { get; set; }
+    public string? OpeningKillSteamId { get; set; }
 }
 
 public class DemoSideDto

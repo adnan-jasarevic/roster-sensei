@@ -70,6 +70,51 @@ public class DemoSummaryDtoValidator : AbstractValidator<DemoSummaryDto>
             .When(d => d.Sides is { Count: 2 } && d.Sides.All(s => s.Players != null && s.Coaches != null))
             .OverridePropertyName("Sides")
             .WithMessage("A Steam account can only appear once in a demo.");
+
+        RuleFor(d => d)
+            .Must(RoundLogAddsUp)
+            .When(d => d.RoundLog != null && d.Sides is { Count: 2 } && d.Sides.All(s => s.Players != null))
+            .OverridePropertyName("RoundLog")
+            .WithMessage("The round log doesn't match the demo's score and players.");
+    }
+
+    // Every round once and in order, with the winners adding up to the score, and the players named
+    // on the sides they played for.
+    private static bool RoundLogAddsUp(DemoSummaryDto demo)
+    {
+        var log = demo.RoundLog!;
+        if (log.Count != demo.Rounds)
+            return false;
+
+        var sideOf = new Dictionary<string, int>();
+        for (var i = 0; i < 2; i++)
+            foreach (var player in demo.Sides[i].Players)
+                sideOf.TryAdd(player.SteamId, i);
+
+        var wins = new int[2];
+        for (var i = 0; i < log.Count; i++)
+        {
+            var round = log[i];
+            if (round == null || round.Number != i + 1 || round.Winner is not (0 or 1) || round.CtSide is not (0 or 1))
+                return false;
+            wins[round.Winner]++;
+
+            if (round.FirstDeathSide == null)
+            {
+                if (round.FirstDeathSteamId != null || round.OpeningKillSteamId != null)
+                    return false;
+                continue;
+            }
+            if (round.FirstDeathSide is not (0 or 1))
+                return false;
+            if (round.FirstDeathSteamId != null
+                && (!sideOf.TryGetValue(round.FirstDeathSteamId, out var victimSide) || victimSide != round.FirstDeathSide))
+                return false;
+            if (round.OpeningKillSteamId != null
+                && (!sideOf.TryGetValue(round.OpeningKillSteamId, out var killerSide) || killerSide == round.FirstDeathSide))
+                return false;
+        }
+        return wins[0] == demo.Sides[0].Score && wins[1] == demo.Sides[1].Score;
     }
 }
 

@@ -24,6 +24,13 @@ const DEMO: Omit<DemoSummary, 'parserVersion'> = {
             ],
         },
     ],
+    // Side 1 wins the first 17 rounds and loses a player first in every third round.
+    roundLog: Array.from({ length: 24 }, (_, i) => ({
+        number: i + 1,
+        winner: i < 17 ? 1 : 0,
+        ctSide: i < 12 ? 1 : 0,
+        firstDeathSide: i % 3 === 0 ? 1 : 0,
+    })),
 };
 
 const PREVIEW: DemoImportPreview = {
@@ -86,6 +93,7 @@ test.describe('Demo import', () => {
         await expect(dialog.getByText('Mirage', { exact: true })).toBeVisible();
         await expect(dialog.getByText('17 - 7')).toBeVisible();
         await expect(dialog.getByText('halves 8-4 and 9-3', { exact: false })).toBeVisible();
+        await expect(dialog.getByText('After the first kill:')).toHaveText('After the first kill: 5v4 won 11 of 16, 4v5 won 6 of 8.');
         await expect(dialog.getByRole('row', { name: /Maze/ })).toContainText('107.8');
         await expect(dialog.getByRole('list', { name: 'Coaches of this match' })).toContainText('Kairi');
 
@@ -102,7 +110,7 @@ test.describe('Demo import', () => {
 
         const [request] = api.requestsTo('POST', /^\/DemoImport\/1\/7$/);
         expect(request.body).toEqual({
-            demo: { ...DEMO, parserVersion: 'demoinfocs-golang 5.3.0, reader 2' },
+            demo: { ...DEMO, parserVersion: 'demoinfocs-golang 5.3.0, reader 3' },
             ourSide: 1,
             mapOrder: 1,
             players: [

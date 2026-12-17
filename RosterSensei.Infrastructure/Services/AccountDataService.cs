@@ -104,7 +104,9 @@ public class AccountDataService : IAccountDataService
                 Deaths = s.Deaths,
                 Assists = s.Assists,
                 Damage = s.Damage,
-                HeadshotKills = s.HeadshotKills
+                HeadshotKills = s.HeadshotKills,
+                OpeningKills = s.OpeningKills,
+                FirstDeaths = s.FirstDeaths
             })
             .ToListAsync(cancellationToken);
 

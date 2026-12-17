@@ -4,12 +4,13 @@ import { Check, FileUp, X } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
-import { DEMO_FILE_TYPES, demoMapName, readDemo } from '../lib/demo-reader';
+import { DEMO_FILE_TYPES, demoMapName, openingRounds, readDemo } from '../lib/demo-reader';
 import { formatOneDecimal } from '../lib/match-stats';
 import type {
     ApplyDemoImportRequest,
     DemoImportPreview,
     DemoImportStatus,
+    DemoRound,
     DemoSummary,
     Match,
     MatchCoachRequest,
@@ -202,7 +203,7 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
             open
             onClose={() => (isReading ? cancelReading() : onClose())}
             title={`Import demo vs ${match.opponentName}`}
-            description="The demo is read on this device and never uploaded. Only the scoreboard is saved."
+            description="The demo is read on this device and never uploaded. Only the scoreboard and round results are saved."
             size={review ? 'xl' : 'md'}
             busy={isSaving}
             closeOnBackdrop={false}
@@ -251,6 +252,8 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
                             {' · '}halves {ours.firstHalf}-{theirs.firstHalf} and {ours.secondHalf}-{theirs.secondHalf}
                             {' · '}{review.demo.rounds} rounds
                         </p>
+
+                        <OpeningLine log={review.demo.roundLog} side={ourSide} />
 
                         {review.preview.ourSide == null && (
                             <Alert tone="warning">Nobody in this demo has linked the Steam account of a team member. Pick your side and link players by hand below.</Alert>
@@ -361,5 +364,18 @@ export default function DemoImportModal({ teamId, match, onClose, onSaved, onSta
                 )}
             </div>
         </Modal>
+    );
+}
+
+function OpeningLine({ log, side }: { log: DemoRound[] | null; side: number }) {
+    if (!log) {
+        return <p className="text-xs text-fg-subtle">The rounds of this demo couldn't be followed, so it won't count toward the 5v4 and 4v5 win rates.</p>;
+    }
+    const rounds = openingRounds(log, side);
+    return (
+        <p className="text-sm text-fg-muted">
+            After the first kill: 5v4 won <span className="font-semibold text-fg tabular-nums">{rounds.advantageWins} of {rounds.advantageRounds}</span>,
+            {' '}4v5 won <span className="font-semibold text-fg tabular-nums">{rounds.disadvantageWins} of {rounds.disadvantageRounds}</span>.
+        </p>
     );
 }

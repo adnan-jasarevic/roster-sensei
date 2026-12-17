@@ -85,6 +85,8 @@ public class AccountDataDemoStatsDto
     public int Assists { get; set; }
     public int Damage { get; set; }
     public int HeadshotKills { get; set; }
+    public int? OpeningKills { get; set; }
+    public int? FirstDeaths { get; set; }
 }
 
 public class AccountDataCoachedMatchDto
