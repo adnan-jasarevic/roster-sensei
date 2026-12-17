@@ -15,3 +15,39 @@ updates:
     directory: /deploy/cloudflare
     schedule:
       interval: weekly
+
+  # The API. New major versions follow a .NET upgrade, so those are done by hand.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # The website.
+  - package-ecosystem: npm
+    directory: /RosterSensei.Client
+    schedule:
+      interval: weekly
+    groups:
+      client:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # The demo reader.
+  - package-ecosystem: gomod
+    directory: /RosterSensei.DemoReader
+    schedule:
+      interval: weekly
+    groups:
+      demo-reader:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
