@@ -29,7 +29,8 @@ func main() {
 	start := time.Now()
 
 	hash := sha256.New()
-	in := io.TeeReader(bufio.NewReaderSize(f, 1<<20), hash)
+	rounds := reader.NewRoundScanner()
+	in := io.TeeReader(bufio.NewReaderSize(f, 1<<20), io.MultiWriter(hash, rounds))
 	var s *reader.Summary
 	if *full {
 		s, _, err = reader.Parse(in)
@@ -54,6 +55,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	s.AddRoundLog(rounds)
 	s.Fingerprint = hex.EncodeToString(hash.Sum(nil))
 	b, _ := json.MarshalIndent(s, "", " ")
 	fmt.Println(string(b))

@@ -227,13 +227,71 @@ public class MatchService : IMatchService
             });
         }
 
+        var openings = await _matchRepository.GetOpeningCountsAsync(teamId, type, cancellationToken);
+        var usernames = await _identityService.GetUsernamesByIdsAsync(openings.Players.Select(p => p.UserId));
+
         return Result<TeamStatsDto>.SuccessResult(new TeamStatsDto
         {
             MatchesPlayed = finished.Count,
             MapsPlayed = maps.Sum(m => m.Played),
             Maps = maps.OrderByDescending(m => m.Played).ThenBy(m => m.MapName).ToList(),
-            Form = form
+            Form = form,
+            Openings = ToOpeningStats(openings, usernames)
         });
+    }
+
+    private static OpeningStatsDto ToOpeningStats(OpeningCounts counts, IReadOnlyDictionary<string, string> usernames)
+    {
+        static OpeningSplitDto Split(IEnumerable<OpeningRoundCount> rows)
+        {
+            var list = rows.ToList();
+            var advantage = list.Where(r => r.Opening == OpeningDuel.Won).ToList();
+            var disadvantage = list.Where(r => r.Opening == OpeningDuel.Lost).ToList();
+            var split = new OpeningSplitDto
+            {
+                AdvantageRounds = advantage.Sum(r => r.Rounds),
+                AdvantageWins = advantage.Sum(r => r.Wins),
+                DisadvantageRounds = disadvantage.Sum(r => r.Rounds),
+                DisadvantageWins = disadvantage.Sum(r => r.Wins)
+            };
+            split.AdvantageWinRatePercentage = split.AdvantageRounds == 0 ? null : Percentage(split.AdvantageWins, split.AdvantageRounds);
+            split.DisadvantageWinRatePercentage = split.DisadvantageRounds == 0 ? null : Percentage(split.DisadvantageWins, split.DisadvantageRounds);
+            return split;
+        }
+
+        return new OpeningStatsDto
+        {
+            MapsWithRounds = counts.MapsWithRounds,
+            MapsWithoutRounds = counts.MapsWithoutRounds,
+            Overall = Split(counts.Rounds),
+            T = Split(counts.Rounds.Where(r => !r.OurSideCt)),
+            Ct = Split(counts.Rounds.Where(r => r.OurSideCt)),
+            Maps = counts.Rounds
+                .GroupBy(r => r.MapName)
+                .Select(g => new MapOpeningStatsDto
+                {
+                    MapName = g.Key,
+                    Overall = Split(g),
+                    T = Split(g.Where(r => !r.OurSideCt)),
+                    Ct = Split(g.Where(r => r.OurSideCt))
+                })
+                .OrderByDescending(m => m.Overall.AdvantageRounds + m.Overall.DisadvantageRounds)
+                .ThenBy(m => m.MapName)
+                .ToList(),
+            Players = counts.Players
+                .Select(p => new PlayerOpeningStatsDto
+                {
+                    UserId = p.UserId,
+                    Username = usernames.GetValueOrDefault(p.UserId) ?? "Unknown",
+                    Rounds = p.Rounds,
+                    OpeningKills = p.OpeningKills,
+                    FirstDeaths = p.FirstDeaths,
+                    OpeningSuccessPercentage = p.OpeningKills + p.FirstDeaths == 0 ? null : Percentage(p.OpeningKills, p.OpeningKills + p.FirstDeaths)
+                })
+                .OrderByDescending(p => p.Rounds)
+                .ThenBy(p => p.Username, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        };
     }
 
     public async Task<Result<List<MatchLineupEntryDto>>> SetLineupAsync(string userId, int teamId, int matchId, SetMatchLineupDto dto)

@@ -519,6 +519,19 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
                 .IsUnique();
         });
 
+        builder.Entity<DemoRound>(round =>
+        {
+            round.ToTable("DemoRounds");
+
+            round.HasOne(r => r.MatchDemoImport)
+                .WithMany(i => i.RoundLog)
+                .HasForeignKey(r => r.MatchDemoImportId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            round.HasIndex(r => new { r.MatchDemoImportId, r.Number })
+                .IsUnique();
+        });
+
         builder.Entity<Team>(team =>
         {
             team.Property(t => t.Name)

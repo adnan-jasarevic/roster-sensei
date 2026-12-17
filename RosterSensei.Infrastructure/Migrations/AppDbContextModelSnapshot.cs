@@ -243,6 +243,9 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("Deaths")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("FirstDeaths")
+                        .HasColumnType("integer");
+
                     b.Property<int>("HeadshotKills")
                         .HasColumnType("integer");
 
@@ -250,6 +253,9 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("MatchDemoImportId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OpeningKills")
                         .HasColumnType("integer");
 
                     b.Property<string>("SteamId")
@@ -268,6 +274,37 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("DemoPlayerStats");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.DemoRound", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MatchDemoImportId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Opening")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("OurSideCt")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Won")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchDemoImportId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("DemoRounds", (string)null);
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Feedback", b =>
@@ -1233,6 +1270,17 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Navigation("MatchDemoImport");
                 });
 
+            modelBuilder.Entity("RosterSensei.Domain.Entities.DemoRound", b =>
+                {
+                    b.HasOne("RosterSensei.Domain.Entities.MatchDemoImport", "MatchDemoImport")
+                        .WithMany("RoundLog")
+                        .HasForeignKey("MatchDemoImportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MatchDemoImport");
+                });
+
             modelBuilder.Entity("RosterSensei.Domain.Entities.Feedback", b =>
                 {
                     b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
@@ -1472,6 +1520,8 @@ namespace RosterSensei.Infrastructure.Migrations
             modelBuilder.Entity("RosterSensei.Domain.Entities.MatchDemoImport", b =>
                 {
                     b.Navigation("Players");
+
+                    b.Navigation("RoundLog");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>

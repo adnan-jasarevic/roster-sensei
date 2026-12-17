@@ -9,6 +9,7 @@ name: Deploy
 # Repository settings it reads:
 #   variables  PAGES_PROJECT          Cloudflare Pages project name; the site is https://<name>.pages.dev
 #              API_ORIGIN             the Render service address, e.g. https://roster-sensei-api.onrender.com
+#              SENTRY_DSN_WEB         optional, Sentry DSN of the website project; crash reports are off without it
 #   secrets    DATABASE_URL           Neon connection string for migrations (direct host, not -pooler)
 #              RENDER_DEPLOY_HOOK     the Render service's deploy hook URL
 #              PROXY_SECRET           same value as TrustedProxy__Secret on Render
@@ -63,6 +64,7 @@ jobs:
         run: >-
           docker buildx build --platform linux/amd64 -f deploy/api.Dockerfile
           --cache-from type=gha,scope=api --cache-to type=gha,mode=max,scope=api
+          --build-arg SENTRY_RELEASE="$SHA"
           -t "$API_IMAGE:$SHA" -t "$API_IMAGE:latest" --push .
 
       # Before the new API starts, so it never runs against an older schema. A failed migration stops the
@@ -102,6 +104,8 @@ jobs:
         env:
           VITE_API_BASE_URL: /api
           VITE_SITE_URL: https://${{ vars.PAGES_PROJECT }}.pages.dev
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN_WEB }}
+          VITE_SENTRY_RELEASE: ${{ env.SHA }}
         run: |
           npm ci
           npx vite build

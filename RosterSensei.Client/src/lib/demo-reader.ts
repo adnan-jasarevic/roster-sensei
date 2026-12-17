@@ -1,8 +1,8 @@
 import { MAP_POOL } from '../constants/maps';
-import type { DemoSummary } from '../types';
+import type { DemoRound, DemoSummary } from '../types';
 
 /** Saved with every import, so it is known which reader version read each demo. */
-export const DEMO_PARSER_VERSION = 'demoinfocs-golang 5.3.0, reader 2';
+export const DEMO_PARSER_VERSION = 'demoinfocs-golang 5.3.0, reader 3';
 
 /** The biggest file the reader accepts, packed or not. */
 export const MAX_DEMO_BYTES = 1024 ** 3;
@@ -68,4 +68,16 @@ export function readDemo(file: File, onProgress: (fraction: number) => void, sig
 export function demoMapName(name: string) {
     const bare = name.trim().replace(/^(de|cs|ar)_/i, '');
     return MAP_POOL.find(map => map.toLowerCase() === bare.toLowerCase()) ?? (bare.charAt(0).toUpperCase() + bare.slice(1));
+}
+
+/** Rounds where `side` got the first kill (5v4) or lost a player first (4v5), and how many it won. */
+export function openingRounds(log: DemoRound[], side: number) {
+    const advantage = log.filter(r => r.firstDeathSide != null && r.firstDeathSide !== side);
+    const disadvantage = log.filter(r => r.firstDeathSide === side);
+    return {
+        advantageRounds: advantage.length,
+        advantageWins: advantage.filter(r => r.winner === side).length,
+        disadvantageRounds: disadvantage.length,
+        disadvantageWins: disadvantage.filter(r => r.winner === side).length,
+    };
 }

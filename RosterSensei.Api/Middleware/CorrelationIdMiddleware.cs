@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Sentry;
 
 namespace RosterSensei.Api.Middleware;
 
@@ -25,6 +26,8 @@ public sealed partial class CorrelationIdMiddleware
         var correlationIdForLog = correlationId.Replace("\r", string.Empty).Replace("\n", string.Empty);
 
         context.TraceIdentifier = correlationId;
+        // Lets a crash report be matched with the log lines of the same request. Does nothing when Sentry is off.
+        SentrySdk.ConfigureScope(scope => scope.SetTag("correlation_id", correlationIdForLog));
         context.Response.OnStarting(() =>
         {
             context.Response.Headers[HeaderName] = correlationId;

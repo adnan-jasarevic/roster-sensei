@@ -158,4 +158,28 @@ public class MatchRepository : IMatchRepository
             })
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<OpeningCounts> GetOpeningCountsAsync(int teamId, MatchKind? type, CancellationToken cancellationToken = default)
+    {
+        var imports = _context.MatchDemoImports.Where(i => i.TeamId == teamId && i.Match.Status == MatchStatus.Finished);
+        if (type.HasValue)
+            imports = imports.Where(i => i.Match.Type == type.Value);
+
+        var withRounds = await imports.CountAsync(i => i.RoundLog.Any(), cancellationToken);
+        var without = await imports.CountAsync(i => !i.RoundLog.Any(), cancellationToken);
+
+        var rounds = await _context.Set<DemoRound>()
+            .Where(r => r.Opening != OpeningDuel.None && imports.Contains(r.MatchDemoImport))
+            .GroupBy(r => new { r.MatchDemoImport.MapName, r.OurSideCt, r.Opening })
+            .Select(g => new OpeningRoundCount(g.Key.MapName, g.Key.OurSideCt, g.Key.Opening, g.Count(), g.Count(r => r.Won)))
+            .ToListAsync(cancellationToken);
+
+        var players = await _context.Set<DemoPlayerStats>()
+            .Where(p => p.OpeningKills != null && imports.Contains(p.MatchDemoImport))
+            .GroupBy(p => p.UserId)
+            .Select(g => new PlayerOpeningCount(g.Key, g.Sum(p => p.MatchDemoImport.Rounds), g.Sum(p => p.OpeningKills!.Value), g.Sum(p => p.FirstDeaths!.Value)))
+            .ToListAsync(cancellationToken);
+
+        return new OpeningCounts(withRounds, without, rounds, players);
+    }
 }
