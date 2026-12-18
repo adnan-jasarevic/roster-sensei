@@ -30,6 +30,13 @@ public class CalendarFeedRepository : ICalendarFeedRepository
 
     public Task<int> CountAsync(int teamId) => _context.TeamCalendarFeeds.CountAsync(f => f.TeamId == teamId);
 
+    public Task<HashSet<int>> GetWithUpcomingEventsAsync(int teamId, DateTime now, CancellationToken cancellationToken = default) =>
+        _context.TeamEvents.AsNoTracking()
+            .Where(e => e.TeamId == teamId && e.FeedId != null && e.StartTime > now)
+            .Select(e => e.FeedId!.Value)
+            .Distinct()
+            .ToHashSetAsync(cancellationToken);
+
     public async Task<bool> AddAsync(TeamCalendarFeed feed)
     {
         _context.TeamCalendarFeeds.Add(feed);

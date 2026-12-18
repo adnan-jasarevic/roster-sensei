@@ -439,6 +439,8 @@ export interface CalendarFeed {
     createMatches: boolean;
     lastSyncedAt: string | null;
     lastError: string | null;
+    /** False when the link works but holds nothing that's still to come. */
+    hasUpcomingEvents: boolean;
 }
 
 export interface SaveCalendarFeedRequest {

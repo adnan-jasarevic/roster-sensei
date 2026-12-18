@@ -15,6 +15,8 @@ public interface ICalendarFeedRepository
     Task<List<TeamCalendarFeed>> GetByTeamAsync(int teamId, CancellationToken cancellationToken = default);
     Task<TeamCalendarFeed?> GetByIdAsync(int teamId, int feedId);
     Task<int> CountAsync(int teamId);
+    // Ids of the team's links with at least one event that starts after now.
+    Task<HashSet<int>> GetWithUpcomingEventsAsync(int teamId, DateTime now, CancellationToken cancellationToken = default);
 
     // False when the event type was removed in the meantime.
     Task<bool> AddAsync(TeamCalendarFeed feed);

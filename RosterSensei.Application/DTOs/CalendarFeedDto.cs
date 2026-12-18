@@ -10,6 +10,8 @@ public class CalendarFeedDto
     public bool CreateMatches { get; set; }
     public DateTime? LastSyncedAt { get; set; }
     public string? LastError { get; set; }
+    // Some calendars, such as Pracc.com's, only list what's coming up, so a working link can be empty.
+    public bool HasUpcomingEvents { get; set; }
 }
 
 public class SaveCalendarFeedDto

@@ -302,7 +302,7 @@ export default function CalendarImportModal({ teamId, types, feeds, onClose, onI
                                     {syncNow.error && <Alert tone="danger">{syncNow.error}</Alert>}
                                     <ul className="flex flex-col gap-2">
                                         {feeds.map(feed => (
-                                            <li key={feed.id} className="flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:items-center">
+                                            <li key={feed.id} className="flex flex-col gap-2 rounded-md border border-line p-3 sm:flex-row sm:flex-wrap sm:items-center">
                                                 <div className="min-w-0 flex-1 text-sm">
                                                     <p className="font-medium text-fg">{feed.name} <span className="font-normal text-fg-subtle">· {feed.urlHint}</span></p>
                                                     <p className="text-fg-muted">
@@ -311,6 +311,12 @@ export default function CalendarImportModal({ teamId, types, feeds, onClose, onI
                                                     </p>
                                                     {feed.lastError && <p className="text-danger">{feed.lastError}</p>}
                                                 </div>
+                                                {feed.lastSyncedAt && !feed.lastError && feed.hasUpcomingEvents === false && (
+                                                    <p className="text-sm text-fg-muted sm:order-last sm:basis-full">
+                                                        This calendar has no upcoming events right now.
+                                                        {isPracc(feed.urlHint) && ' Pracc only shares upcoming matches, so ones you already played have to be added by hand.'}
+                                                    </p>
+                                                )}
                                                 <div className="flex gap-1">
                                                     <Button size="sm" variant="ghost" onClick={() => runSyncNow(feed)} disabled={syncNow.isRunning} aria-label={`Sync ${feed.name} now`} leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}>Sync</Button>
                                                     <Button size="sm" variant="ghost" onClick={() => go({ kind: 'link', feed })} aria-label={`Edit ${feed.name}`}>Edit</Button>
@@ -447,6 +453,9 @@ function ChoiceCard({ icon, title, children, onClick, disabledReason }: {
     );
 }
 
+/** Whether a link's host is Pracc.com, whose calendar leaves out matches that were already played. */
+const isPracc = (host: string) => /(^|\.)pracc\.com$/i.test(host);
+
 /** Links a calendar to keep in sync, or edits a linked one. */
 function LinkCalendarModal({ teamId, types, feed, onBack, onClose, onSaved }: {
     teamId: number;
@@ -516,7 +525,7 @@ function LinkCalendarModal({ teamId, types, feed, onBack, onClose, onSaved }: {
                 </Field>
                 {!feed && (
                     <div className="flex flex-col gap-1 text-sm text-fg-muted">
-                        <p><span className="font-medium text-fg">Pracc.com:</span> copy your team's calendar link from Pracc.</p>
+                        <p><span className="font-medium text-fg">Pracc.com:</span> copy your team's calendar link from Pracc. It only holds upcoming matches, so ones you already played won't be added.</p>
                         <p><span className="font-medium text-fg">Google Calendar:</span> on a computer, open Settings, pick the calendar on the left, and copy "Secret address in iCal format" under Integrate calendar.</p>
                         <p>The link works like a password: anyone with it can see that calendar. It's stored encrypted and never shown again, even to you.</p>
                     </div>

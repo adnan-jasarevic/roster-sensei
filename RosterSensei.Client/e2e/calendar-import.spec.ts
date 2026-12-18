@@ -210,6 +210,7 @@ END:VEVENT`);
         // Back on the first screen, with the link listed.
         await expect(dialog.getByRole('heading', { name: 'Linked calendars' })).toBeVisible();
         await expect(dialog.getByText('pracc.example.com')).toBeVisible();
+        await expect(dialog.getByText(/no upcoming events/)).toHaveCount(0);
         const [request] = api.requestsTo('POST', /^\/teams\/1\/calendar-feeds$/);
         expect(request.body).toMatchObject({ url: link, name: 'Linked calendar', eventTypeId: 1, createMatches: true, timeZone: 'Europe/Sarajevo' });
 
@@ -227,6 +228,28 @@ END:VEVENT`);
         await confirm.getByRole('button', { name: 'Unlink' }).click();
         await expect(confirm).toBeHidden();
         expect(api.requestsTo('DELETE', /calendar-feeds\/\d+\?keepEvents=true$/)).toHaveLength(1);
+    });
+
+    test('a linked calendar with nothing coming up says so, and why for Pracc', async ({ page, api }) => {
+        api.linkedCalendars.set('https://pracc.com/api/matches/abc/calendar.ics', []);
+        api.linkedCalendars.set('https://calendar.example.com/team.ics', []);
+        await api.install(page);
+        const dialog = await openImport(page);
+
+        for (const link of api.linkedCalendars.keys()) {
+            await dialog.getByRole('button', { name: /Keep in sync/ }).click();
+            const form = page.getByRole('dialog', { name: 'Keep a calendar in sync' });
+            await expect(form.getByText(/It only holds upcoming matches/)).toBeVisible();
+            await form.getByLabel(/^Calendar link/).fill(link);
+            await form.getByRole('button', { name: 'Link calendar' }).click();
+            await expect(form).toBeHidden();
+        }
+
+        const pracc = dialog.getByRole('listitem').filter({ hasText: 'pracc.com' });
+        await expect(pracc).toContainText('This calendar has no upcoming events right now. Pracc only shares upcoming matches');
+        const other = dialog.getByRole('listitem').filter({ hasText: 'calendar.example.com' });
+        await expect(other).toContainText('This calendar has no upcoming events right now.');
+        await expect(other).not.toContainText('Pracc only');
     });
 
     test('the calendar asks for a sync of linked calendars when it opens', async ({ page, api }) => {
