@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Inbox } from 'lucide-react';
+import { ChartNoAxesColumn, Inbox } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { Alert, Button, Field, Modal, Textarea, useToast } from './ui';
@@ -71,9 +71,14 @@ export default function FeedbackModal({ open, onClose, returnFocusRef }: Feedbac
                     <Textarea value={message} onChange={e => setMessage(e.target.value)} rows={5} maxLength={MAX_FEEDBACK_LENGTH} data-autofocus />
                 </Field>
                 {isAdmin && (
-                    <Link to="/feedback" onClick={close} className="inline-flex items-center gap-2 self-start text-sm font-semibold text-accent-text hover:underline">
-                        <Inbox className="size-4" aria-hidden="true" /> Open the feedback inbox
-                    </Link>
+                    <div className="flex flex-wrap gap-x-6 gap-y-3">
+                        <Link to="/feedback" onClick={close} className="inline-flex items-center gap-2 text-sm font-semibold text-accent-text hover:underline">
+                            <Inbox className="size-4" aria-hidden="true" /> Open the feedback inbox
+                        </Link>
+                        <Link to="/admin/stats" onClick={close} className="inline-flex items-center gap-2 text-sm font-semibold text-accent-text hover:underline">
+                            <ChartNoAxesColumn className="size-4" aria-hidden="true" /> See usage
+                        </Link>
+                    </div>
                 )}
             </form>
         </Modal>

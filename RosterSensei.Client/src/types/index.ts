@@ -646,3 +646,23 @@ export interface FeedbackItem {
     steamName: string | null;
     steamId: string | null;
 }
+
+export interface DailyCount {
+    /** yyyy-MM-dd, a UTC day. */
+    date: string;
+    count: number;
+}
+
+/** Usage totals for the admin (GET /admin/stats). */
+export interface AdminStats {
+    accounts: number;
+    /** Accounts from before the sign-up date was stored. */
+    accountsWithoutDate: number;
+    /** The last 84 days, oldest first. */
+    signUps: DailyCount[];
+    teams: number;
+    activeTeams7Days: number;
+    activeTeams30Days: number;
+    demos: number;
+    demos30Days: number;
+}

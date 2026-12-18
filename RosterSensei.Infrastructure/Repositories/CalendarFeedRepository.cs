@@ -261,6 +261,7 @@ public class CalendarFeedRepository : ICalendarFeedRepository
         OpponentName = item.Opponent,
         ScheduledDate = item.StartTime,
         Status = MatchStatus.Scheduled,
-        Type = MatchKind.Scrim
+        Type = MatchKind.Scrim,
+        CreatedAt = null
     };
 }

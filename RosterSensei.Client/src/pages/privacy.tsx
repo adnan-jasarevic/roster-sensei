@@ -5,7 +5,7 @@ import { Logo } from '../components/brand/logo';
 import { isSignedIn } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
-const LAST_UPDATED = '17 December 2026';
+const LAST_UPDATED = '18 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -50,7 +50,7 @@ export default function Privacy() {
 
                 <Section title="What is stored">
                     <ul className="flex list-disc flex-col gap-2 pl-5">
-                        <li><strong className="text-fg">Your account:</strong> your Steam ID, the name and avatar from your public Steam profile (refreshed about once a week), and your display name. No email address or password is stored.</li>
+                        <li><strong className="text-fg">Your account:</strong> your Steam ID, the name and avatar from your public Steam profile (refreshed about once a week), your display name, and when you signed up. No email address or password is stored.</li>
                         <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role, when you joined, and which invite link you joined with.</li>
                         <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, and anything you add to matches and the calendar.</li>
                         <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
@@ -71,7 +71,7 @@ export default function Privacy() {
                 <Section title="Who can see it">
                     <p>
                         Members of your teams see your name, Steam profile, role, availability, map ratings and match stats.
-                        Nobody outside your teams sees them. Adnan can access the database to run and fix the service.
+                        Nobody outside your teams sees them. Adnan can access the database to run and fix the service, and sees totals like the number of sign-ups and active teams.
                     </p>
                 </Section>
 

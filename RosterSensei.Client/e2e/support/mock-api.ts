@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
+import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -794,4 +794,23 @@ export class MockApi {
 
         return { status: 404, json: { message: `No mock for ${method} ${path}` } };
     }
+}
+
+/** What GET /admin/stats answers to the admin: 84 days of sign-ups ending 18 December 2026. */
+export function adminStats(overrides: Partial<AdminStats> = {}): AdminStats {
+    const last = Date.UTC(2026, 11, 18);
+    return {
+        accounts: 128,
+        accountsWithoutDate: 2,
+        signUps: Array.from({ length: 84 }, (_, i) => ({
+            date: new Date(last - (83 - i) * 86_400_000).toISOString().slice(0, 10),
+            count: i < 74 ? 0 : [1, 0, 3, 2, 5, 0, 4, 9, 6, 1][i - 74],
+        })),
+        teams: 34,
+        activeTeams7Days: 9,
+        activeTeams30Days: 17,
+        demos: 212,
+        demos30Days: 48,
+        ...overrides,
+    };
 }

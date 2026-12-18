@@ -24,6 +24,7 @@ public class AccountDataProfileDto
     public bool SteamVerified { get; set; }
     public string? SteamPersonaName { get; set; }
     public string? SteamAvatarUrl { get; set; }
+    public DateTime? CreatedAt { get; set; }
 }
 
 public class AccountDataTeamDto

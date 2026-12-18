@@ -18,6 +18,7 @@ const Statistics = lazy(() => import('./pages/statistics'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
 const AvailabilityPage = lazy(() => import('./pages/availability'));
 const FeedbackInbox = lazy(() => import('./pages/feedback'));
+const AdminStats = lazy(() => import('./pages/admin-stats'));
 
 // A live gallery of the design system. Vite strips it, and the page's code, from production builds.
 const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/ui-kit')) : null;
@@ -55,6 +56,7 @@ function App() {
                         <Route path="/account" element={<Account />} />
                         <Route path="/join/:token" element={<Join />} />
                         <Route path="/feedback" element={<FeedbackInbox />} />
+                        <Route path="/admin/stats" element={<AdminStats />} />
                         <Route path="/changelog" element={<Changelog />} />
 
                         {/* fallback */}
