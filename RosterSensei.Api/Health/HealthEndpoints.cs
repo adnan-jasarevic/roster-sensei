@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using RosterSensei.Api.Hosting;
 using RosterSensei.Infrastructure.Persistence;
 
 namespace RosterSensei.Api.Health;
 
-// /health answers as long as the process runs (liveness); /health/ready also needs the database (readiness).
+// /health answers as long as the process runs and has finished warming up after a start (liveness, see
+// StartupWarmUp); /health/ready also needs the database (readiness).
 // Neither needs a token, and neither says more than healthy or not. With TrustedProxy:Secret set, /health/ready
 // answers only requests that carry the secret, because every call connects to the database.
 // /api/health is the same liveness check under /api, where the web app (and the Pages proxy) can reach it,
@@ -16,22 +18,26 @@ public static class HealthEndpoints
 
     public static IServiceCollection AddRosterSenseiHealthChecks(this IServiceCollection services)
     {
-        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
+        services.AddHealthChecks()
+            .AddCheck<StartupWarmUpHealthCheck>("startup", tags: [StartupWarmUpHealthCheck.Tag])
+            .AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
         return services;
     }
 
     public static void MapRosterSenseiHealthChecks(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
-        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
     }
+
+    private static bool IsStartupCheck(HealthCheckRegistration check) => check.Tags.Contains(StartupWarmUpHealthCheck.Tag);
 
     // { "status": "Healthy", "checks": { "database": "Healthy" } }. No exception messages: they could name servers.
     private static Task WriteAsync(HttpContext context, HealthReport report)

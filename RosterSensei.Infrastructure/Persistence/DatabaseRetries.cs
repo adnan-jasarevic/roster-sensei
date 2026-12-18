@@ -32,6 +32,11 @@ public static class DatabaseRetries
     {
         options.UseNpgsql(connectionString, npgsql => npgsql.ExecutionStrategy(deps => new RetryStrategy(deps)));
         options.AddInterceptors(WriteGuard.Instance);
+        // The model is built ahead of time (CompiledModel/), which saves seconds on every start on a small CPU.
+        // Not for the dotnet ef tools, which have to see the model as the code describes it to add migrations.
+        // After changing the model, run: dotnet ef dbcontext optimize (see CompiledModel/README.md).
+        if (!EF.IsDesignTime)
+            options.UseModel(CompiledModel.AppDbContextModel.Instance);
         return options;
     }
 

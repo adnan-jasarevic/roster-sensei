@@ -153,6 +153,11 @@ builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
 builder.Services.AddRosterSenseiRateLimits(builder.Configuration);
 builder.Services.AddRosterSenseiHealthChecks();
+// Production instances warm themselves up before /health reports them healthy (see StartupWarmUp).
+var warmUp = builder.Configuration.GetValue("StartupWarmUp:Enabled", builder.Environment.IsProduction());
+builder.Services.AddSingleton(_ => new StartupWarmUpState(pending: warmUp));
+if (warmUp)
+    builder.Services.AddHostedService<StartupWarmUp>();
 
 builder.Services.AddControllers(options =>
 {
@@ -229,6 +234,14 @@ if (useForwardedHeaders)
 // Behind the Cloudflare Pages proxy instead: only requests carrying its secret get through.
 if (TrustedProxyMiddleware.IsEnabled(app.Configuration))
     app.UseMiddleware<TrustedProxyMiddleware>();
+
+// The first request from outside ends a startup warm-up that is still running (see StartupWarmUp).
+var warmUpState = app.Services.GetRequiredService<StartupWarmUpState>();
+app.Use((context, next) =>
+{
+    warmUpState.OnRequest(context);
+    return next(context);
+});
 
 // Outermost, so every log line and every response (errors and 429s too) has the correlation ID and headers.
 app.UseMiddleware<CorrelationIdMiddleware>();

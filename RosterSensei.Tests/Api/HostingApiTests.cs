@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using RosterSensei.Api.Health;
+using RosterSensei.Api.Hosting;
 using RosterSensei.Api.Middleware;
 using RosterSensei.Infrastructure.Persistence;
 using System.Net;
@@ -57,6 +59,68 @@ public class HostingApiTests : IDisposable
         var result = await new DatabaseHealthCheck(context).CheckHealthAsync(new HealthCheckContext());
 
         Assert.Equal(HealthStatus.Unhealthy, result.Status);
+    }
+
+    [Fact]
+    public async Task Liveness_is_unhealthy_until_the_warm_up_is_done()
+    {
+        var state = new StartupWarmUpState(pending: true);
+        var check = new StartupWarmUpHealthCheck(state);
+
+        Assert.Equal(HealthStatus.Unhealthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
+        state.Finish();
+        Assert.Equal(HealthStatus.Healthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
+    }
+
+    [Fact]
+    public void A_request_from_outside_ends_the_warm_up()
+    {
+        using var state = new StartupWarmUpState(pending: true);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/health";
+        context.Request.Headers[StartupWarmUpState.Header] = "a-guess";
+
+        state.OnRequest(context);
+
+        Assert.True(state.Done);
+        Assert.True(state.Stopping.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void The_hosts_check_and_the_warm_ups_own_requests_leave_it_running()
+    {
+        using var state = new StartupWarmUpState(pending: true);
+        var health = new DefaultHttpContext();
+        health.Request.Path = "/health";
+        var own = new DefaultHttpContext();
+        own.Request.Path = "/api/Teams/my-teams";
+        own.Request.Headers[StartupWarmUpState.Header] = state.Marker;
+
+        state.OnRequest(health);
+        state.OnRequest(own);
+
+        Assert.False(state.Done);
+        Assert.False(state.Stopping.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Liveness_turns_healthy_once_a_production_instance_has_warmed_up()
+    {
+        using var api = new ApiFactory(new Dictionary<string, string> { ["StartupWarmUp:Enabled"] = "true" });
+        var client = api.CreateClient();
+
+        var deadline = DateTime.UtcNow + StartupWarmUp.MaxDuration;
+        HttpStatusCode status;
+        do
+        {
+            status = (await client.GetAsync("/health")).StatusCode;
+            if (status == HttpStatusCode.OK) break;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+            await Task.Delay(50);
+        }
+        while (DateTime.UtcNow < deadline);
+
+        Assert.Equal(HttpStatusCode.OK, status);
     }
 
     [Fact]
