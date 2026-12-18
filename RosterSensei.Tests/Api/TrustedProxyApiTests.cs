@@ -64,9 +64,29 @@ public class TrustedProxyApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Health_checks_need_no_secret()
+    public async Task The_liveness_check_needs_no_secret()
     {
         var response = await _api.CreateClient().GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // It connects to the database, so calling it in a loop would keep a scale-to-zero database awake.
+    [Theory]
+    [InlineData("/health/ready")]
+    [InlineData("/health/ready/")]
+    [InlineData("/Health/Ready")]
+    public async Task The_readiness_check_gets_404_without_the_secret(string path)
+    {
+        var response = await _api.CreateClient().GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_readiness_check_answers_with_the_secret()
+    {
+        var response = await _api.CreateClient().SendAsync(ViaProxy(HttpMethod.Get, "/health/ready"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
