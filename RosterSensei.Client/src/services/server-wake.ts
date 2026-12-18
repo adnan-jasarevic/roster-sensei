@@ -17,8 +17,9 @@ export type ServerState = 'awake' | 'waking' | 'unreachable';
 export const SLOW_AFTER_MS = 2500;
 /** One ping's limit. Render holds the request while it starts, so this is a bit over a cold start. */
 const PING_TIMEOUT_MS = 75_000;
-/** Pauses between failed pings: 1s, 2s, 4s, then every 5s. */
-const RETRY_DELAYS_MS = [1000, 2000, 4000, 5000];
+/** Pauses between failed pings: every second at first, as a starting server usually answers within half a
+ *  minute, then every 3s. */
+const RETRY_DELAYS_MS = [...Array<number>(30).fill(1000), 3000];
 /** Past this the server is treated as down, and the screen offers a retry instead. */
 const MAX_WAIT_MS = 3 * 60_000;
 /** Render sleeps after 15 minutes; after 14 without an answer it's worth checking before a request. */

@@ -9,8 +9,10 @@ import App from './App.tsx'
 import { ThemeProvider } from './theme/theme-provider'
 import { ToastProvider } from './components/ui/toast'
 import { reactErrorHandlers, startErrorReporting } from './error-reporting'
+import { reloadOnNewRelease } from './lib/reload-on-new-release'
 
 startErrorReporting()
+reloadOnNewRelease()
 
 createRoot(document.getElementById('root')!, reactErrorHandlers).render(
   <StrictMode>
