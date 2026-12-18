@@ -6,7 +6,8 @@ using RosterSensei.Infrastructure.Persistence;
 namespace RosterSensei.Api.Health;
 
 // /health answers as long as the process runs (liveness); /health/ready also needs the database (readiness).
-// Neither needs a token, and neither says more than healthy or not, so they're safe to leave public.
+// Neither needs a token, and neither says more than healthy or not. With TrustedProxy:Secret set, /health/ready
+// answers only requests that carry the secret, because every call connects to the database.
 // /api/health is the same liveness check under /api, where the web app (and the Pages proxy) can reach it,
 // so the app can tell when the API is still starting up.
 public static class HealthEndpoints

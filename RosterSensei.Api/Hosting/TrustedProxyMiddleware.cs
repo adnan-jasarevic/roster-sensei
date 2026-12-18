@@ -8,7 +8,8 @@ namespace RosterSensei.Api.Hosting;
 // public address and adds two headers: the shared secret from TrustedProxy:Secret, and the visitor's IP
 // (Cloudflare's CF-Connecting-IP). Requests that skip the proxy and call the API's own address directly are
 // answered with 404, so nobody can bypass it or pick their own IP for the rate limits.
-// /health stays open for the host's health checks. Off when TrustedProxy:Secret is empty.
+// Only /health itself stays open, for the host's health checks. /health/ready needs the secret too: it connects
+// to the database, so anyone calling it in a loop would keep Neon awake. Off when TrustedProxy:Secret is empty.
 public sealed class TrustedProxyMiddleware
 {
     public const string SecretHeader = "X-Proxy-Secret";
@@ -28,7 +29,7 @@ public sealed class TrustedProxyMiddleware
 
     public Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments("/health"))
+        if (context.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
             return _next(context);
 
         var sent = Encoding.UTF8.GetBytes(context.Request.Headers[SecretHeader].ToString());
