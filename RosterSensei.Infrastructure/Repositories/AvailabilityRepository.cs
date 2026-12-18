@@ -54,6 +54,7 @@ public class AvailabilityRepository : IAvailabilityRepository
     public async Task SaveOverrideAsync(string userId, string timeZone, DateOnly date, string slots, DateOnly pruneBefore)
     {
         await EnsureAvailabilityAsync(userId, timeZone);
+        await TouchAsync(userId);
 
         await _context.AvailabilityOverrides
             .Where(o => o.UserId == userId && o.Date < pruneBefore)
@@ -80,9 +81,17 @@ public class AvailabilityRepository : IAvailabilityRepository
         var deleted = await _context.AvailabilityOverrides
             .Where(o => o.UserId == userId && o.Date == date)
             .ExecuteDeleteAsync();
+        if (deleted == 1)
+            await TouchAsync(userId);
 
         return deleted == 1;
     }
+
+    // Changing a single date is a change to the availability too.
+    private Task<int> TouchAsync(string userId) =>
+        _context.UserAvailabilities
+            .Where(a => a.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.UpdatedAt, DateTime.UtcNow));
 
     // A first save that is a single date still needs the row its overrides hang off.
     private async Task EnsureAvailabilityAsync(string userId, string timeZone)

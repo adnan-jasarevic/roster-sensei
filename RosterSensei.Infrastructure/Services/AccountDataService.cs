@@ -153,7 +153,8 @@ public class AccountDataService : IAccountDataService
                 SteamId = user.SteamId,
                 SteamVerified = user.SteamVerified,
                 SteamPersonaName = user.SteamPersonaName,
-                SteamAvatarUrl = user.SteamAvatarUrl
+                SteamAvatarUrl = user.SteamAvatarUrl,
+                CreatedAt = user.CreatedAt
             },
             Teams = teams,
             Availability = availability,

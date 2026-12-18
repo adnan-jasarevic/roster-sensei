@@ -37,6 +37,7 @@ It's free to use and runs on free hosting, so the first visit after a quiet spel
   - **On the calendar:** whenever 5 players are free together, week and day views shade that time and month view tags the day. Off days show none. The Owner, Captain, Officers and Coaches can click a month tag to plan an event in that window.
 - **Map pool:** every member rates each map's T and CT side from 1 to 10 (one decimal). Each player only edits their own column, and anyone can sort the table; the sort is kept in the browser. A member's ratings are removed when they leave the team.
 - **Feedback:** a small form (top bar on desktop, Account page on every screen size) sends a message of up to 1,000 characters straight to the site's admin, at most 5 an hour and 10 a day per user. The admin reads them on an inbox page nobody else can open; the admin is set by SteamID64 in configuration (`Feedback:AdminSteamId`), never in the code.
+- **Usage page:** the same admin can see totals: accounts, sign-ups per day or week, teams, teams active in the last 7 and 30 days, and imported demos. A team is active when someone adds an event, a match or a demo, or changes their availability; what a linked calendar adds on its own doesn't count.
 - **Limits:** a team can hold up to 2,000 matches, 5,000 calendar events and 1,000 off days, far more than a real team uses, so one team can't fill the database for everyone. A signed-in user can make 60 changes a minute; saving availability and map pool ratings doesn't count.
 - **Waking up:** when the server has been asleep, a loading screen shows while it starts instead of a broken page, and requests that were waiting go through once it's up. If it doesn't come up within 3 minutes, the screen offers **Try again**.
 - **Your data:** the Account page downloads everything stored about you as a JSON file, and deletes your account. An Owner transfers ownership or deletes their teams first. A deleted account's match stats stay in its teams' history as "Deleted player", its unused invite links are canceled, and its access token stops working straight away. Nobody else can pick "Deleted player" as a display name. The privacy page at /privacy is open without signing in.
@@ -168,7 +169,7 @@ Render settings (environment variables on the service):
 | `TrustedProxy__Secret` | at least 32 random characters, the same as the `PROXY_SECRET` repository secret |
 | `PORT` | `8080` |
 | `Sentry__Dsn` | optional, the DSN of the API's Sentry project |
-| `Feedback__AdminSteamId` | SteamID64 of the account that reads feedback (optional; empty means nobody) |
+| `Feedback__AdminSteamId` | SteamID64 of the account that reads feedback and sees the usage page (optional; empty means nobody) |
 
 Health check path: `/health`. Neon's pooler (PgBouncer in transaction mode) is fine for this app: it uses no session settings, advisory locks or SQL-level `PREPARE`. A small pool is enough, since one instance serves a small group, and idle connections close after a minute so Neon can scale to zero. Keep the Neon compute size fixed at 0.25 CU so the free compute hours last the month.
 

@@ -13,6 +13,10 @@ public class Match
     [MaxLength(100)]
     public string? Tournament { get; set; }
 
+    // When someone added the match. Null for matches from before this was stored, and for ones a linked
+    // calendar added on its own, so they don't make a team look active.
+    public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+
     public DateTime ScheduledDate { get; set; }
     public DateTime? PlayedDate { get; set; }
     public MatchStatus Status { get; set; }  // Scheduled, Finished or Cancelled

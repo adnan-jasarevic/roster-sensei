@@ -216,6 +216,9 @@ builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.Availabil
 builder.Services.AddSingleton(new RosterSensei.Application.Common.FeedbackSettings(builder.Configuration["Feedback:AdminSteamId"]));
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+// Usage numbers, for the same admin.
+builder.Services.AddScoped<IAdminStatsRepository, AdminStatsRepository>();
+builder.Services.AddScoped<IAdminStatsService, AdminStatsService>();
 // Test data tools. Off unless MasterTester:Enabled is true, the environment is Development, and the user's Steam ID is listed in MasterTester:SteamIds.
 builder.Services.AddScoped<IMasterTesterService, RosterSensei.Infrastructure.Services.MasterTesterService>();
 

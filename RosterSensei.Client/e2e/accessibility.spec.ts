@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, hasHorizontalScroll } from './support/fixtures';
-import { finishedMatch, freeDay, freeSlots, team, type MockApi } from './support/mock-api';
+import { adminStats, finishedMatch, freeDay, freeSlots, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
     { path: '/login', heading: 'Sign in', signedIn: false },
@@ -14,10 +14,12 @@ const PAGES = [
     { path: '/statistics', heading: 'Statistics', signedIn: true },
     { path: '/account', heading: 'Account', signedIn: true },
     { path: '/changelog', heading: 'Changelog', signedIn: true },
+    { path: '/admin/stats', heading: 'Usage', signedIn: true },
     { path: '/privacy', heading: 'Privacy', signedIn: false },
 ];
 
 function withData(api: MockApi) {
+    api.on('GET', /^\/admin\/stats$/, () => ({ json: adminStats() }));
     const withLineup = finishedMatch(1, 'Kyoto Kitsune', 13, 9, '2026-10-20T18:00:00Z');
     withLineup.lineup = [
         { userId: 'kenji', username: 'kenji', role: 'AWP', played: true, rating: 1.21, kills: 22, deaths: 14, assists: 3, adr: 88.4, headshotPercentage: 41.2 },
