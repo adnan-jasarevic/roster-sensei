@@ -58,7 +58,7 @@ public class SteamSignInApiTests : IDisposable
 
     private Task<int> UserCountAsync() => WithDbAsync(db => db.Users.CountAsync());
 
-    private Task<int> PendingSignInsAsync() => WithDbAsync(db => db.SteamSignInStates.CountAsync());
+    private Task<int> UsedSignInsAsync() => WithDbAsync(db => db.UsedSteamSignIns.CountAsync());
 
     [Fact]
     public async Task The_first_sign_in_makes_an_account_named_after_the_Steam_name()
@@ -165,7 +165,7 @@ public class SteamSignInApiTests : IDisposable
         var started = await response.Content.ReadFromJsonAsync<SteamSignInStartedDto>();
         Assert.StartsWith("https://steamcommunity.com/openid/login?", started!.RedirectUrl);
         var returnTo = Uri.UnescapeDataString(new Uri(started.RedirectUrl).Query.Split("openid.return_to=")[1].Split('&')[0]);
-        Assert.Matches($"^{ApiFactory.LoginPage}\\?rs_state=[0-9A-F]{{64}}$", returnTo);
+        Assert.Matches($"^{ApiFactory.LoginPage}\\?rs_state=[A-Za-z0-9_-]+$", returnTo);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class SteamSignInApiTests : IDisposable
     }
 
     [Fact]
-    public async Task A_reply_can_be_used_once()
+    public async Task Finishing_a_sign_in_removes_the_browser_key()
     {
         var client = _api.CreateHttpsClient();
         var reply = await ApiFactory.SteamReplyAsync(client, SteamId64);
@@ -192,6 +192,24 @@ public class SteamSignInApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
         Assert.Equal(1, _api.Steam.VerifyCalls);
+    }
+
+    [Fact]
+    public async Task A_reply_can_be_used_once_even_with_the_browser_key_kept()
+    {
+        // Keeps its own copy of the cookie, as someone replaying a captured request would.
+        var client = _api.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+        var start = await client.PostAsJsonAsync("/api/Auth/steam", new StartSteamSignInDto { ReturnUrl = ApiFactory.LoginPage });
+        var started = await start.Content.ReadFromJsonAsync<SteamSignInStartedDto>();
+        client.DefaultRequestHeaders.Add("Cookie", start.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var reply = ApiFactory.SteamReply(started!, SteamId64);
+        (await CompleteAsync(client, reply)).EnsureSuccessStatusCode();
+
+        // Steam's own check is faked and says yes again, so only our record stops the second one.
+        var replay = await CompleteAsync(client, reply);
+
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        Assert.Equal(2, _api.Steam.VerifyCalls);
     }
 
     [Fact]
@@ -207,7 +225,7 @@ public class SteamSignInApiTests : IDisposable
     }
 
     [Fact]
-    public async Task The_same_reply_sent_twice_at_once_is_checked_with_Steam_once()
+    public async Task The_same_reply_sent_twice_at_once_signs_in_once()
     {
         var client = _api.CreateHttpsClient();
         var reply = await ApiFactory.SteamReplyAsync(client, SteamId64);
@@ -215,7 +233,7 @@ public class SteamSignInApiTests : IDisposable
         var results = await Task.WhenAll(CompleteAsync(client, reply), CompleteAsync(client, reply));
 
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.Equal(1, _api.Steam.VerifyCalls);
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.BadRequest);
         Assert.Equal(1, await UserCountAsync());
     }
 
@@ -266,6 +284,7 @@ public class SteamSignInApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(0, await UserCountAsync());
+        Assert.Equal(0, await UsedSignInsAsync());
     }
 
     [Fact]
@@ -329,18 +348,15 @@ public class SteamSignInApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Abandoned_sign_ins_are_dropped_once_expired()
+    public async Task Only_finished_sign_ins_are_stored()
     {
         for (var i = 0; i < 5; i++)
             await ApiFactory.SteamReplyAsync(_api.CreateHttpsClient(), SteamId64);
-        Assert.Equal(5, await PendingSignInsAsync());
+        Assert.Equal(0, await UsedSignInsAsync());
 
-        _time.Advance(SteamSignInStateStore.Lifetime + TimeSpan.FromSeconds(1));
-        var client = _api.CreateHttpsClient();
-        var reply = await ApiFactory.SteamReplyAsync(client, SteamId64);
+        await ApiFactory.SignInThroughSteamAsync(_api.CreateHttpsClient(), SteamId64);
 
-        Assert.Equal(1, await PendingSignInsAsync());
-        (await CompleteAsync(client, reply)).EnsureSuccessStatusCode();
+        Assert.Equal(1, await UsedSignInsAsync());
     }
 
     [Theory]

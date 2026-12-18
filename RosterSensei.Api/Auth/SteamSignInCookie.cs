@@ -3,8 +3,8 @@ using RosterSensei.Infrastructure.Repositories;
 
 namespace RosterSensei.Api.Auth;
 
-// Ties a Steam sign-in to the browser that started it. Starting a sign-in sets a random key in this cookie and
-// the server keeps only its hash with the sign-in, so a Steam reply can only be finished by the same browser.
+// Ties a Steam sign-in to the browser that started it. Starting a sign-in sets a random key in this cookie, and
+// the state in the return URL only opens with that key, so a Steam reply can only be finished by the same browser.
 // That stops someone from sending a victim a link that signs the victim into the attacker's account.
 // Same settings as the refresh cookie: HttpOnly, Secure, only sent to /api/Auth.
 public sealed class SteamSignInCookie

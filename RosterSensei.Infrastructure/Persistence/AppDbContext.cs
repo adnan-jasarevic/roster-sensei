@@ -23,7 +23,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<TeamOffDay> TeamOffDays { get; set; }
     public DbSet<TeamCalendarFeed> TeamCalendarFeeds { get; set; }
     public DbSet<MapRating> MapRatings { get; set; }
-    public DbSet<SteamSignInState> SteamSignInStates { get; set; }
+    public DbSet<UsedSteamSignIn> UsedSteamSignIns { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<UserAvailability> UserAvailabilities { get; set; }
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
@@ -89,15 +89,12 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
                 .HasFilter("\"NormalizedEmail\" IS NOT NULL");
         });
 
-        // Steam sign-ins waiting for the user to come back from Steam. Shared through the database, so a
-        // sign-in survives an API restart and can finish on any API instance.
-        builder.Entity<SteamSignInState>(state =>
+        // Finished Steam sign-ins. The primary key lets each one be used once, across all API instances.
+        builder.Entity<UsedSteamSignIn>(used =>
         {
-            state.HasKey(s => s.Id);
-            state.Property(s => s.Id).HasMaxLength(64).IsUnicode(false);
-            state.Property(s => s.BrowserKeyHash).HasMaxLength(64).IsUnicode(false);
-            state.Property(s => s.ReturnTo).HasMaxLength(2048);
-            state.HasIndex(s => s.ExpiresAt);
+            used.HasKey(s => s.Id);
+            used.Property(s => s.Id).HasMaxLength(32).IsUnicode(false);
+            used.HasIndex(s => s.ExpiresAt);
         });
 
         // Refresh tokens of signed-in sessions, looked up by hash. Deleting the user signs them out everywhere.

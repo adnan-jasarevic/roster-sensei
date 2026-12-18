@@ -157,8 +157,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         var start = await client.PostAsJsonAsync("/api/Auth/steam", new StartSteamSignInDto { ReturnUrl = returnUrl });
         start.EnsureSuccessStatusCode();
-        var started = await start.Content.ReadFromJsonAsync<SteamSignInStartedDto>();
-        var returnTo = Uri.UnescapeDataString(new Uri(started!.RedirectUrl).Query.Split("openid.return_to=")[1].Split('&')[0]);
+        return SteamReply((await start.Content.ReadFromJsonAsync<SteamSignInStartedDto>())!, steamId);
+    }
+
+    // The reply Steam would send back for steamId to a sign-in that was started.
+    public static CompleteSteamSignInDto SteamReply(SteamSignInStartedDto started, string steamId)
+    {
+        var returnTo = Uri.UnescapeDataString(new Uri(started.RedirectUrl).Query.Split("openid.return_to=")[1].Split('&')[0]);
 
         return new CompleteSteamSignInDto
         {

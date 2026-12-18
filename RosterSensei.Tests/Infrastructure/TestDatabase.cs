@@ -79,21 +79,24 @@ public sealed class TestDatabase : IDisposable
     public FakeDemoImportSwitch DemoImportSwitch { get; } = new();
     public const string FrontendOrigin = "http://localhost:5173";
 
-    public SteamSignInStateStore SteamStates() => new(CreateContext(), Time);
+    // Keys for this test database only, shared by every store it hands out, like API instances sharing a key ring.
+    private readonly Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider _protection = new();
+
+    public SteamSignInStateStore SteamStates() => new(CreateContext(), _protection, Time);
 
     public RefreshTokenStore RefreshTokens(RosterSensei.Infrastructure.Services.AuthTokenSettings? settings = null) =>
         new(CreateContext(), settings ?? new RosterSensei.Infrastructure.Services.AuthTokenSettings(), Time);
 
-    public int PendingSteamSignIns()
+    public int UsedSteamSignIns()
     {
         using var context = CreateContext();
-        return context.SteamSignInStates.Count();
+        return context.UsedSteamSignIns.Count();
     }
 
     public SteamProfileRefresher SteamProfileRefresher()
     {
         var context = CreateContext();
-        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context, new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()), new SteamSignInStateStore(context, Time), Time,
+        return new SteamProfileRefresher(context, SteamProfiles, new UserRepository(context, new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()), new SteamSignInStateStore(context, _protection, Time), Time,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SteamProfileRefresher>.Instance);
     }
 

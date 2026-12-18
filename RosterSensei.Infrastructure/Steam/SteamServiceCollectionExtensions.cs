@@ -15,7 +15,6 @@ public static class SteamServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddSingleton(new SteamSignInSettings(allowedOrigins));
-        // Pending sign-ins live in the database, so they survive restarts and work across API instances.
         services.AddScoped<ISteamSignInStateStore, SteamSignInStateStore>();
 
         // Short timeouts: a slow Steam must not hold a request (and its DB connection) for long.
@@ -35,7 +34,7 @@ public static class SteamServiceCollectionExtensions
         services.AddSingleton<ISteamProfileProvider, SteamCommunityProfileProvider>();
 
         // Names and avatars are stored with the user and refreshed weekly in the background, so rosters
-        // never wait on Steam. The job also deletes expired sign-ins.
+        // never wait on Steam. The job also deletes expired records of used sign-ins.
         services.AddScoped<SteamProfileRefresher>();
         services.AddHostedService<SteamProfileRefreshService>();
         return services;
