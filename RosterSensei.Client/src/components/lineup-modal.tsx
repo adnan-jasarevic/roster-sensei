@@ -107,14 +107,12 @@ export default function LineupModal({ teamId, match, onClose, onSaved, onMatchMi
     const canRate = hasResult(match);
     const isSaving = save.isRunning;
 
-    const memberIds = new Set(members?.map(m => m.id));
-    // Coaches are hidden unless they were already in this lineup.
-    const [savedIds] = useState(() => new Set((match.lineup ?? []).map(entry => entry.userId)));
-    const candidates = members ? lineupCandidates(members, savedIds) : [];
-    // Players in the saved lineup who have since left the team. The API only accepts current
-    // members, so they are dropped when saving.
-    const formerPlayers = members ? (match.lineup ?? []).filter(entry => !memberIds.has(entry.userId)) : [];
-    const currentPicks = members ? picks.filter(p => memberIds.has(p.userId)) : picks;
+    // The lineup as it was when the dialog opened: those players can stay, whatever happened to them since.
+    const [savedLineup] = useState(match.lineup ?? []);
+    const candidates = members ? lineupCandidates(members, savedLineup) : [];
+    const candidateIds = new Set(candidates.map(candidate => candidate.id));
+    // Leaves out someone picked just now who left the team before the save.
+    const currentPicks = members ? picks.filter(p => candidateIds.has(p.userId)) : picks;
     const isFull = currentPicks.length >= LINEUP_MAX_PLAYERS;
     const starters = currentPicks.filter(p => p.played).length;
 
@@ -201,11 +199,6 @@ export default function LineupModal({ teamId, match, onClose, onSaved, onMatchMi
             ) : (
                 <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
                     {save.error && <Alert tone="danger">{save.error}</Alert>}
-                    {formerPlayers.length > 0 && (
-                        <Alert tone="warning">
-                            {formerPlayers.map(p => p.username).join(', ')} {formerPlayers.length === 1 ? 'is' : 'are'} no longer on the team and will be removed from this lineup when you save.
-                        </Alert>
-                    )}
 
                     <p className="text-sm text-fg-muted" aria-live="polite">
                         {currentPicks.length} of {LINEUP_MAX_PLAYERS} selected · {starters} played
@@ -214,7 +207,7 @@ export default function LineupModal({ teamId, match, onClose, onSaved, onMatchMi
                     <div className="overflow-x-auto rounded-md border border-line" role="region" aria-label="Lineup table" tabIndex={-1}>
                         <table className={cx('w-full border-separate border-spacing-0 text-sm', canRate ? 'min-w-[46rem]' : 'min-w-[26rem]')}>
                             <caption className="sr-only">
-                                One row per team member. Tick a player to add them, then type in the cells. Enter moves down a column.
+                                One row per player. Tick a player to add them, then type in the cells. Enter moves down a column.
                             </caption>
                             <thead className="bg-sunken text-xs text-fg-muted">
                                 <tr>
@@ -244,6 +237,7 @@ export default function LineupModal({ teamId, match, onClose, onSaved, onMatchMi
                                                         onChange={() => toggle(member.id)}
                                                     />
                                                     <span className={cx('font-semibold', pick ? 'text-fg' : 'text-fg-muted')}>{member.username}</span>
+                                                    {member.hasLeft && <span className="text-xs text-fg-muted">Left the team</span>}
                                                 </label>
                                             </th>
                                             <td className="border-b border-r border-line p-0">

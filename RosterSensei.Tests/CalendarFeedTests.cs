@@ -268,6 +268,35 @@ public class CalendarFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_renamed_event_renames_the_opponent_unless_it_was_edited_by_hand()
+    {
+        Serve(Event("a@pracc", "Scrim vs TBD", "20261120T180000Z", "20261120T200000Z"),
+              Event("b@pracc", "Scrim vs TBA", "20261121T180000Z", "20261121T200000Z"),
+              Event("c@pracc", "Scrim vs Unknown", "20261122T180000Z", "20261122T200000Z"));
+        await _db.CalendarFeedService().CreateAsync(_owner, _teamId, Feed(createMatches: true));
+        using (var context = _db.CreateContext())
+        {
+            context.Matches.Single(m => m.OpponentName == "TBA").OpponentName = "Our own name";
+            var played = context.Matches.Single(m => m.OpponentName == "Unknown");
+            played.Status = MatchStatus.Finished;
+            context.SaveChanges();
+        }
+        var before = StoredMatches();
+
+        Serve(Event("a@pracc", "Scrim vs Osaka Oni", "20261120T180000Z", "20261120T200000Z"),
+              Event("b@pracc", "Scrim vs Kyoto Kitsune", "20261121T180000Z", "20261121T200000Z"),
+              Event("c@pracc", "Scrim vs Nagoya", "20261122T180000Z", "20261122T200000Z"));
+        _db.Time.Advance(TimeSpan.FromMinutes(16));
+        Assert.True((await _db.CalendarFeedService().SyncDueAsync(_player, _teamId)).Data!.Changed);
+
+        var after = StoredMatches();
+        Assert.Equal(["Osaka Oni", "Our own name", "Unknown"], after.Select(m => m.OpponentName));
+        // An edit that was open during the sync is refused, instead of putting the old name back.
+        Assert.Equal(before[0].Version + 1, after[0].Version);
+        Assert.Equal(before[1].Version, after[1].Version);
+    }
+
+    [Fact]
     public async Task A_played_match_is_not_moved_by_the_sync()
     {
         Serve(Event("next@pracc", "Scrim vs Tokyo", "20261120T180000Z", "20261120T200000Z"));

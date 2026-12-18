@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using RosterSensei.Application.Interfaces;
+using RosterSensei.Application.Services;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Infrastructure.Persistence;
 
@@ -162,6 +163,7 @@ public class CalendarFeedRepository : ICalendarFeedRepository
 
                 if (byKey.TryGetValue(item.Key, out var current))
                 {
+                    var opponentBefore = CalendarFeedService.OpponentFrom(current.Title);
                     var changed = current.Title != item.Title || current.Description != item.Description
                         || current.StartTime != item.StartTime || current.EndTime != item.EndTime
                         || current.EventTypeId != feed.EventTypeId;
@@ -179,9 +181,12 @@ public class CalendarFeedRepository : ICalendarFeedRepository
                     if (current.MatchId is { } id && matches.TryGetValue(id, out var match))
                     {
                         // Follows the event while it's still only scheduled; once played or cancelled it's left alone.
-                        if (match.Status == MatchStatus.Scheduled && match.ScheduledDate != item.StartTime)
+                        // The opponent follows too, unless it's no longer the name the event gave it: then someone edited it.
+                        var opponent = match.OpponentName == opponentBefore ? item.Opponent : match.OpponentName;
+                        if (match.Status == MatchStatus.Scheduled && (match.ScheduledDate != item.StartTime || match.OpponentName != opponent))
                         {
                             match.ScheduledDate = item.StartTime;
+                            match.OpponentName = opponent;
                             match.Version++;
                             updated++;
                         }

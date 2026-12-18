@@ -128,6 +128,8 @@ export default function MatchModal({ teamId, match: currentMatch, recordResult =
         .filter(entry => entry.played)
         .map(entry => ({ userId: entry.userId, rating: entry.rating != null ? formatPlayerRating(entry.rating) : '' })));
 
+    const savedPlayers = (match?.lineup ?? []).filter(entry => entry.played);
+
     const save = useAction();
     const isSubmitting = save.isRunning;
     const [showFieldErrors, setShowFieldErrors] = useState(false);
@@ -364,7 +366,7 @@ export default function MatchModal({ teamId, match: currentMatch, recordResult =
                     </div>
                 )}
 
-                {isFinished && <MatchPlayersField teamId={teamId} value={players} onChange={setPlayers} showErrors={showFieldErrors} />}
+                {isFinished && <MatchPlayersField teamId={teamId} value={players} onChange={setPlayers} savedLineup={savedPlayers} showErrors={showFieldErrors} />}
 
                 <Field label="Notes" optional>
                     <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />

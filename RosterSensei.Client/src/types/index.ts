@@ -609,9 +609,26 @@ export const roleLabel = (team: Team) => team.isOwner ? `Owner, ${team.currentUs
 export const canReceiveOwnership = (member: TeamMember) =>
     !member.isOwner && (member.role === 'Officer' || member.role === 'Coach');
 
-// Members who can be picked for a lineup: everyone but Coaches, plus anyone already in it.
-export const lineupCandidates = (members: TeamMember[], alreadyInLineup: ReadonlySet<string>) =>
-    members.filter(member => member.role !== 'Coach' || alreadyInLineup.has(member.id));
+export interface LineupCandidate {
+    id: string;
+    username: string;
+    /** Played in this match, but isn't on the team anymore. */
+    hasLeft: boolean;
+}
+
+// Who can be picked for a lineup: every member but Coaches, plus anyone already in it, also after leaving the team.
+export const lineupCandidates = (members: TeamMember[], saved: readonly LineupEntry[]): LineupCandidate[] => {
+    const inLineup = new Set(saved.map(entry => entry.userId));
+    const memberIds = new Set(members.map(member => member.id));
+    return [
+        ...members
+            .filter(member => member.role !== 'Coach' || inLineup.has(member.id))
+            .map(member => ({ id: member.id, username: member.username, hasLeft: false })),
+        ...saved
+            .filter(entry => !memberIds.has(entry.userId))
+            .map(entry => ({ id: entry.userId, username: entry.username, hasLeft: true })),
+    ];
+};
 
 // The match was played, so its score and outcome mean something.
 export const hasResult = (match: Pick<Match, 'status'>) => match.status === 'Finished';

@@ -4,6 +4,7 @@ using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
 using RosterSensei.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System.Data.Common;
 
 namespace RosterSensei.Infrastructure.Repositories;
@@ -52,7 +53,18 @@ public class MatchRepository : IMatchRepository
             .SingleOrDefaultAsync(m => m.Id == matchId && m.TeamId == teamId);
     }
 
-    public async Task<bool> UpdateAsync(Match match, int expectedVersion)
+    public Task<bool> UpdateAsync(Match match, int expectedVersion)
+    {
+        // Demos whose map got another place in the series.
+        var moved = _context.ChangeTracker.Entries<MatchDemoImport>()
+            .Where(e => e.State == EntityState.Modified && e.Property(i => i.MapOrder).IsModified)
+            .ToDictionary(e => e.Entity.Id, e => e.Property(i => i.MapOrder));
+        return moved.Count == 0
+            ? SaveEditAsync(match, expectedVersion)
+            : _context.RunWithRetriesAsync(() => SaveEditWithMovedDemosAsync(match, expectedVersion, moved));
+    }
+
+    private async Task<bool> SaveEditAsync(Match match, int expectedVersion)
     {
         // The WHERE clause checks the version the user started from, not the one loaded by this request,
         // so changes saved between opening the form and pressing Save are caught too.
@@ -70,6 +82,41 @@ public class MatchRepository : IMatchRepository
             _context.ChangeTracker.Clear();
             return false;
         }
+    }
+
+    // Only one demo can be on each map, so two demos can't trade places in one go: the ones that move first
+    // step aside to a place no map has (minus their old one), and the edit then puts them on their new one.
+    private async Task<bool> SaveEditWithMovedDemosAsync(Match match, int expectedVersion, Dictionary<int, PropertyEntry<MatchDemoImport, int>> moved)
+    {
+        // Joins a manager write's transaction when there is one.
+        await using var transaction = await _context.Database.BeginOrJoinTransactionAsync();
+
+        // Takes the match's row lock until commit, and only when nobody changed the match meanwhile.
+        var locked = await _context.Matches
+            .Where(m => m.Id == match.Id && m.Version == expectedVersion)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.TeamId, m => m.TeamId));
+        if (locked == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return false;
+        }
+
+        var movedIds = moved.Keys.ToList();
+        Task<int> FlipAsync() => _context.MatchDemoImports
+            .Where(i => movedIds.Contains(i.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.MapOrder, i => -i.MapOrder));
+
+        await FlipAsync();
+        foreach (var place in moved.Values)
+            place.OriginalValue = -Math.Abs(place.OriginalValue);
+
+        var saved = await SaveEditAsync(match, expectedVersion);
+        // Nothing was saved, but the transaction may belong to the caller: put the demos back.
+        if (!saved)
+            await FlipAsync();
+        if (transaction != null)
+            await transaction.CommitAsync();
+        return saved;
     }
 
     public async Task<List<Match>> GetMatchesByTeamIdAsync(int teamId, CancellationToken cancellationToken = default)
