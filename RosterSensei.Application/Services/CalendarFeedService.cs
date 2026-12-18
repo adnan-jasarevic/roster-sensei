@@ -61,7 +61,8 @@ public partial class CalendarFeedService : ICalendarFeedService
             return Result<List<CalendarFeedDto>>.Forbidden("You don't have access to the calendar of this team.");
 
         var feeds = await _feeds.GetByTeamAsync(teamId, cancellationToken);
-        return Result<List<CalendarFeedDto>>.SuccessResult(feeds.Select(ToDto).ToList());
+        var upcoming = await _feeds.GetWithUpcomingEventsAsync(teamId, Now, cancellationToken);
+        return Result<List<CalendarFeedDto>>.SuccessResult(feeds.Select(f => ToDto(f, upcoming.Contains(f.Id))).ToList());
     }
 
     public async Task<Result<CalendarFeedDto>> CreateAsync(string userId, int teamId, SaveCalendarFeedDto dto)
@@ -103,7 +104,7 @@ public partial class CalendarFeedService : ICalendarFeedService
 
         await ApplyAsync(feed, read.Events!);
         var saved = await _feeds.GetByIdAsync(teamId, feed.Id);
-        return Result<CalendarFeedDto>.SuccessResult(ToDto(saved ?? feed));
+        return Result<CalendarFeedDto>.SuccessResult(await ToDtoAsync(saved ?? feed));
     }
 
     public async Task<Result<CalendarFeedDto>> UpdateAsync(string userId, int teamId, int feedId, SaveCalendarFeedDto dto)
@@ -141,7 +142,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         var saved = await _feeds.GetByIdAsync(teamId, feedId);
         return saved == null
             ? Result<CalendarFeedDto>.NotFound("That linked calendar was not found.")
-            : Result<CalendarFeedDto>.SuccessResult(ToDto(saved));
+            : Result<CalendarFeedDto>.SuccessResult(await ToDtoAsync(saved));
     }
 
     public async Task<Result<string>> DeleteAsync(string userId, int teamId, int feedId, bool keepEvents)
@@ -196,7 +197,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         var saved = await _feeds.GetByIdAsync(teamId, feedId);
         return saved == null
             ? Result<CalendarFeedDto>.NotFound("That linked calendar was not found.")
-            : Result<CalendarFeedDto>.SuccessResult(ToDto(saved));
+            : Result<CalendarFeedDto>.SuccessResult(await ToDtoAsync(saved));
     }
 
     public async Task<Result<CalendarImportResultDto>> ImportLinkAsync(string userId, int teamId, ImportCalendarLinkDto dto)
@@ -316,7 +317,10 @@ public partial class CalendarFeedService : ICalendarFeedService
         return member != null && member.CanManageTeam;
     }
 
-    private static CalendarFeedDto ToDto(TeamCalendarFeed f) => new()
+    private async Task<CalendarFeedDto> ToDtoAsync(TeamCalendarFeed feed) =>
+        ToDto(feed, (await _feeds.GetWithUpcomingEventsAsync(feed.TeamId, Now)).Contains(feed.Id));
+
+    private static CalendarFeedDto ToDto(TeamCalendarFeed f, bool hasUpcomingEvents) => new()
     {
         Id = f.Id,
         Name = f.Name,
@@ -324,6 +328,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         EventTypeId = f.EventTypeId,
         CreateMatches = f.CreateMatches,
         LastSyncedAt = f.LastSyncedAt,
-        LastError = f.LastError
+        LastError = f.LastError,
+        HasUpcomingEvents = hasUpcomingEvents
     };
 }

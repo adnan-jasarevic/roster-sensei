@@ -88,6 +88,31 @@ public class CalendarFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_link_says_whether_it_has_upcoming_events()
+    {
+        Serve();
+        var created = await _db.CalendarFeedService().CreateAsync(_owner, _teamId, Feed());
+        Assert.True(created.Success, created.ErrorMessage);
+        Assert.NotNull(created.Data!.LastSyncedAt);
+        Assert.Null(created.Data.LastError);
+        Assert.False(created.Data.HasUpcomingEvents);
+
+        Serve(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z"));
+        _db.Time.Advance(TimeSpan.FromMinutes(20));
+        var synced = await _db.CalendarFeedService().SyncNowAsync(_owner, _teamId, created.Data.Id);
+        Assert.True(synced.Data!.HasUpcomingEvents);
+        Assert.True((await _db.CalendarFeedService().GetAsync(_player, _teamId)).Data!.Single().HasUpcomingEvents);
+
+        // Played, and gone from the link: it stays on the calendar, but nothing is coming up.
+        Serve();
+        _db.Time.Advance(TimeSpan.FromDays(2));
+        synced = await _db.CalendarFeedService().SyncNowAsync(_owner, _teamId, created.Data.Id);
+        Assert.Single(StoredEvents());
+        Assert.False(synced.Data!.HasUpcomingEvents);
+        Assert.False((await _db.CalendarFeedService().GetAsync(_player, _teamId)).Data!.Single().HasUpcomingEvents);
+    }
+
+    [Fact]
     public async Task Players_cannot_link_calendars_but_can_trigger_a_sync()
     {
         Serve(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z"));

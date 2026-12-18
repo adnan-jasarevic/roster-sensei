@@ -623,7 +623,7 @@ export class MockApi {
             if (!feedId && method === 'POST') {
                 const events = this.linkedCalendars.get(String(body?.url ?? ''));
                 if (!events) return { status: 400, json: { message: "The calendar wasn't found. The link may have been changed or turned off." } };
-                const created: CalendarFeed = { id: this.nextId++, name: body.name, urlHint: new URL(body.url.replace(/^webcal:/, 'https:')).host, eventTypeId: body.eventTypeId, createMatches: body.createMatches, lastSyncedAt: new Date().toISOString(), lastError: null };
+                const created: CalendarFeed = { id: this.nextId++, name: body.name, urlHint: new URL(body.url.replace(/^webcal:/, 'https:')).host, eventTypeId: body.eventTypeId, createMatches: body.createMatches, lastSyncedAt: new Date().toISOString(), lastError: null, hasUpcomingEvents: events.length > 0 };
                 feeds.push(created);
                 for (const e of events) t.events.push({ id: this.nextId++, teamId: t.id, title: e.title, description: null, startTime: e.startTime, endTime: e.endTime, eventTypeId: created.eventTypeId, version: 1, feedId: created.id });
                 return { json: created };
