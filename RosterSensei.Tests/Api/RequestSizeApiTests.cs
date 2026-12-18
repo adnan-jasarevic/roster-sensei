@@ -60,6 +60,10 @@ public class RequestSizeApiTests : IDisposable
         var client = _api.CreateClient();
         client.DefaultRequestHeaders.Authorization = signedIn.DefaultRequestHeaders.Authorization;
 
+        // Sends the body only once the server asks for it. Otherwise a refusal can close the connection
+        // mid-upload, and the test sees a broken pipe instead of the 413.
+        client.DefaultRequestHeaders.ExpectContinue = true;
+
         var response = await client.PostAsync("/api/teams/1/events/import", Json(size));
 
         Assert.Equal(refused, response.StatusCode == HttpStatusCode.RequestEntityTooLarge);

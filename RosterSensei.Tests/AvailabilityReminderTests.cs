@@ -308,4 +308,19 @@ public class AvailabilityReminderTests : IDisposable
         Assert.Empty(context.Notifications);
         Assert.Empty(context.AvailabilityNudges);
     }
+
+    [Fact]
+    public async Task A_manager_who_is_the_only_one_missing_has_nobody_to_remind()
+    {
+        await SaveWeek(_player, "Etc/UTC", free: true);
+        await SaveWeek(_filledIn, "Etc/UTC", free: true);
+
+        var status = (await _db.ReminderService().GetStatusAsync(_owner, _teamId, NextWeek)).Data!;
+        Assert.Equal((_owner, 0), (Assert.Single(status.Missing).UserId, status.OthersMissing));
+        // Someone else can still remind them.
+        Assert.Equal(1, (await _db.ReminderService().GetStatusAsync(_coach, _teamId, NextWeek)).Data!.OthersMissing);
+
+        var result = await _db.ReminderService().RemindAsync(_owner, _teamId, NextWeek);
+        Assert.Equal("You're the only player who hasn't filled in this week.", result.ErrorMessage);
+    }
 }

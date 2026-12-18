@@ -87,6 +87,15 @@ export function periodStart(period: PeriodFilter, now: Date): Date | null {
 
 const matchDate = (match: Match) => new Date(match.playedDate ?? match.scheduledDate);
 
+/**
+ * True when the map was played in the match. A series can end before its last map, which then has no score;
+ * a match saved without any map scores counts for all its maps.
+ */
+const playedOn = (match: Match, mapName: string) => {
+    const scored = match.maps.filter(map => map.ourScore != null && map.opponentScore != null);
+    return (scored.length > 0 ? scored : match.maps).some(map => map.mapName === mapName);
+};
+
 /** Finished matches the filters keep, oldest first. */
 export function filterFinishedMatches(matches: Match[], filters: Omit<PlayerStatsFilters, 'minMatches'>, now: Date): Match[] {
     const start = periodStart(filters.period, now);
@@ -94,7 +103,7 @@ export function filterFinishedMatches(matches: Match[], filters: Omit<PlayerStat
         .filter(m => hasResult(m))
         .filter(m => filters.type === 'all' || m.type === filters.type)
         .filter(m => !start || matchDate(m) >= start)
-        .filter(m => filters.map === 'all' || m.maps.some(map => map.mapName === filters.map))
+        .filter(m => filters.map === 'all' || playedOn(m, filters.map))
         .sort((a, b) => matchDate(a).getTime() - matchDate(b).getTime());
 }
 

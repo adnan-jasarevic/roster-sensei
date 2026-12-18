@@ -221,4 +221,19 @@ public class MatchEditTests : IDisposable
 
         Assert.Contains(new CreateMatchDtoValidator().Validate(match).Errors, e => e.ErrorMessage == "Invalid match status.");
     }
+
+    [Fact]
+    public async Task An_edit_opened_before_a_lineup_change_does_not_undo_it()
+    {
+        var match = await AddScheduledAsync();
+        var lineup = new SetMatchLineupDto { Players = [new() { UserId = _officer, Role = "AWPer" }] };
+        Assert.True((await _db.MatchService().SetLineupAsync(_officer, _teamId, match.Id, lineup)).Success);
+
+        var late = await _db.MatchService().UpdateMatchAsync(_owner, _teamId, match.Id, Result(match, [new() { UserId = _player }]));
+
+        Assert.Equal(ErrorType.Conflict, late.ErrorType);
+        Assert.Equal(_officer, Assert.Single((await StoredAsync(match.Id)).Lineup).UserId);
+        // Opened again, it saves.
+        Assert.True((await _db.MatchService().UpdateMatchAsync(_owner, _teamId, match.Id, Result(await StoredAsync(match.Id)))).Success);
+    }
 }

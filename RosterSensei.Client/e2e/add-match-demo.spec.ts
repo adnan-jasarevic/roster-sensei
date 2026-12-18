@@ -247,3 +247,60 @@ test.describe('Add match from a demo', () => {
         await expect(dialog.getByLabel('Opponent')).toHaveValue('Osaka Oni');
     });
 });
+
+test.describe('Add match from a demo, when things overlap', () => {
+    test('switching the side keeps a coach who was already saved on the match', async ({ page, api }) => {
+        const waiting = { ...waitingMatch(5, 'Kyoto Kitsune', hoursAgo(2)), coaches: [{ userId: null, displayName: 'Kairi', steamId: '76561197995658520' }] };
+        withTeam(api, [waiting]);
+        await fakeReader(page, { summary: DEMO });
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Add result for the match vs Kyoto Kitsune' }).click();
+        await pickDemo(page.getByRole('dialog'));
+        const dialog = page.getByRole('dialog', { name: 'Does this look right?' });
+        await dialog.getByRole('button', { name: "Something's wrong" }).click();
+        await dialog.getByRole('radio', { name: 'forkyz' }).check({ force: true });
+
+        await expect(dialog.getByRole('list', { name: 'Coaches of this match' })).toContainText('Kairi');
+    });
+
+    test('replacing a demo keeps a coach who is in another map\'s demo', async ({ page, api }) => {
+        const noCoach = structuredClone(PREVIEW);
+        noCoach.sides[1].coaches = [];
+        withTeam(api, [], demo => (demo.mapName === 'de_inferno' ? noCoach : PREVIEW));
+        const INFERNO: typeof DEMO = { ...DEMO, fingerprint: 'd'.repeat(64), mapName: 'de_inferno' };
+        await fakeReader(page, { byFile: { 'map1.dem': DEMO, 'map2.dem': NUKE, 'other.dem': INFERNO } });
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Add match' }).click();
+        await pickDemo(page.getByRole('dialog'), 'map1.dem');
+        const dialog = page.getByRole('dialog', { name: 'Does this look right?' });
+        await pickDemo(dialog, 'map2.dem', 'Demo of the next map');
+        await dialog.getByRole('button', { name: "Something's wrong" }).click();
+        await pickDemo(dialog, 'other.dem', 'Another demo for this map');
+
+        await expect(dialog.getByRole('radio', { name: '2. Inferno 17-7' })).toBeChecked();
+        await expect(dialog.getByRole('list', { name: 'Coaches of this match' })).toContainText('Kairi');
+    });
+
+    test('the waiting match is found even when the list loads after the demo was picked', async ({ page, api }) => {
+        withTeam(api, [waitingMatch(5, 'Kyoto Kitsune', hoursAgo(2))]);
+        await fakeReader(page, { summary: DEMO });
+        await api.install(page);
+        await page.goto('/dashboard');
+
+        const list = api.hold('GET', /^\/Matches\/1$/);
+        const preview = api.hold('POST', /^\/DemoImport\/1\/preview$/);
+        await page.getByRole('button', { name: 'Add match' }).click();
+        await pickDemo(page.getByRole('dialog'));
+        await preview.requested;
+        const loaded = page.waitForResponse(/\/Matches\/1$/);
+        list.release();
+        await (await loaded).finished();
+        preview.release({ json: PREVIEW });
+
+        await expect(page.getByRole('combobox', { name: 'Which match is this?' })).toContainText('vs Kyoto Kitsune');
+    });
+});

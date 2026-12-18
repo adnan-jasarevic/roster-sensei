@@ -130,6 +130,18 @@ test.describe('reminding players from the Availability page', () => {
         await expect(button).toHaveAccessibleDescription(/You can remind them again from/);
     });
 
+    test('a manager who is the only one missing has nobody to remind', async ({ page, api }) => {
+        api.teams[0].availability = [{ start: '2026-11-10T17:00:00Z', userIds: ['kenji', 'mika'] }];
+        api.myAvailability = { ...api.myAvailability, weekly: api.myAvailability.weekly.map(() => '0'.repeat(48)), overrides: [] };
+        await api.install(page);
+        await page.goto('/availability');
+        await page.getByRole('radio', { name: 'Team', exact: true }).check({ force: true });
+
+        const remind = page.getByRole('region', { name: 'Remind players' });
+        await expect(remind).toContainText("You're the only player who hasn't filled in this week.");
+        await expect(remind.getByRole('button', { name: 'Remind players' })).toBeDisabled();
+    });
+
     test('shows the reminder for the week that is shown', async ({ page, api }) => {
         api.availabilityNudges.set('1:2026-11-16', { sentAt: new Date().toISOString(), sentBy: 'mika' });
         await openTeamView(page, api);

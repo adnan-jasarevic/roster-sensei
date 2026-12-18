@@ -25,6 +25,40 @@ export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: '0.10.1',
+        date: '2026-12-18',
+        summary: 'Bug fixes for matches, demos, the calendar, availability and statistics.',
+        groups: [
+            {
+                title: 'Matches and demos',
+                items: [
+                    'If two people edit the same match or its lineup at the same time, the second save no longer wipes out the first.',
+                    'A series with the same map played twice keeps both scores when you edit it.',
+                    'Adding a result without any score no longer saves it as a 0 - 0 draw.',
+                    'You can now take a map off a match even if it has left the map pool.',
+                    'Importing a better demo for a match that already has all its maps now replaces the old one.',
+                    'Coaches you already saved stay on the match when you fix or replace a demo.',
+                    'Adding a demo finds the match waiting for its result more reliably.',
+                ],
+            },
+            {
+                title: 'Calendar and availability',
+                items: [
+                    'The agenda view shows everything from today, including events that are already over.',
+                    'The team view shows your latest availability, even if you switch to it right after a change.',
+                    'You can no longer try to send a reminder when you\'re the only one who hasn\'t filled in the week.',
+                ],
+            },
+            {
+                title: 'Statistics and account',
+                items: [
+                    'Maps that were never played no longer count in the player statistics, and empty values stay at the bottom when you sort the scrim table.',
+                    'Logging out now always keeps you logged out.',
+                ],
+            },
+        ],
+    },
+    {
         version: '0.10.0',
         date: '2026-12-18',
         summary: 'Add a match straight from its demo, keep your calendar in sync with Pracc.com or Google Calendar, and see how your team does in 5v4 and 4v5 rounds.',

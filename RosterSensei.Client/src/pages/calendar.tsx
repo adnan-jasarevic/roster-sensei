@@ -84,8 +84,9 @@ const visibleRange = (date: Date, view: View) => {
         const from = startOfWeek(date, { weekStartsOn: 1 });
         return { from, to: addDays(from, 7) };
     }
-    if (view === Views.AGENDA) return { from: date, to: addDays(date, 30) };
-    const from = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const from = startOfDay(date);
+    // The agenda lists whole days: the one it starts on and the 30 after it.
+    if (view === Views.AGENDA) return { from, to: addDays(from, 31) };
     return { from, to: addDays(from, 1) };
 };
 

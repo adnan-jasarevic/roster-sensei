@@ -828,4 +828,31 @@ public class DemoImportTests : IDisposable
         foreach (var demo in new[] { wrongRounds, badHalves, moreHeadshots, badSteam, badFingerprint, twice })
             Assert.False(validator.Validate(demo).IsValid);
     }
+
+    [Theory]
+    // A demo of the map that already has one replaces it when the series is full.
+    [InlineData("Mirage", "de_mirage", 1, true)]
+    // A demo of another map can't be added past the best-of either.
+    [InlineData("Mirage", "de_nuke", 1, true)]
+    public async Task The_suggested_map_stays_within_the_series(string imported, string demoMap, int order, bool replaces)
+    {
+        var matchId = AddMatch(maps: imported);
+        await Import(matchId);
+
+        var preview = (await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = On(demoMap, 'b') })).AssertSuccess();
+
+        Assert.Equal((order, replaces), (preview.MapOrder, preview.ReplacesImport));
+    }
+
+    [Fact]
+    public async Task A_full_series_suggests_the_map_the_demo_was_played_on()
+    {
+        var matchId = AddMatch(bestOf: 2, maps: new[] { "Nuke", "Mirage" });
+        await Import(matchId, mapOrder: 2);
+
+        var preview = (await _db.DemoImportService().PreviewAsync(_owner, _teamId, matchId, new PreviewDemoImportDto { Demo = On("de_mirage", 'b') })).AssertSuccess();
+
+        Assert.Equal((2, true), (preview.MapOrder, preview.ReplacesImport));
+        Assert.Equal(new[] { 2 }, (await Import(matchId, On("de_mirage", 'b'), preview.MapOrder)).ImportedMapOrders);
+    }
 }

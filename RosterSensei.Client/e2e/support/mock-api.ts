@@ -307,11 +307,13 @@ export class MockApi {
         const meFilledIn = this.myAvailability.weekly.some(d => d.includes('1')) || this.myAvailability.overrides.length > 0;
         const nudge = this.availabilityNudges.get(`${t.id}:${weekStart}`);
         const nextAllowed = nudge ? new Date(new Date(nudge.sentAt).getTime() + 12 * 60 * 60 * 1000) : null;
+        const missing = t.members
+            .filter(mb => mb.role !== 'Coach' && !(mb.id === ME.id ? meFilledIn : t.availability.some(s => s.userIds.includes(mb.id))))
+            .map(mb => ({ userId: mb.id, username: mb.username }));
         return {
             weekStart,
-            missing: t.members
-                .filter(mb => mb.role !== 'Coach' && !(mb.id === ME.id ? meFilledIn : t.availability.some(s => s.userIds.includes(mb.id))))
-                .map(mb => ({ userId: mb.id, username: mb.username })),
+            missing,
+            othersMissing: missing.filter(p => p.userId !== ME.id).length,
             lastSentAt: nudge?.sentAt ?? null,
             lastSentBy: nudge?.sentBy ?? null,
             nextAllowedAt: nextAllowed && nextAllowed.getTime() > Date.now() ? nextAllowed.toISOString() : null,
@@ -539,6 +541,7 @@ export class MockApi {
                 }))
                 .sort((a, b) => Number(b.played) - Number(a.played));
             target.lineup = lineup;
+            target.version++;
             return { json: lineup };
         }
 
@@ -765,7 +768,7 @@ export class MockApi {
             if (method === 'GET') return { json: status };
             if (method === 'POST') {
                 const targets = status.missing.filter(p => p.userId !== ME.id);
-                if (targets.length === 0) return { status: 400, json: { message: 'Every player has filled in this week.' } };
+                if (targets.length === 0) return { status: 400, json: { message: status.missing.length === 0 ? 'Every player has filled in this week.' : "You're the only player who hasn't filled in this week." } };
                 if (status.nextAllowedAt) return { status: 400, json: { message: 'Players were already reminded about this week in the last 12 hours.' } };
                 this.availabilityNudges.set(`${t.id}:${weekStart}`, { sentAt: new Date().toISOString(), sentBy: ME.username });
                 return { json: { reminded: targets.length, status: this.reminderStatus(t, weekStart) } };

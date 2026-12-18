@@ -32,6 +32,9 @@ public class AvailabilityReminderStatusDto
     // Players (not coaches) who haven't filled in this week.
     public List<AvailabilityReminderPlayerDto> Missing { get; set; } = new();
 
+    // How many of them a reminder would go to: everyone but the person asking, who doesn't remind themselves.
+    public int OthersMissing { get; set; }
+
     // The last time a manager reminded them, and who. Null when nobody has yet.
     public DateTime? LastSentAt { get; set; }
     public string? LastSentBy { get; set; }

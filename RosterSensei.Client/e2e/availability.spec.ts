@@ -216,3 +216,26 @@ test.describe('availability', () => {
         });
     }
 });
+
+test.describe('availability while a change is being saved', () => {
+    test('the team view waits for it, so it shows the new times', async ({ page, api }) => {
+        rosterWithFreeTime(api);
+        const save = api.hold('PUT', /^\/availability\/weekly$/);
+        await api.install(page);
+        await openAvailability(page);
+        await page.getByRole('radio', { name: 'My availability' }).check({ force: true });
+        await paint(page, cell(page, 'Every Wednesday', '19:00'), cell(page, 'Every Wednesday', '20:00'));
+        await save.requested;
+        const loads = () => api.requestsTo('GET', /^\/teams\/1\/availability(\?|$)/).length;
+        const before = loads();
+
+        await page.getByRole('radio', { name: 'Team', exact: true }).check({ force: true });
+        await expect(page.getByText('You haven')).toHaveCount(0);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(loads()).toBe(before);
+
+        save.release();
+        await expect(page.getByRole('grid', { name: /^Team availability/ })).toBeVisible();
+        expect(loads()).toBe(before + 1);
+    });
+});
