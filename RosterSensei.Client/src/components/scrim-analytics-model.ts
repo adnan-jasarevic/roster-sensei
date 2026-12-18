@@ -23,24 +23,25 @@ import {
 import { type Match, hasResult } from '../types';
 
 // One row per map. A match without maps still gets a single row so it shows up.
+// A missing number is undefined, not null: the table only sorts undefined values last.
 export interface MapRow {
     id: string;
     date: Date;
     opponent: string;
     type: string;
     tournament: string;
-    bestOf: number | null;
+    bestOf: number | undefined;
     seriesScore: string;
     seriesOutcome: string;
-    mapNumber: number | null;
+    mapNumber: number | undefined;
     map: string;
     result: string;
-    roundsWon: number | null;
-    roundsLost: number | null;
-    roundDiff: number | null;
+    roundsWon: number | undefined;
+    roundsLost: number | undefined;
+    roundDiff: number | undefined;
     firstHalf: string;
     secondHalf: string;
-    overtime: boolean | null;
+    overtime: boolean | undefined;
 }
 
 const half = (ours?: number | null, theirs?: number | null) => (ours == null || theirs == null ? '' : `${ours}-${theirs}`);
@@ -54,15 +55,15 @@ export const toRows = (matches: Match[]): MapRow[] =>
                 opponent: match.opponentName,
                 type: match.type,
                 tournament: match.tournament ?? '',
-                bestOf: match.bestOf ?? null,
+                bestOf: match.bestOf ?? undefined,
                 seriesScore: match.finalScore ?? '',
                 seriesOutcome: match.matchOutcome ?? '',
             };
 
             if (match.maps.length === 0) {
                 return [{
-                    ...base, id: `${match.id}`, mapNumber: null, map: '', result: match.matchOutcome ?? '', roundsWon: null, roundsLost: null,
-                    roundDiff: null, firstHalf: '', secondHalf: '', overtime: null,
+                    ...base, id: `${match.id}`, mapNumber: undefined, map: '', result: match.matchOutcome ?? '', roundsWon: undefined, roundsLost: undefined,
+                    roundDiff: undefined, firstHalf: '', secondHalf: '', overtime: undefined,
                 }];
             }
 
@@ -76,18 +77,18 @@ export const toRows = (matches: Match[]): MapRow[] =>
                     mapNumber: index + 1,
                     map: map.mapName,
                     result: !played ? 'Not played' : map.ourScore! > map.opponentScore! ? 'Win' : map.ourScore! < map.opponentScore! ? 'Loss' : 'Draw',
-                    roundsWon: played ? map.ourScore! : null,
-                    roundsLost: played ? map.opponentScore! : null,
-                    roundDiff: played ? map.ourScore! - map.opponentScore! : null,
+                    roundsWon: played ? map.ourScore! : undefined,
+                    roundsLost: played ? map.opponentScore! : undefined,
+                    roundDiff: played ? map.ourScore! - map.opponentScore! : undefined,
                     firstHalf: half(map.ourFirstHalf, map.opponentFirstHalf),
                     secondHalf: half(map.ourSecondHalf, map.opponentSecondHalf),
-                    overtime: played && regulation !== null ? map.ourScore! + map.opponentScore! > regulation : null,
+                    overtime: played && regulation !== null ? map.ourScore! + map.opponentScore! > regulation : undefined,
                 };
             });
         });
 
 export const formatDate = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-const formatYesNo = (value: boolean | null) => (value == null ? '' : value ? 'Yes' : 'No');
+const formatYesNo = (value: boolean | undefined) => (value == null ? '' : value ? 'Yes' : 'No');
 
 /**
  * Number filters take what you'd type in a spreadsheet: `13`, `>10`, `<=5` or a range like `5-10`.
@@ -127,7 +128,7 @@ const dateText = constructFilterFn({
 
 const yesNo = constructFilterFn({
     ...filterFn_equalsString,
-    resolveDataValue: (value: unknown) => formatYesNo(value as boolean | null).toLowerCase(),
+    resolveDataValue: (value: unknown) => formatYesNo(value as boolean | undefined).toLowerCase(),
 });
 
 export interface ScrimColumnMeta {

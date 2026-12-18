@@ -177,4 +177,28 @@ test.describe('Player statistics', () => {
 
         await expect(section(page).getByText('No player statistics yet')).toBeVisible();
     });
+
+    test('a map that was never played is left out of the map filter, and sorts last in the scrim table', async ({ page, api }) => {
+        const series = match(1, 5, 'Mirage', 'Official', [played('kenji', 1.3)]);
+        Object.assign(series, {
+            bestOf: 3, finalScore: '1 - 1',
+            maps: [{ mapName: 'Mirage', ourScore: 13, opponentScore: 9 }, { mapName: 'Nuke', ourScore: 4, opponentScore: 13 }, { mapName: 'Inferno' }],
+        });
+        api.teams = [team(1, 'Tokyo Ronin', 'Captain', true, { matches: [series] })];
+        await api.install(page);
+        await page.goto('/statistics');
+
+        // Nothing sorts as 0, which would put it between a won and a lost map.
+        const table = page.getByRole('region', { name: 'Scrim analytics table' });
+        const rows = table.locator('tbody tr');
+        const sortBy = () => table.getByRole('columnheader', { name: /^Round diff/ }).getByRole('button').first().click();
+        await sortBy();
+        await expect(rows).toHaveText([/Mirage/, /Nuke/, /Inferno/]);
+        await sortBy();
+        await expect(rows).toHaveText([/Nuke/, /Mirage/, /Inferno/]);
+
+        await expect(players(page)).toHaveText(['kenji']);
+        await chooseOption(page, section(page).getByRole('combobox', { name: 'Map' }), 'Inferno');
+        await expect(section(page).getByText('No players match these filters')).toBeVisible();
+    });
 });

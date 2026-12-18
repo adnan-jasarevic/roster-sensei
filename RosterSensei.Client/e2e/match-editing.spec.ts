@@ -146,3 +146,80 @@ test.describe('Editing matches', () => {
         await expect(page.getByRole('button', { name: /^Add result/ })).toHaveCount(0);
     });
 });
+
+test.describe('Matches that are easy to get wrong', () => {
+    test('saving again after a refused edit still does not overwrite the newer one', async ({ page, api }) => {
+        withMatches(api);
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Edit the match vs Osaka Oni' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit match vs Osaka Oni' });
+        Object.assign(api.teams[0].matches.find(m => m.id === 6)!, { version: 2, tournament: 'Winter Cup' });
+        const loads = api.requestsTo('GET', /^\/Matches\/1$/).length;
+        await dialog.getByRole('button', { name: 'Save changes' }).click();
+        await expect(dialog.getByText(/Someone else changed this match/)).toBeVisible();
+        // The list behind it has the newer match by now.
+        await expect(page.getByText('Winter Cup')).toBeAttached();
+        expect(api.requestsTo('GET', /^\/Matches\/1$/).length).toBeGreaterThan(loads);
+
+        await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+        await expect.poll(() => api.requestsTo('PUT', /^\/Matches\/1\/6$/).length).toBe(2);
+        await expect(dialog.getByText(/Someone else changed this match/)).toBeVisible();
+        expect(api.teams[0].matches.find(m => m.id === 6)!.tournament).toBe('Winter Cup');
+    });
+
+    test('a series with the same map twice keeps both scores', async ({ page, api }) => {
+        withMatches(api);
+        Object.assign(api.teams[0].matches.find(m => m.id === 6)!, {
+            bestOf: 2, finalScore: '1 - 1',
+            maps: [{ mapName: 'Mirage', ourScore: 13, opponentScore: 9 }, { mapName: 'Mirage', ourScore: 5, opponentScore: 13 }],
+        });
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Edit the match vs Osaka Oni' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit match vs Osaka Oni' });
+        await expect(dialog.getByText('1 - 1', { exact: true })).toBeVisible();
+        await dialog.getByRole('button', { name: 'Save changes' }).click();
+        await expect(dialog).toBeHidden();
+
+        expect(api.requestsTo('PUT', /^\/Matches\/1\/6$/)[0].body).toMatchObject({
+            maps: [{ mapName: 'Mirage', ourScore: 13, opponentScore: 9 }, { mapName: 'Mirage', ourScore: 5, opponentScore: 13 }],
+        });
+    });
+
+    test('a map outside the pool can be taken off a match', async ({ page, api }) => {
+        withMatches(api);
+        api.teams[0].matches.find(m => m.id === 6)!.maps = [{ mapName: 'Cache', ourScore: 13, opponentScore: 9 }];
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Edit the match vs Osaka Oni' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit match vs Osaka Oni' });
+        await dialog.getByRole('button', { name: /Cache/ }).click();
+        await dialog.getByRole('button', { name: 'Nuke' }).click();
+        await expect(dialog.getByLabel('Nuke our final score')).toBeVisible();
+        await expect(dialog.getByLabel('Cache our final score')).toHaveCount(0);
+    });
+
+    test('a result with maps but no score is not saved as a 0 - 0 draw', async ({ page, api }) => {
+        withMatches(api);
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Add result for the match vs Kyoto Kitsune' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Add result vs Kyoto Kitsune' });
+        await dialog.getByRole('button', { name: /^Enter the result by hand/ }).click();
+        await dialog.getByRole('button', { name: 'Save result' }).click();
+
+        await expect(dialog.getByText('Enter the score of at least one map.')).toBeVisible();
+        expect(api.requestsTo('PUT', /^\/Matches\/1\/5$/)).toHaveLength(0);
+
+        await dialog.getByLabel('Mirage our final score').fill('13');
+        await dialog.getByLabel('Mirage opponent final score').fill('8');
+        await dialog.getByRole('button', { name: 'Save result' }).click();
+        await expect(dialog).toBeHidden();
+    });
+});

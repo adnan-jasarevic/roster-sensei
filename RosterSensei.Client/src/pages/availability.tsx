@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { addDays, format, isSameDay, startOfWeek } from 'date-fns';
@@ -54,6 +54,10 @@ function AvailabilityContent({ team, linkedWeek }: { team: Team; linkedWeek: Dat
     const [chosenView, setChosenView] = useState<View | null>(linkedWeek ? 'mine' : null);
     const view: View = chosenView ?? (mine.data && !hasAnyFreeTime(mine.data) ? 'mine' : 'team');
 
+    // Changes still being saved. They outlive the editor, and the team view waits for them before it loads.
+    const savesRef = useRef<Promise<void>>(Promise.resolve());
+    const afterSaves = useCallback(() => savesRef.current, []);
+
     // Shared by both views. The team view only mounts while shown, so it always loads what was just saved.
     const [weekStart, setWeekStart] = useState(() => linkedWeek ?? thisWeek());
 
@@ -91,12 +95,14 @@ function AvailabilityContent({ team, linkedWeek }: { team: Team; linkedWeek: Dat
                             onWeekChange={setWeekStart}
                             onFillIn={() => setChosenView('mine')}
                             filledIn={!myAvailability || hasAnyFreeTime(myAvailability)}
+                            afterSaves={afterSaves}
                         />
                     ) : myAvailability ? (
                         <MyAvailabilityEditor
                             initial={myAvailability}
                             initialMode={linkedWeek ? 'week' : 'usual'}
                             onChange={setEdited}
+                            savesRef={savesRef}
                             weekStart={weekStart}
                             onWeekChange={setWeekStart}
                         />
@@ -149,6 +155,8 @@ interface MyAvailabilityEditorProps {
     initialMode: MineMode;
     /** Every change, as soon as it shows (before it has been saved). */
     onChange: (availability: MyAvailability) => void;
+    /** The line of saves, kept by the page so it goes on when the editor closes. */
+    savesRef: RefObject<Promise<void>>;
     weekStart: Date;
     onWeekChange: (week: Date) => void;
 }
@@ -156,7 +164,7 @@ interface MyAvailabilityEditorProps {
 // Any Monday serves as the template week's dates: only the weekday is used.
 const TEMPLATE_MONDAY = new Date(2024, 0, 1);
 
-function MyAvailabilityEditor({ initial, initialMode, onChange, weekStart, onWeekChange }: MyAvailabilityEditorProps) {
+function MyAvailabilityEditor({ initial, initialMode, onChange, savesRef, weekStart, onWeekChange }: MyAvailabilityEditorProps) {
     const [availability, setAvailabilityState] = useState(initial);
     // The latest value, for the next change made before React has rendered the last one.
     const current = useRef(initial);
@@ -171,7 +179,6 @@ function MyAvailabilityEditor({ initial, initialMode, onChange, weekStart, onWee
     const timeZone = availability.timeZone ?? deviceZone;
 
     // Saves run one after another, so the server ends up with the last change, as the grid shows.
-    const queue = useRef<Promise<void>>(Promise.resolve());
     const pending = useRef(0);
     const failure = useRef<string | null>(null);
     const [saveState, setSaveState] = useState<{ status: 'idle' | 'saving' | 'saved' } | { status: 'failed'; error: string }>({ status: 'idle' });
@@ -179,7 +186,7 @@ function MyAvailabilityEditor({ initial, initialMode, onChange, weekStart, onWee
     const save = (send: () => Promise<unknown>) => {
         pending.current += 1;
         setSaveState({ status: 'saving' });
-        queue.current = queue.current
+        savesRef.current = savesRef.current
             .then(send)
             .catch((error: unknown) => {
                 failure.current ??= getApiErrorMessage(error, "Couldn't save your availability.");
@@ -372,13 +379,16 @@ interface TeamViewProps {
     onWeekChange: (week: Date) => void;
     onFillIn: () => void;
     filledIn: boolean;
+    /** Resolves once changes still being saved have reached the server. */
+    afterSaves: () => Promise<void>;
 }
 
-function TeamView({ team, weekStart, onWeekChange, onFillIn, filledIn }: TeamViewProps) {
-    const load = useCallback<ResourceLoader<TeamAvailability>>(signal => {
+function TeamView({ team, weekStart, onWeekChange, onFillIn, filledIn, afterSaves }: TeamViewProps) {
+    const load = useCallback<ResourceLoader<TeamAvailability>>(async signal => {
+        await afterSaves();
         const params = { from: weekStart.toISOString(), to: addDays(weekStart, 7).toISOString() };
         return api.get<TeamAvailability>(`/teams/${team.id}/availability`, { signal, params }).then(response => response.data);
-    }, [team.id, weekStart]);
+    }, [team.id, weekStart, afterSaves]);
     const { data, error, isLoading, isFetching, reload } = useResource(load, "Failed to load the team's availability.", { keepPrevious: true });
 
     const [active, setActive] = useState<SlotCell | null>(null);
@@ -625,7 +635,7 @@ function RemindPlayers({ team, weekStart }: { team: Team; weekStart: Date }) {
                         {missing === 0
                             ? 'Every player has filled in this week.'
                             : missing === 1
-                                ? "1 player hasn't filled in this week."
+                                ? status.othersMissing === 0 ? "You're the only player who hasn't filled in this week." : "1 player hasn't filled in this week."
                                 : `${missing} players haven't filled in this week.`}
                     </p>
                     {missing > 0 && <p className="text-fg-muted">{listNames(status.missing.map(m => m.username))}</p>}
@@ -643,7 +653,7 @@ function RemindPlayers({ team, weekStart }: { team: Team; weekStart: Date }) {
                     onClick={remind}
                     loading={send.isRunning}
                     loadingText="Sending..."
-                    disabled={missing === 0 || !!waitUntil}
+                    disabled={status.othersMissing === 0 || !!waitUntil}
                     aria-describedby={lastSent || waitUntil ? noteId : undefined}
                 >
                     Remind players

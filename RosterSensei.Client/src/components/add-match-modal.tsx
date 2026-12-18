@@ -81,6 +81,11 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
     const { data: matches, error: matchesError, reload: reloadMatches } = useResource(isResult ? null : loadMatches, "Couldn't check for matches waiting for a result.");
     const [now] = useState(() => new Date());
     const waiting = match ? [match] : (matches ?? []).filter(m => needsResult(m, now));
+    // Reading a demo takes a while, and the list can load meanwhile: this is always the latest one.
+    const latestWaiting = useRef(waiting);
+    useEffect(() => {
+        latestWaiting.current = waiting;
+    });
 
     const file = useDemoFile(`/DemoImport/${team.id}/preview`);
     const [step, setStep] = useState<Step>({ kind: 'start' });
@@ -113,9 +118,12 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
         checkRef.current?.parentElement?.scrollTo(0, 0);
     }, [readCount]);
 
+    /** The coaches who belong here whatever happens to the map at `index`: saved on the match, or in another demo. */
+    const coachesWithout = (index: number) => [...savedCoaches(target), ...maps.filter((_, i) => i !== index).flatMap(m => demoCoaches(m))];
+
     const chooseTarget = (id: number) => {
         const next = waiting.find(m => m.id === id);
-        const fromDemos = target ? removeCoaches(coaches, savedCoaches(target)) : coaches;
+        const fromDemos = removeCoaches(coaches, savedCoaches(target), maps.flatMap(m => demoCoaches(m)));
         setCoaches(next ? addCoaches(savedCoaches(next), fromDemos) : fromDemos);
         setTargetId(id);
         if (next?.bestOf) setBestOf(seriesFor(maps.length, next.bestOf));
@@ -137,13 +145,13 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
 
         const next = startDemoMap(read, others);
         const replaced = maps[index];
-        let people = addCoaches(replaced ? removeCoaches(coaches, demoCoaches(replaced)) : coaches, demoCoaches(next));
+        let people = addCoaches(replaced ? removeCoaches(coaches, demoCoaches(replaced), coachesWithout(index)) : coaches, demoCoaches(next));
         const nextMaps = [...maps.slice(0, index), next, ...maps.slice(index + 1)];
         let series = bestOf;
 
         if (step.kind === 'start') {
             setPlayedAt(toLocalInput(read.savedAt.toISOString()));
-            const likely = match ?? likelyMatch(waiting, read.savedAt);
+            const likely = match ?? likelyMatch(latestWaiting.current, read.savedAt);
             if (likely) {
                 setTargetId(likely.id);
                 people = addCoaches(savedCoaches(likely), people);
@@ -160,15 +168,14 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
     };
 
     const handleMapChange = (next: DemoMap) => {
-        if (next.ourSide !== map.ourSide) setCoaches(addCoaches(removeCoaches(coaches, demoCoaches(map)), demoCoaches(next)));
+        if (next.ourSide !== map.ourSide) setCoaches(addCoaches(removeCoaches(coaches, demoCoaches(map), coachesWithout(current)), demoCoaches(next)));
         setMaps(maps.map((m, i) => (i === current ? next : m)));
         setProblem(undefined);
     };
 
     const removeMap = () => {
         const rest = maps.filter((_, i) => i !== current);
-        const still = rest.flatMap(m => demoCoaches(m));
-        setCoaches(addCoaches(removeCoaches(coaches, demoCoaches(map)), still));
+        setCoaches(removeCoaches(coaches, demoCoaches(map), coachesWithout(current)));
         setMaps(rest);
         setCurrent(Math.max(0, current - 1));
         setProblem(undefined);

@@ -135,6 +135,11 @@ public class MatchRepository : IMatchRepository
             _context.Set<MatchParticipation>().AddRange(lineup);
             await _context.SaveChangesAsync();
 
+            // The lineup is part of what a match edit sends back, so an edit opened before this change is refused.
+            await _context.Matches
+                .Where(m => m.Id == matchId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Version, m => m.Version + 1));
+
             if (transaction != null)
                 await transaction.CommitAsync();
             return LineupWriteOutcome.Done;

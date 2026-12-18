@@ -59,7 +59,7 @@ export default function DemoImportModal({ team, match, onClose, onSaved, onStale
     };
 
     const handleChange = (next: DemoMap) => {
-        if (map && next.ourSide !== map.ourSide) setCoaches(addCoaches(removeCoaches(coaches, demoCoaches(map)), demoCoaches(next)));
+        if (map && next.ourSide !== map.ourSide) setCoaches(addCoaches(removeCoaches(coaches, demoCoaches(map), savedCoaches(match)), demoCoaches(next)));
         setMap(next);
     };
 

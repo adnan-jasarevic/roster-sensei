@@ -191,3 +191,20 @@ test.describe('calendar', () => {
         await expect(page.getByText('Wednesday 11 November is now an off day.')).toBeVisible();
     });
 });
+
+test.describe('calendar on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('the agenda keeps what already happened today, and all of its last day', async ({ page, api }) => {
+        // It's 10:00. The agenda runs 30 days, to Friday 11 December.
+        api.teams[0].events = [
+            teamEvent(1, 'Morning review', '2026-11-11T07:00:00Z', '2026-11-11T08:00:00Z'),
+            teamEvent(2, 'Late scrim', '2026-12-11T19:00:00Z', '2026-12-11T21:00:00Z'),
+        ];
+        await api.install(page);
+        await openCalendar(page);
+
+        await expect(page.locator('.rbc-agenda-view')).toContainText('Morning review');
+        await expect(page.locator('.rbc-agenda-view')).toContainText('Late scrim');
+    });
+});

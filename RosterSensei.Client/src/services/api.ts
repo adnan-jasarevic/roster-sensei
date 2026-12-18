@@ -46,6 +46,8 @@ function refreshAfter(failedToken: string | null): Promise<string> {
         const latest = getToken();
         if (latest && latest !== failedToken) return latest;
         const response = await axios.post<LoginResponse>(`${API_BASE_URL}/Auth/refresh`, null, { withCredentials: true });
+        // Logged out while this was on its way (here or in another tab): stay logged out.
+        if (getToken() === null) throw new Error('Logged out during the refresh.');
         signIn(response.data.token);
         return response.data.token;
     }).finally(() => {

@@ -346,6 +346,8 @@ export interface AvailabilityReminderStatus {
     weekStart: string;
     /** Players (not coaches) who haven't filled in the week. */
     missing: { userId: string; username: string }[];
+    /** How many of them a reminder would go to: nobody reminds themselves. */
+    othersMissing: number;
     lastSentAt: string | null;
     lastSentBy: string | null;
     /** Null when a reminder can be sent now. */

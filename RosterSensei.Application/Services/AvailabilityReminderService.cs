@@ -95,7 +95,7 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         if (error != null)
             return Result<AvailabilityReminderStatusDto>.Failure(error.Value.Message, error.Value.Type);
 
-        var (status, _) = await StatusAsync(teamId, weekStart, cancellationToken);
+        var (status, _) = await StatusAsync(userId, teamId, weekStart, cancellationToken);
         return Result<AvailabilityReminderStatusDto>.SuccessResult(status);
     }
 
@@ -105,11 +105,13 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         if (error != null)
             return Result<AvailabilityRemindersSentDto>.Failure(error.Value.Message, error.Value.Type);
 
-        var (before, usernames) = await StatusAsync(teamId, weekStart);
+        var (before, usernames) = await StatusAsync(userId, teamId, weekStart);
         // Whoever sends it doesn't remind themselves.
         var targets = before.Missing.Where(m => m.UserId != userId).ToList();
         if (targets.Count == 0)
-            return Result<AvailabilityRemindersSentDto>.Failure("Every player has filled in this week.");
+            return Result<AvailabilityRemindersSentDto>.Failure(before.Missing.Count == 0
+                ? "Every player has filled in this week."
+                : "You're the only player who hasn't filled in this week.");
         if (before.NextAllowedAt != null)
             return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
 
@@ -142,7 +144,7 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         if (!write.Value)
             return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
 
-        var (after, _) = await StatusAsync(teamId, weekStart);
+        var (after, _) = await StatusAsync(userId, teamId, weekStart);
         return Result<AvailabilityRemindersSentDto>.SuccessResult(new AvailabilityRemindersSentDto { Reminded = targets.Count, Status = after });
     }
 
@@ -165,7 +167,7 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         return null;
     }
 
-    private async Task<(AvailabilityReminderStatusDto Status, Dictionary<string, string> Usernames)> StatusAsync(int teamId, DateOnly weekStart, CancellationToken cancellationToken = default)
+    private async Task<(AvailabilityReminderStatusDto Status, Dictionary<string, string> Usernames)> StatusAsync(string userId, int teamId, DateOnly weekStart, CancellationToken cancellationToken = default)
     {
         var members = await _teams.GetTeamMembersWithUserDetailsAsync(teamId, cancellationToken);
         var usernames = members.ToDictionary(m => m.Member.UserId, m => m.Username);
@@ -178,14 +180,17 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         var nudge = await _notifications.GetNudgeAsync(teamId, weekStart, cancellationToken);
         var nextAllowed = nudge?.LastSentAt + AvailabilityReminders.NudgeCooldown;
 
+        var missing = players
+            .Where(p => !AvailabilityReminders.HasFilledIn(availabilities.GetValueOrDefault(p.Member.UserId), weekStart))
+            .OrderBy(p => p.Username, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new AvailabilityReminderPlayerDto { UserId = p.Member.UserId, Username = p.Username })
+            .ToList();
+
         return (new AvailabilityReminderStatusDto
         {
             WeekStart = weekStart,
-            Missing = players
-                .Where(p => !AvailabilityReminders.HasFilledIn(availabilities.GetValueOrDefault(p.Member.UserId), weekStart))
-                .OrderBy(p => p.Username, StringComparer.OrdinalIgnoreCase)
-                .Select(p => new AvailabilityReminderPlayerDto { UserId = p.Member.UserId, Username = p.Username })
-                .ToList(),
+            Missing = missing,
+            OthersMissing = missing.Count(m => m.UserId != userId),
             LastSentAt = nudge?.LastSentAt,
             LastSentBy = nudge == null ? null : usernames.GetValueOrDefault(nudge.SentByUserId),
             NextAllowedAt = nextAllowed > Now ? nextAllowed : null

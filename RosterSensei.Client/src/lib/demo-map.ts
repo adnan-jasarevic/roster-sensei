@@ -68,10 +68,12 @@ const sameCoach = (a: CoachPick, b: CoachPick) =>
 export const addCoaches = (coaches: CoachPick[], more: CoachPick[]) =>
     more.reduce((all, coach) => (all.some(c => sameCoach(c, coach)) ? all : [...all, coach]), coaches);
 
-export const removeCoaches = (coaches: CoachPick[], gone: CoachPick[]) => coaches.filter(c => !gone.some(g => sameCoach(c, g)));
+/** Takes out the coaches a demo or match brought along, except those something else still brings. */
+export const removeCoaches = (coaches: CoachPick[], gone: CoachPick[], keep: CoachPick[]) =>
+    coaches.filter(c => !gone.some(g => sameCoach(c, g)) || keep.some(k => sameCoach(c, k)));
 
-export const savedCoaches = (match: Match): CoachPick[] =>
-    (match.coaches ?? []).map(c => ({ userId: c.userId ?? undefined, name: c.userId ? undefined : c.displayName, steamId: c.steamId ?? undefined, label: c.displayName }));
+export const savedCoaches = (match: Match | undefined): CoachPick[] =>
+    (match?.coaches ?? []).map(c => ({ userId: c.userId ?? undefined, name: c.userId ? undefined : c.displayName, steamId: c.steamId ?? undefined, label: c.displayName }));
 
 export const demoCoaches = (map: DemoMap, side = map.ourSide): CoachPick[] =>
     map.preview.sides[side].coaches.map(c => ({

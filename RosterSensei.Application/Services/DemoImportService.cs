@@ -300,7 +300,7 @@ public class DemoImportService : IDemoImportService
     {
         // Which map of the match this demo fills.
         var mapName = NormalizeMapName(demo.MapName);
-        var maxMaps = match.BestOf ?? Math.Max(1, match.Maps.Count);
+        var maxMaps = MaxMaps(match);
         if (mapOrder > Math.Min(match.Maps.Count + 1, maxMaps))
             return match.Maps.Count >= maxMaps
                 ? $"This match has no map {mapOrder}. Pick one of its {match.Maps.Count} maps."
@@ -559,8 +559,17 @@ public class DemoImportService : IDemoImportService
         if (sameMap != null)
             return sameMap.Order;
 
-        return match.Maps.Count == 0 ? 1 : match.Maps.Max(m => m.Order) + 1;
+        var next = match.Maps.Count == 0 ? 1 : match.Maps.Max(m => m.Order) + 1;
+        if (next <= MaxMaps(match))
+            return next;
+
+        // No room for another map: most likely a better demo of one that's already there.
+        return match.Maps
+            .OrderBy(m => m.Order)
+            .FirstOrDefault(m => string.Equals(m.MapName, mapName, StringComparison.OrdinalIgnoreCase))?.Order ?? match.Maps.Max(m => m.Order);
     }
+
+    private static int MaxMaps(Match match) => match.BestOf ?? Math.Max(1, match.Maps.Count);
 
     // "de_mirage" becomes "Mirage", as the map pool spells it. A map outside the pool keeps its name.
     public static string NormalizeMapName(string mapName)

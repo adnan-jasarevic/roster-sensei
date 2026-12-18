@@ -192,3 +192,24 @@ test.describe('refreshing the session', () => {
         expect(api.requestsTo('POST', /^\/Auth\/refresh$/)).toHaveLength(0);
     });
 });
+
+test('logging out while the session is being refreshed stays logged out', async ({ page, api }) => {
+    api.refreshedToken = 'fresh-token';
+    await api.install(page);
+    await page.goto('/dashboard');
+    await expect(page.getByText('No matches played yet')).toBeVisible();
+
+    // The token runs out, and the next page has to refresh it.
+    api.on('GET', /.*/, request => (request.headers()['authorization'] === 'Bearer test-token' ? { status: 401 } : undefined));
+    const refresh = api.hold('POST', /^\/Auth\/refresh$/);
+    await page.getByRole('link', { name: 'Matches', exact: true }).click();
+    await refresh.requested;
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    const refreshed = page.waitForResponse(/\/Auth\/refresh$/);
+    refresh.release();
+    await (await refreshed).finished();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).toBeNull();
+});

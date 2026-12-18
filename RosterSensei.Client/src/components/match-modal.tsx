@@ -53,6 +53,18 @@ const EMPTY_MAP_SCORE: MapScoreInput = {
 const toNumber = (value: string) => (value.trim() === '' ? undefined : Math.max(0, Number(value)));
 const toText = (value: number | null | undefined) => (value == null ? '' : String(value));
 
+/** One map of the series. The key tells two maps with the same name apart: a scrim can play one twice. */
+interface MapSlot {
+    key: string;
+    name: string;
+}
+
+const slotsOf = (match: Match | undefined): MapSlot[] =>
+    (match?.maps ?? []).map((m, index, all) => {
+        const earlier = all.slice(0, index).filter(other => other.mapName === m.mapName).length;
+        return { key: earlier === 0 ? m.mapName : `${m.mapName} (${earlier + 1})`, name: m.mapName };
+    });
+
 /** The series score of a finished match, read from "13 - 9". */
 const seriesScore = (match: Match) => {
     const [ours, theirs] = (match.finalScore ?? '').split(' - ').map(Number);
@@ -83,7 +95,10 @@ function mergeLineup(match: Match, picks: PlayerPick[]): LineupPlayer[] {
     return [...played, ...substitutes];
 }
 
-export default function MatchModal({ teamId, match, recordResult = false, newStatus = MatchStatus.Scheduled, onBack, onClose, onSaved, onStale }: MatchModalProps) {
+export default function MatchModal({ teamId, match: currentMatch, recordResult = false, newStatus = MatchStatus.Scheduled, onBack, onClose, onSaved, onStale }: MatchModalProps) {
+    // The match as it was when the dialog opened, which is what the form shows. When a save is refused, the list
+    // reloads and passes in the newer match; saving with its version would overwrite that change.
+    const [match] = useState(currentMatch);
     const isEdit = match !== undefined;
     const [opponentName, setOpponentName] = useState(match?.opponentName ?? '');
     const [tournament, setTournament] = useState(match?.tournament ?? '');
@@ -95,9 +110,9 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
     const [ourScore, setOurScore] = useState(match && hasResult(match) ? seriesScore(match).ours : 0);
     const [opponentScore, setOpponentScore] = useState(match && hasResult(match) ? seriesScore(match).theirs : 0);
     const [bestOf, setBestOf] = useState(match?.bestOf ?? 1);
-    const [maps, setMaps] = useState<string[]>(match?.maps.map(m => m.mapName) ?? []);
+    const [maps, setMaps] = useState<MapSlot[]>(() => slotsOf(match));
     const [mapScores, setMapScores] = useState<Record<string, MapScoreInput>>(() => Object.fromEntries(
-        (match?.maps ?? []).map(m => [m.mapName, {
+        (match?.maps ?? []).map((m, index) => [slotsOf(match)[index].key, {
             ourScore: toText(m.ourScore),
             opponentScore: toText(m.opponentScore),
             ourFirstHalf: toText(m.ourFirstHalf),
@@ -120,17 +135,17 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
     const isFinished = status === MatchStatus.Finished;
     const hasMapScores = isFinished && maps.length > 0;
 
-    const scoreFor = (map: string) => mapScores[map] ?? EMPTY_MAP_SCORE;
+    const scoreFor = (key: string) => mapScores[key] ?? EMPTY_MAP_SCORE;
 
-    const setMapScore = (map: string, field: ScoreField, value: string) => {
-        setMapScores(current => ({ ...current, [map]: { ...(current[map] ?? EMPTY_MAP_SCORE), [field]: value } }));
+    const setMapScore = (key: string, field: ScoreField, value: string) => {
+        setMapScores(current => ({ ...current, [key]: { ...(current[key] ?? EMPTY_MAP_SCORE), [field]: value } }));
     };
 
-    const buildMap = (map: string): MatchMap => {
-        const score = scoreFor(map);
-        if (!isFinished) return { mapName: map };
+    const buildMap = ({ key, name }: MapSlot): MatchMap => {
+        const score = scoreFor(key);
+        if (!isFinished) return { mapName: name };
         return {
-            mapName: map,
+            mapName: name,
             ourScore: toNumber(score.ourScore),
             opponentScore: toNumber(score.opponentScore),
             ourFirstHalf: toNumber(score.ourFirstHalf),
@@ -148,13 +163,21 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
             ? `${playedMaps[0].ourScore} - ${playedMaps[0].opponentScore}`
             : `${playedMaps.filter(m => m.ourScore! > m.opponentScore!).length} - ${playedMaps.filter(m => m.opponentScore! > m.ourScore!).length}`;
 
+    // Without any map score the series would be saved as 0 - 0, a draw nobody played.
+    const needsMapScore = hasMapScores && playedMaps.length === 0 && ourScore === 0 && opponentScore === 0;
+
     const toggleMap = (map: string) => {
         setMaps(current => {
-            if (current.includes(map)) return current.filter(m => m !== map);
+            // Of a map that's in there twice, the last one goes first.
+            const last = current.filter(m => m.name === map).at(-1);
+            if (last) return current.filter(m => m !== last);
             if (current.length >= bestOf) return current;
-            return [...current, map];
+            return [...current, { key: map, name: map }];
         });
     };
+
+    // A match can have a map that has left the pool since. It's offered too, so it can be taken off.
+    const mapChoices = [...new Set([...MAP_POOL, ...slotsOf(match).map(m => m.name)])];
 
     const handleBestOfChange = (value: number) => {
         setBestOf(value);
@@ -165,7 +188,7 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
         e.preventDefault();
 
         // The button stays enabled so pressing it can explain what's missing, right on the fields.
-        if (!opponentName.trim() || !scheduledDate || (isFinished && !ratingsAreValid(players))) {
+        if (!opponentName.trim() || !scheduledDate || needsMapScore || (isFinished && !ratingsAreValid(players))) {
             save.reset();
             setShowFieldErrors(true);
             return;
@@ -284,12 +307,12 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
                         Maps <span className="font-normal text-fg-subtle tabular-nums">({maps.length}/{bestOf}, in play order)</span>
                     </legend>
                     <div className="flex flex-wrap gap-2">
-                        {MAP_POOL.map(map => {
-                            const index = maps.indexOf(map);
-                            const selected = index !== -1;
+                        {mapChoices.map(map => {
+                            const places = maps.flatMap((m, index) => (m.name === map ? [index + 1] : []));
+                            const selected = places.length > 0;
                             return (
                                 <ToggleChip key={map} pressed={selected} disabled={!selected && maps.length >= bestOf} onToggle={() => toggleMap(map)}>
-                                    {selected && <span className="mr-1 font-bold text-accent-text">{index + 1}.</span>}{map}
+                                    {selected && <span className="mr-1 font-bold text-accent-text">{places.join(', ')}.</span>}{map}
                                 </ToggleChip>
                             );
                         })}
@@ -302,23 +325,24 @@ export default function MatchModal({ teamId, match, recordResult = false, newSta
                             <span className="text-sm font-medium text-fg-muted">Map scores <span className="font-normal text-fg-subtle">(leave a map empty if it wasn't played)</span></span>
                             {seriesPreview && <span className="shrink-0 font-display font-black text-fg tabular-nums">{seriesPreview}</span>}
                         </div>
-                        {maps.map((map, index) => {
-                            const score = scoreFor(map);
+                        {showFieldErrors && needsMapScore && <Alert tone="danger">Enter the score of at least one map.</Alert>}
+                        {maps.map(({ key, name }, index) => {
+                            const score = scoreFor(key);
                             const scoreInput = (field: ScoreField, label: string) => (
                                 <Input
                                     type="number"
                                     inputMode="numeric"
                                     min={0}
                                     value={score[field]}
-                                    onChange={(e) => setMapScore(map, field, e.target.value)}
+                                    onChange={(e) => setMapScore(key, field, e.target.value)}
                                     className="px-1 text-center"
                                     placeholder="-"
-                                    aria-label={`${map} ${label}`}
+                                    aria-label={`${key} ${label}`}
                                 />
                             );
                             return (
-                                <fieldset key={map} className="rounded-md border border-line bg-sunken p-3">
-                                    <legend className="px-1 text-sm font-bold text-fg">{index + 1}. {map}</legend>
+                                <fieldset key={key} className="rounded-md border border-line bg-sunken p-3">
+                                    <legend className="px-1 text-sm font-bold text-fg">{index + 1}. {name}</legend>
                                     <div className="grid grid-cols-[auto_repeat(3,minmax(0,1fr))] items-center gap-2 text-xs text-fg-subtle">
                                         <span />
                                         <span className="text-center">Final</span>
