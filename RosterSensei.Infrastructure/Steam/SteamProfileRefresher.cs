@@ -7,7 +7,7 @@ using RosterSensei.Infrastructure.Persistence;
 namespace RosterSensei.Infrastructure.Steam;
 
 // One pass of the background Steam upkeep: looks up the Steam names and avatars that are due (a week after
-// the last lookup, or right away for a new link) and deletes Steam sign-ins nobody came back from.
+// the last lookup, or right away for a new link) and deletes expired records of used Steam sign-ins.
 // Scoped: each pass gets its own DbContext, so it holds a pooled connection only while it runs.
 public sealed class SteamProfileRefresher
 {
@@ -47,7 +47,7 @@ public sealed class SteamProfileRefresher
     {
         var expired = await _signIns.DeleteExpiredAsync(cancellationToken);
         if (expired > 0)
-            _logger.LogDebug("Deleted {Count} expired Steam sign-ins.", expired);
+            _logger.LogDebug("Deleted {Count} expired records of used Steam sign-ins.", expired);
 
         var refreshed = 0;
         for (var batch = 0; batch < MaxBatchesPerPass; batch++)

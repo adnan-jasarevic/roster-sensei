@@ -146,14 +146,17 @@ Expired and revoked tokens are refused (401) and the cookie is cleared. Tests: `
 
 ### Steam sign-in
 
-`SteamSignInState` in `RosterSensei.Infrastructure/Persistence/SteamSignInState.cs`, handled by
-`SteamSignInStateStore` and `SteamSignInService`. Steam sign-in is the only way in.
+Handled by `SteamSignInService` and `SteamSignInStateStore`. Steam sign-in is the only way in. A started
+sign-in is not stored: the state in the return URL is encrypted with the Data Protection keys and carries an
+ID and an expiry. Only a finished one gets a row, `UsedSteamSignIn` in
+`RosterSensei.Infrastructure/Persistence/UsedSteamSignIn.cs`.
 
 | From | To | When | Enforced in |
 |---|---|---|---|
-| (none) | Waiting | `POST /api/Auth/steam`. The browser gets a random key in the `rs_steam_signin` cookie; the row keeps hashes of the key and of the one-time state in the return URL. Lasts 10 minutes. | `IssueAsync` |
-| Waiting | (deleted) | `POST /api/Auth/steam/complete`. The row is deleted before Steam is asked, so a reply works once even when sent twice at once. It only counts with the same browser key, the exact return URL, and before it expires. | `TryConsumeAsync` |
-| Waiting | (deleted) | Expired. Deleted on the next start and by the Steam profile background job. | `DeleteExpiredAsync` |
+| (none) | Waiting | `POST /api/Auth/steam`. The browser gets a random key in the `rs_steam_signin` cookie, and the state only opens with that key and the exact return page. Nothing is stored. Lasts 10 minutes. | `Issue`, `Read` |
+| Waiting | Used | `POST /api/Auth/steam/complete`, once Steam has confirmed the reply. Of two requests with the same reply, only one can add the row (primary key). | `TryUseAsync` |
+| Waiting | (gone) | Expired. There is nothing to delete. | `Read`, `TryUseAsync` |
+| Used | (deleted) | Expired, so the state no longer works anyway. Deleted by the Steam profile background job. | `DeleteExpiredAsync` |
 
 After Steam confirms the reply, the account with that verified Steam ID is signed in, or one is made
 with the Steam name as its display name ("name 2" and so on when taken). Two first sign-ins of one Steam

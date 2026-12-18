@@ -1158,32 +1158,21 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
-            modelBuilder.Entity("RosterSensei.Infrastructure.Persistence.SteamSignInState", b =>
+            modelBuilder.Entity("RosterSensei.Infrastructure.Persistence.UsedSteamSignIn", b =>
                 {
                     b.Property<string>("Id")
-                        .HasMaxLength(64)
+                        .HasMaxLength(32)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("BrowserKeyHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ReturnTo")
-                        .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAt");
 
-                    b.ToTable("SteamSignInStates");
+                    b.ToTable("UsedSteamSignIns");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

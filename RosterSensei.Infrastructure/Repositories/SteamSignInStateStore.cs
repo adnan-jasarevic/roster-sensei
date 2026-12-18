@@ -1,75 +1,87 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using RosterSensei.Application.Interfaces;
 using RosterSensei.Infrastructure.Persistence;
 
 namespace RosterSensei.Infrastructure.Repositories;
 
+// States are encrypted and signed with the app's Data Protection keys, which live in the database, so a
+// sign-in survives an API restart and can finish on any API instance.
 public sealed class SteamSignInStateStore : ISteamSignInStateStore
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    // Expired sign-ins are deleted on every Issue and by the background job, and starting a sign-in is rate
-    // limited per IP; this cap still bounds the table if many addresses start sign-ins in a loop.
-    public const int MaxPending = 10_000;
-
     private readonly AppDbContext _context;
+    private readonly IDataProtectionProvider _protection;
     private readonly TimeProvider _time;
 
-    public SteamSignInStateStore(AppDbContext context, TimeProvider time)
+    public SteamSignInStateStore(AppDbContext context, IDataProtectionProvider protection, TimeProvider time)
     {
         _context = context;
+        _protection = protection;
         _time = time;
     }
 
-    public async Task<IssuedSteamSignIn?> IssueAsync(string browserKey, Func<string, string> buildReturnTo)
+    public string Issue(string browserKey, string returnPage)
     {
-        var now = Now();
-        await _context.SteamSignInStates.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync();
-
-        if (await _context.SteamSignInStates.CountAsync() >= MaxPending)
-            return null;
-
-        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var returnTo = buildReturnTo(state);
-        _context.SteamSignInStates.Add(new SteamSignInState
-        {
-            Id = Hash(state),
-            BrowserKeyHash = Hash(browserKey),
-            ReturnTo = returnTo,
-            ExpiresAt = now + Lifetime
-        });
-        await _context.SaveChangesAsync();
-        return new IssuedSteamSignIn(state, returnTo);
+        var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        var expires = (Now() + Lifetime).Ticks.ToString(CultureInfo.InvariantCulture);
+        return Protector(browserKey, returnPage).Protect($"{id}.{expires}");
     }
 
-    public async Task<bool> TryConsumeAsync(string state, string browserKey, string returnTo)
+    public SteamSignInTicket? Read(string state, string browserKey, string returnPage)
     {
-        var id = Hash(state);
-        var pending = await _context.SteamSignInStates.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
-        if (pending == null)
+        string content;
+        try
+        {
+            content = Protector(browserKey, returnPage).Unprotect(state);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+
+        var parts = content.Split('.');
+        var expiresAt = new DateTime(long.Parse(parts[1], CultureInfo.InvariantCulture), DateTimeKind.Utc);
+        return expiresAt > Now() ? new SteamSignInTicket(parts[0], expiresAt) : null;
+    }
+
+    public async Task<bool> TryUseAsync(SteamSignInTicket ticket)
+    {
+        // It may have expired while Steam was answering, and then an earlier use may be forgotten already.
+        if (ticket.ExpiresAt <= Now())
             return false;
 
-        // The delete decides who gets it: when two requests race, only one deletes the row.
-        if (await _context.SteamSignInStates.Where(s => s.Id == id).ExecuteDeleteAsync() != 1)
+        var used = new UsedSteamSignIn { Id = ticket.Id, ExpiresAt = ticket.ExpiresAt };
+        _context.UsedSteamSignIns.Add(used);
+        try
+        {
+            await _context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
+        {
+            // The primary key decides who gets it: someone else already used this sign-in.
+            _context.Entry(used).State = EntityState.Detached;
             return false;
-
-        return CryptographicOperations.FixedTimeEquals(
-                Encoding.ASCII.GetBytes(pending.BrowserKeyHash), Encoding.ASCII.GetBytes(Hash(browserKey)))
-            && pending.ReturnTo == returnTo
-            && pending.ExpiresAt > Now();
+        }
     }
 
     public async Task<int> DeleteExpiredAsync(CancellationToken cancellationToken = default)
     {
         var now = Now();
-        return await _context.SteamSignInStates.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken);
+        return await _context.UsedSteamSignIns.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken);
     }
+
+    // The browser key and the page are part of the encryption purpose, so a state only opens with both.
+    private IDataProtector Protector(string browserKey, string returnPage) =>
+        _protection.CreateProtector("RosterSensei.SteamSignIn.v1", Hash(browserKey), Hash(returnPage));
 
     private DateTime Now() => _time.GetUtcNow().UtcDateTime;
 
-    // Tokens and keys are 64 hex characters, so anything else can't match; hashing still handles it safely.
     private static string Hash(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

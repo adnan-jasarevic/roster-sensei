@@ -136,43 +136,61 @@ public class SteamProfileRefreshTests : IDisposable
     }
 
     [Fact]
-    public async Task Sign_in_state_lives_in_the_database_as_a_hash_and_survives_a_restart()
+    public async Task A_sign_in_survives_a_restart_and_can_be_used_once()
     {
-        var issued = await _db.SteamStates().IssueAsync(_alice, s => $"{AccountPage}?rs_state={s}");
-        Assert.NotNull(issued);
-
-        using (var context = _db.CreateContext())
-        {
-            var row = await context.SteamSignInStates.SingleAsync();
-            Assert.NotEqual(issued.State, row.Id);
-            Assert.Equal(64, row.Id.Length);
-        }
+        var state = _db.SteamStates().Issue(_alice, AccountPage);
 
         // A new store (another API instance, or the API after a restart) can finish it, once.
-        Assert.True(await _db.SteamStates().TryConsumeAsync(issued.State, _alice, issued.ReturnTo));
-        Assert.False(await _db.SteamStates().TryConsumeAsync(issued.State, _alice, issued.ReturnTo));
+        var ticket = _db.SteamStates().Read(state, _alice, AccountPage);
+        Assert.NotNull(ticket);
+        Assert.True(await _db.SteamStates().TryUseAsync(ticket));
+        Assert.False(await _db.SteamStates().TryUseAsync(ticket));
     }
 
     [Fact]
-    public async Task Sign_in_state_only_works_with_the_browser_key_it_was_issued_for()
+    public void A_state_only_opens_for_the_browser_and_page_it_was_issued_for()
     {
-        var issued = await _db.SteamStates().IssueAsync("browser-a", s => $"{AccountPage}?rs_state={s}");
+        var state = _db.SteamStates().Issue("browser-a", AccountPage);
 
-        Assert.False(await _db.SteamStates().TryConsumeAsync(issued!.State, "browser-b", issued.ReturnTo));
-        // Tried once, so it's gone even for the right browser.
-        Assert.False(await _db.SteamStates().TryConsumeAsync(issued.State, "browser-a", issued.ReturnTo));
+        Assert.NotNull(_db.SteamStates().Read(state, "browser-a", AccountPage));
+        Assert.Null(_db.SteamStates().Read(state, "browser-b", AccountPage));
+        Assert.Null(_db.SteamStates().Read(state, "browser-a", AccountPage + "/other"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not a state")]
+    [InlineData("AAAA")]
+    public void A_made_up_state_is_refused(string state)
+    {
+        Assert.Null(_db.SteamStates().Read(state, "browser-a", AccountPage));
     }
 
     [Fact]
-    public async Task The_background_pass_deletes_expired_sign_ins()
+    public async Task A_sign_in_that_expires_while_Steam_answers_cannot_be_used()
     {
-        await _db.SteamStates().IssueAsync(_alice, s => $"{AccountPage}?rs_state={s}");
+        var ticket = _db.SteamStates().Read(_db.SteamStates().Issue(_alice, AccountPage), _alice, AccountPage);
+        _db.Time.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.False(await _db.SteamStates().TryUseAsync(ticket!));
+    }
+
+    [Fact]
+    public async Task The_background_pass_deletes_expired_records_of_used_sign_ins()
+    {
+        await UseSignInAsync();
         _db.Time.Advance(TimeSpan.FromMinutes(5));
-        await _db.SteamStates().IssueAsync(_bob, s => $"{AccountPage}?rs_state={s}");
+        await UseSignInAsync();
 
         _db.Time.Advance(TimeSpan.FromMinutes(6));
         await _db.SteamProfileRefresher().RunOnceAsync(CancellationToken.None);
 
-        Assert.Equal(1, _db.PendingSteamSignIns());
+        Assert.Equal(1, _db.UsedSteamSignIns());
+
+        async Task UseSignInAsync()
+        {
+            var store = _db.SteamStates();
+            Assert.True(await store.TryUseAsync(store.Read(store.Issue(_alice, AccountPage), _alice, AccountPage)!));
+        }
     }
 }

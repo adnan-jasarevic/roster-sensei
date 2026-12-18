@@ -6,7 +6,8 @@ namespace RosterSensei.Application.Services;
 
 public class SteamSignInService : ISteamSignInService
 {
-    public const string StateParameter = "rs_state";
+    // Comes between the return page and the state in the return URL.
+    private const string StateMarker = "?rs_state=";
 
     private const string Expired = "This Steam sign-in expired or was already used. Please sign in through Steam again.";
     private const string NotConfirmed = "Steam couldn't confirm this sign-in. Please try again.";
@@ -34,7 +35,7 @@ public class SteamSignInService : ISteamSignInService
         _time = time;
     }
 
-    public async Task<Result<SteamSignInStartedDto>> StartAsync(StartSteamSignInDto dto, string browserKey)
+    public Result<SteamSignInStartedDto> Start(StartSteamSignInDto dto, string browserKey)
     {
         if (!Uri.TryCreate(dto.ReturnUrl, UriKind.Absolute, out var returnUrl)
             || (returnUrl.Scheme != Uri.UriSchemeHttps && returnUrl.Scheme != Uri.UriSchemeHttp)
@@ -47,14 +48,12 @@ public class SteamSignInService : ISteamSignInService
         if (!_settings.AllowedOrigins.Contains(origin))
             return Result<SteamSignInStartedDto>.Failure("Steam sign-in can't return to this site.");
 
-        var baseUrl = returnUrl.GetLeftPart(UriPartial.Path);
-        var issued = await _states.IssueAsync(browserKey, s => $"{baseUrl}?{StateParameter}={s}");
-        if (issued == null)
-            return Result<SteamSignInStartedDto>.Failure("Too many Steam sign-ins are in progress. Try again in a few minutes.");
+        var returnPage = returnUrl.GetLeftPart(UriPartial.Path);
+        var returnTo = returnPage + StateMarker + _states.Issue(browserKey, returnPage);
 
         return Result<SteamSignInStartedDto>.SuccessResult(new SteamSignInStartedDto
         {
-            RedirectUrl = _openId.BuildSignInUrl(issued.ReturnTo, origin)
+            RedirectUrl = _openId.BuildSignInUrl(returnTo, origin)
         });
     }
 
@@ -69,17 +68,24 @@ public class SteamSignInService : ISteamSignInService
 
         // The return URL is part of what Steam signs, so the state read from it can't be swapped.
         var returnTo = parameters.GetValueOrDefault("openid.return_to");
-        if (returnTo == null || !Uri.TryCreate(returnTo, UriKind.Absolute, out var returnUri))
+        if (returnTo == null)
             return Result<string>.Failure(NotConfirmed);
 
-        var state = ReadState(returnUri.Query);
-        // Consumed before talking to Steam, so two requests with the same reply can't both get through.
-        if (state == null || browserKey == null || !await _states.TryConsumeAsync(state, browserKey, returnTo))
+        var marker = returnTo.IndexOf(StateMarker, StringComparison.Ordinal);
+        if (marker < 0 || browserKey == null)
+            return Result<string>.Failure(Expired);
+
+        var ticket = _states.Read(returnTo[(marker + StateMarker.Length)..], browserKey, returnTo[..marker]);
+        if (ticket == null)
             return Result<string>.Failure(Expired);
 
         var steamId = await _openId.VerifyAsync(parameters, cancellationToken);
         if (steamId == null)
             return Result<string>.Failure(NotConfirmed);
+
+        // Two requests with the same reply may both get this far; only one can use it.
+        if (!await _states.TryUseAsync(ticket))
+            return Result<string>.Failure(Expired);
 
         // From here on the one-time sign-in is used up, so the account is made even if the browser goes away.
         var userId = await _accounts.FindBySteamIdAsync(steamId);
@@ -95,16 +101,5 @@ public class SteamSignInService : ISteamSignInService
         var nextRefresh = profile == null ? now : now + SteamProfileRefresh.Interval;
 
         return Result<string>.SuccessResult(await _accounts.CreateAsync(steamId, profile, nextRefresh));
-    }
-
-    private static string? ReadState(string query)
-    {
-        foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var pair = part.Split('=', 2);
-            if (pair.Length == 2 && pair[0] == StateParameter)
-                return Uri.UnescapeDataString(pair[1]);
-        }
-        return null;
     }
 }

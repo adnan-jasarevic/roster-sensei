@@ -30,13 +30,13 @@ public class AuthController : ApiControllerBase
     // returnUrl, whose origin must be one of Cors:AllowedOrigins.
     [HttpPost("steam")]
     [EnableRateLimiting(RateLimits.SignIn)]
-    public async Task<IActionResult> StartSteamSignIn([FromBody] StartSteamSignInDto dto)
+    public IActionResult StartSteamSignIn([FromBody] StartSteamSignInDto dto)
     {
         if (!_cookie.IsAllowedOrigin(Request))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "This origin may not sign in." });
 
         var browserKey = _steamCookie.Issue(Response);
-        return ToActionResult(await _steamSignIn.StartAsync(dto, browserKey));
+        return ToActionResult(_steamSignIn.Start(dto, browserKey));
     }
 
     // Step 2: checks Steam's reply and signs in, making the account on the first sign-in.

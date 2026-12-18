@@ -108,7 +108,7 @@ Logging in returns an access token (15 minutes, `Jwt:AccessTokenMinutes`) and se
 
 Another background job sends the weekly availability reminders (it checks every 15 minutes for players whose Friday noon has passed) and deletes old notifications: read or dismissed ones after 30 days, any after 90. Each weekly reminder has a key that is unique per player, team and week in the database, so a restart or a second API instance never sends it twice.
 
-Steam sign-ins in progress are stored in the database (table `SteamSignInStates`, 10 minutes each, expired ones deleted automatically), so a sign-in survives an API restart and works with more than one API instance.
+Starting a Steam sign-in stores nothing: the return URL carries a state that is valid for 10 minutes, encrypted with the Data Protection keys from the database, so a sign-in survives an API restart and works with more than one API instance. Once Steam confirms a sign-in, it's recorded in table `UsedSteamSignIns` until it expires, so the same reply can't be used twice.
 
 ### 2. Create the database
 
