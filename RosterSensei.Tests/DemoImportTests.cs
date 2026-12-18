@@ -1,3 +1,4 @@
+using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Services;
 using RosterSensei.Application.Validators;
@@ -645,6 +646,171 @@ public class DemoImportTests : IDisposable
         using var context = _db.CreateContext();
         Assert.Equal(0, await context.Set<DemoRound>().CountAsync());
         Assert.Null((await context.Set<DemoPlayerStats>().FirstAsync()).OpeningKills);
+    }
+
+    private static AddMatchFromDemosDto NewMatch(params DemoSummaryDto[] demos) => new()
+    {
+        OpponentName = "Friends", ScheduledDate = new DateTime(2026, 11, 20, 19, 0, 0, DateTimeKind.Utc), Type = MatchKind.Scrim,
+        BestOf = demos.Length == 1 ? 1 : 3,
+        Maps = demos.Select(d => new DemoMapDto { Demo = d, OurSide = 1 }).ToList()
+    };
+
+    private static DemoSummaryDto On(string map, char fingerprint)
+    {
+        var demo = Scrim(fingerprint: new string(fingerprint, 64));
+        demo.MapName = map;
+        return demo;
+    }
+
+    private int MatchCount()
+    {
+        using var context = _db.CreateContext();
+        return context.Matches.Count();
+    }
+
+    [Fact]
+    public async Task A_demo_can_be_previewed_before_its_match_exists()
+    {
+        var preview = (await _db.DemoImportService().PreviewNewAsync(_owner, _teamId, new PreviewDemoImportDto { Demo = Scrim() })).AssertSuccess();
+
+        Assert.Equal(1, preview.OurSide);
+        Assert.Equal("maze", preview.Sides[1].Players[0].Username);
+        Assert.Equal(0, MatchCount());
+    }
+
+    [Fact]
+    public async Task A_match_can_be_added_from_its_demo()
+    {
+        var match = (await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, NewMatch(Scrim()))).AssertSuccess();
+
+        Assert.Equal(("Friends", "Finished", "Scrim", "17 - 7"), (match.OpponentName, match.Status, match.Type, match.FinalScore));
+        Assert.Equal(match.ScheduledDate, match.PlayedDate);
+        var saved = await Match(match.Id);
+        Assert.Equal("Mirage", Assert.Single(saved.Maps).MapName);
+        Assert.Equal(new[] { 1 }, saved.ImportedMapOrders);
+        Assert.Equal(23, saved.Lineup.Single(p => p.UserId == _maze).Kills);
+        Assert.Equal(new[] { "kairi", "COACH MusambaN1" }, saved.Coaches.Select(c => c.DisplayName));
+    }
+
+    [Fact]
+    public async Task A_series_is_added_from_one_demo_per_map()
+    {
+        var lost = On("de_nuke", 'b');
+        var dto = NewMatch(Scrim(), lost, On("de_inferno", 'c'));
+        // On Nuke our team was the side that lost, with one player linked by hand.
+        dto.Maps[1].OurSide = 0;
+        dto.Maps[1].Players = new() { new DemoPlayerLinkDto { SteamId = "76561198102158293", UserId = _maze } };
+
+        var match = (await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, dto)).AssertSuccess();
+
+        Assert.Equal("2 - 1", match.FinalScore);
+        Assert.Equal(new[] { "Mirage", "Nuke", "Inferno" }, match.Maps.Select(m => m.MapName));
+        Assert.Equal(new[] { 1, 2, 3 }, match.ImportedMapOrders);
+        Assert.Equal(23 + 16 + 23, match.Lineup.Single(p => p.UserId == _maze).Kills);
+        Assert.Equal(2, match.Coaches.Count);
+    }
+
+    [Fact]
+    public async Task A_problem_with_one_demo_saves_nothing()
+    {
+        var dto = NewMatch(Scrim(), On("de_nuke", 'b'));
+        dto.Maps[1].Players = new();
+
+        var result = await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, dto);
+
+        Assert.False(result.Success);
+        Assert.StartsWith("Map 2, Nuke: Nobody on our side", result.ErrorMessage);
+        Assert.Equal(0, MatchCount());
+    }
+
+    [Fact]
+    public async Task Demos_can_fill_a_match_that_was_waiting_for_its_result()
+    {
+        // Planned on other maps, with a player who didn't show up.
+        var matchId = AddMatch(bestOf: null, maps: new[] { "Ancient", "Mirage", "Dust2" });
+        using (var context = _db.CreateContext())
+        {
+            context.Matches.Single(m => m.Id == matchId).Participations.Add(new MatchParticipation { UserId = _player, Played = true });
+            context.SaveChanges();
+        }
+        var dto = NewMatch(Scrim(), On("de_nuke", 'b'));
+        (dto.MatchId, dto.Version, dto.OpponentName) = (matchId, (await Match(matchId)).Version, "");
+
+        (await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, dto)).AssertSuccess();
+
+        Assert.Equal(1, MatchCount());
+        var saved = await Match(matchId);
+        Assert.Equal(("Friends", "Finished", "2 - 0", 3), (saved.OpponentName, saved.Status, saved.FinalScore, saved.BestOf));
+        Assert.Equal(new[] { "Mirage", "Nuke", "Ancient" }, saved.Maps.Select(m => m.MapName));
+        Assert.Null(saved.Maps[2].OurScore);
+        Assert.False(saved.Lineup.Single(p => p.UserId == _player).Played);
+        Assert.True(saved.Lineup.Single(p => p.UserId == _maze).Played);
+    }
+
+    [Fact]
+    public async Task A_waiting_match_that_changed_or_got_its_result_is_not_overwritten()
+    {
+        var waiting = AddMatch();
+        var stale = NewMatch(Scrim());
+        (stale.MatchId, stale.Version) = (waiting, 99);
+        Assert.Equal(ErrorType.Conflict, (await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, stale)).ErrorType);
+
+        var finished = NewMatch(Scrim());
+        finished.MatchId = AddMatch(MatchStatus.Finished);
+        var result = await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, finished);
+        Assert.Contains("isn't waiting for a result", result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task A_demo_already_imported_cannot_add_another_match()
+    {
+        (await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, NewMatch(Scrim()))).AssertSuccess();
+
+        var again = await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, NewMatch(Scrim()));
+
+        Assert.Equal("This demo was already imported for the match against Friends.", again.ErrorMessage);
+        Assert.Equal(1, MatchCount());
+    }
+
+    [Fact]
+    public async Task Two_matches_added_from_the_same_demo_at_once_save_only_one()
+    {
+        // The other request finishes between this one's check and its save.
+        _db.BeforeNextManagerWrite = () =>
+            _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, NewMatch(Scrim())).GetAwaiter().GetResult().AssertSuccess();
+
+        var late = await _db.DemoImportService().AddFromDemosAsync(_owner, _teamId, NewMatch(Scrim()));
+
+        Assert.Equal("This demo was already imported for the match against Friends.", late.ErrorMessage);
+        Assert.Equal(1, MatchCount());
+    }
+
+    [Fact]
+    public async Task Only_team_managers_can_add_a_match_from_a_demo()
+    {
+        Assert.Equal(ErrorType.Forbidden, (await _db.DemoImportService().PreviewNewAsync(_player, _teamId, new PreviewDemoImportDto { Demo = Scrim() })).ErrorType);
+        Assert.Equal(ErrorType.Forbidden, (await _db.DemoImportService().AddFromDemosAsync(_player, _teamId, NewMatch(Scrim()))).ErrorType);
+        Assert.Equal(ErrorType.Forbidden, (await _db.DemoImportService().AddFromDemosAsync(_outsider, _teamId, NewMatch(Scrim()))).ErrorType);
+    }
+
+    [Fact]
+    public void Broken_matches_from_demos_are_refused()
+    {
+        var validator = new AddMatchFromDemosDtoValidator();
+        Assert.True(validator.Validate(NewMatch(Scrim())).IsValid);
+
+        var noOpponent = NewMatch(Scrim()); noOpponent.OpponentName = "";
+        var noDemo = NewMatch(); noDemo.BestOf = 1;
+        var tooManyMaps = NewMatch(Scrim(), On("de_nuke", 'b')); tooManyMaps.BestOf = 1;
+        var sameDemoTwice = NewMatch(Scrim(), Scrim());
+        var badDemo = NewMatch(Scrim(fingerprint: "ABC"));
+        var badFormat = NewMatch(Scrim()); badFormat.BestOf = 4;
+        foreach (var dto in new[] { noOpponent, noDemo, tooManyMaps, sameDemoTwice, badDemo, badFormat })
+            Assert.False(validator.Validate(dto).IsValid);
+
+        // A scheduled match brings its own opponent and date.
+        var waiting = NewMatch(Scrim()); (waiting.MatchId, waiting.OpponentName, waiting.ScheduledDate) = (5, "", default);
+        Assert.True(validator.Validate(waiting).IsValid);
     }
 
     [Fact]

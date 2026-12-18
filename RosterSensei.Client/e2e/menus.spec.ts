@@ -1,5 +1,5 @@
 import { test, expect, focused, chooseOption } from './support/fixtures';
-import { member } from './support/mock-api';
+import { finishedMatch, member, team } from './support/mock-api';
 
 test.describe('roster action menu', () => {
     test('works with the keyboard: arrows move, Esc closes and returns focus', async ({ page, api }) => {
@@ -91,10 +91,11 @@ test.describe('roster action menu', () => {
 
 test.describe('dropdown in a scrolling dialog', () => {
     test('stays open after opening, and closes when the dialog is scrolled', async ({ page, api }) => {
+        api.teams = [team(1, 'Tokyo Ronin', 'Captain', true, { matches: [finishedMatch(6, 'Osaka Oni', 13, 9, '2026-10-20T18:00:00Z')] })];
         await api.install(page);
         await page.goto('/matches');
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        await page.getByRole('button', { name: /^Edit the match/ }).first().click();
+        const dialog = page.getByRole('dialog', { name: /^Edit match/ });
 
         // Clicking scrolls the dialog to the field first. That scroll event arrives after the
         // list has opened, and must not close it.

@@ -1,3 +1,5 @@
+using RosterSensei.Domain.Entities;
+
 namespace RosterSensei.Application.DTOs;
 
 // What the browser read from one map's demo. The numbers are the game's own end-of-match scoreboard.
@@ -131,6 +133,33 @@ public class ApplyDemoImportDto
     public List<MatchCoachDto>? Coaches { get; set; }
     // The match version the preview was made from.
     public int Version { get; set; }
+}
+
+// Body of POST /api/DemoImport/{teamId}: a match and the demos of its maps, saved together.
+public class AddMatchFromDemosDto
+{
+    // The scheduled match these demos belong to, which keeps its own opponent, tournament, date and type.
+    // Null adds a new match.
+    public int? MatchId { get; set; }
+    // The version of that match the importer saw.
+    public int Version { get; set; }
+    public string OpponentName { get; set; } = string.Empty;
+    public string? Tournament { get; set; }
+    public DateTime ScheduledDate { get; set; }
+    public MatchKind Type { get; set; }
+    public int BestOf { get; set; }
+    // One demo per map, in play order.
+    public List<DemoMapDto> Maps { get; set; } = new();
+    // The match's coaches. Null keeps the saved ones and adds our side's coaches from every demo.
+    public List<MatchCoachDto>? Coaches { get; set; }
+}
+
+public class DemoMapDto
+{
+    public DemoSummaryDto Demo { get; set; } = new();
+    public int OurSide { get; set; }
+    // Same as ApplyDemoImportDto.Players.
+    public List<DemoPlayerLinkDto>? Players { get; set; }
 }
 
 public class DemoPlayerLinkDto

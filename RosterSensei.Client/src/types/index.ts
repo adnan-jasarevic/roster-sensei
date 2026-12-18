@@ -171,6 +171,20 @@ export interface ApplyDemoImportRequest {
     version: number;
 }
 
+/**
+ * Body of POST /DemoImport/{teamId}: a match and the demos of its maps, saved together. With `matchId` the
+ * demos go to that scheduled match, which keeps its own opponent, date and type.
+ */
+export type AddMatchFromDemosRequest = {
+    bestOf: number;
+    /** One demo per map, in play order. */
+    maps: Pick<ApplyDemoImportRequest, 'demo' | 'ourSide' | 'players'>[];
+    coaches: MatchCoachRequest[];
+} & (
+    | { matchId: number; version: number }
+    | { opponentName: string; tournament?: string; scheduledDate: string; type: MatchKindValue }
+);
+
 /** One player in a match lineup, as the API returns it. */
 export interface LineupEntry {
     userId: string;

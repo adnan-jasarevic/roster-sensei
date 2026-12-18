@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, hasHorizontalScroll } from './support/fixtures';
+import { DEMO, PREVIEW, fakeReader, pickDemo } from './support/demo';
 import { adminStats, finishedMatch, freeDay, freeSlots, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
@@ -70,6 +71,20 @@ async function openMatchDialog(page: Page, api: MockApi, d: (typeof MATCH_DIALOG
     return dialog;
 }
 
+/** Add match with a demo read, showing every control for fixing it. */
+async function openDemoCheck(page: Page, api: MockApi) {
+    api.on('GET', /^\/DemoImport\/status/, () => ({ json: { paused: false, message: null } }));
+    api.on('POST', /^\/DemoImport\/1\/preview$/, () => ({ json: PREVIEW }));
+    await fakeReader(page, { summary: DEMO });
+    await open(page, api, '/matches', true, 'Matches');
+    await page.getByRole('button', { name: 'Add match' }).click();
+    await pickDemo(page.getByRole('dialog'));
+    const dialog = page.getByRole('dialog', { name: 'Does this look right?' });
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(300);
+    return dialog;
+}
+
 for (const theme of ['dark', 'light'] as const) {
     test.describe(`accessibility scan, ${theme} theme`, () => {
         for (const p of PAGES) {
@@ -121,6 +136,25 @@ for (const theme of ['dark', 'light'] as const) {
                 expect(results.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(' ')).join(', ')})`)).toEqual([]);
             });
         }
+
+        test('the Add Match dialog, before and after reading a demo', async ({ page, api }) => {
+            withData(api);
+            await page.addInitScript(t => localStorage.setItem('rs-theme', t), theme);
+            const scan = async () => (await new AxeBuilder({ page })
+                .include('dialog')
+                .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+                .analyze()).violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(' ')).join(', ')})`);
+
+            await open(page, api, '/matches', true, 'Matches');
+            await page.getByRole('button', { name: 'Add match' }).click();
+            await page.waitForTimeout(300);
+            expect(await scan()).toEqual([]);
+
+            const dialog = await openDemoCheck(page, api);
+            expect(await scan()).toEqual([]);
+            await dialog.getByRole('button', { name: "Something's wrong" }).click();
+            expect(await scan()).toEqual([]);
+        });
     });
 }
 
@@ -144,6 +178,15 @@ test.describe('no sideways scrolling at 320px', () => {
 
         const overflows = await page.getByRole('dialog').evaluate(d => d.scrollWidth > d.clientWidth + 1 || d.getBoundingClientRect().width > window.innerWidth);
         expect(overflows).toBe(false);
+    });
+
+    test('the Add Match dialog with a demo read', async ({ page, api }) => {
+        withData(api);
+        const dialog = await openDemoCheck(page, api);
+        for (const button of ["Something's wrong", 'Done fixing']) {
+            expect(await dialog.evaluate(d => Array.from(d.querySelectorAll('*')).filter(el => el.getBoundingClientRect().right > window.innerWidth + 1 && !el.closest('[role=region]')).length)).toBe(0);
+            await dialog.getByRole('button', { name: button }).click();
+        }
     });
 
     for (const d of MATCH_DIALOGS) {

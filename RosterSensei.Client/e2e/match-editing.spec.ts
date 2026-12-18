@@ -38,6 +38,9 @@ test.describe('Editing matches', () => {
 
         await page.getByRole('button', { name: 'Add result for the match vs Kyoto Kitsune' }).click();
         const dialog = page.getByRole('dialog', { name: 'Add result vs Kyoto Kitsune' });
+        // The demo comes first, but a result can be typed in.
+        await expect(dialog.getByRole('button', { name: 'Choose demo file' })).toBeVisible();
+        await dialog.getByRole('button', { name: /^Enter the result by hand/ }).click();
 
         // Starts from the match as it is, with the status already on Finished.
         await expect(dialog.getByRole('textbox', { name: /^Opponent/ })).toHaveValue('Kyoto Kitsune');

@@ -187,21 +187,87 @@ public class ApplyDemoImportDtoValidator : AbstractValidator<ApplyDemoImportDto>
 
         RuleFor(d => d.MapOrder).InclusiveBetween(1, 5).WithMessage("The map must be between 1 and 5.");
 
-        RuleFor(d => d.Players)
-            .Must(p => p!.Select(x => x.SteamId).Distinct().Count() == p!.Count)
-            .When(d => d.Players != null)
+        RuleFor(d => d.Players!)
+            .SetValidator(new DemoPlayerLinksValidator())
+            .When(d => d.Players != null);
+
+        RuleFor(d => d.Coaches!)
+            .SetValidator(new MatchCoachesValidator())
+            .When(d => d.Coaches != null);
+    }
+}
+
+// Who our side's players are, shared by importing into a match and adding one from demos.
+public class DemoPlayerLinksValidator : AbstractValidator<List<DemoPlayerLinkDto>>
+{
+    public DemoPlayerLinksValidator()
+    {
+        RuleFor(p => p)
+            .Must(p => p.Select(x => x.SteamId).Distinct().Count() == p.Count)
+            .OverridePropertyName("Players")
             .WithMessage("A player can only be linked once.");
 
-        RuleFor(d => d.Players)
-            .Must(p => p!.Where(x => !string.IsNullOrEmpty(x.UserId)).Select(x => x.UserId).Distinct().Count()
-                    == p!.Count(x => !string.IsNullOrEmpty(x.UserId)))
-            .When(d => d.Players != null)
+        RuleFor(p => p)
+            .Must(p => p.Where(x => !string.IsNullOrEmpty(x.UserId)).Select(x => x.UserId).Distinct().Count()
+                    == p.Count(x => !string.IsNullOrEmpty(x.UserId)))
+            .OverridePropertyName("Players")
             .WithMessage("A team member can only be linked to one player.");
 
-        RuleForEach(d => d.Players).ChildRules(link =>
+        RuleForEach(p => p).ChildRules(link =>
         {
             link.RuleFor(l => l.UserId).MaximumLength(450).WithMessage("The user ID is too long.");
+        }).OverridePropertyName("Players");
+    }
+}
+
+public class DemoMapDtoValidator : AbstractValidator<DemoMapDto>
+{
+    public DemoMapDtoValidator()
+    {
+        RuleFor(m => m.Demo).NotNull().WithMessage("The demo is required.").SetValidator(new DemoSummaryDtoValidator());
+        RuleFor(m => m.OurSide).InclusiveBetween(0, 1).WithMessage("Our side must be 0 or 1.");
+        RuleFor(m => m.Players!)
+            .SetValidator(new DemoPlayerLinksValidator())
+            .When(m => m.Players != null);
+    }
+}
+
+public class AddMatchFromDemosDtoValidator : AbstractValidator<AddMatchFromDemosDto>
+{
+    public AddMatchFromDemosDtoValidator()
+    {
+        // A match that is already scheduled keeps its own details.
+        When(d => d.MatchId == null, () =>
+        {
+            RuleFor(d => d.OpponentName)
+                .NotEmpty().WithMessage("The opponent name is required.")
+                .MaximumLength(100).WithMessage("The opponent name cannot exceed 100 characters.");
+            RuleFor(d => d.Tournament)
+                .MaximumLength(100).WithMessage("The tournament name cannot exceed 100 characters.");
+            RuleFor(d => d.ScheduledDate)
+                .NotEqual(default(DateTime)).WithMessage("The date is required.");
+            RuleFor(d => d.Type)
+                .IsInEnum().WithMessage("Invalid match type.");
         });
+
+        RuleFor(d => d.BestOf)
+            .Must(b => CreateMatchDtoValidator.AllowedBestOf.Contains(b))
+            .WithMessage("Best of must be 1, 2, 3 or 5.");
+
+        RuleFor(d => d.Maps)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Add at least one demo.")
+            .Must((d, maps) => maps.Count <= d.BestOf)
+            .WithMessage("A match cannot have more maps than its best-of count.");
+
+        RuleForEach(d => d.Maps)
+            .NotNull().WithMessage("The demo is required.")
+            .SetValidator(new DemoMapDtoValidator());
+
+        RuleFor(d => d.Maps)
+            .Must(maps => maps.Select(m => m.Demo.Fingerprint).Distinct().Count() == maps.Count)
+            .When(d => d.Maps != null && d.Maps.All(m => m?.Demo != null))
+            .WithMessage("The same demo was added twice.");
 
         RuleFor(d => d.Coaches!)
             .SetValidator(new MatchCoachesValidator())

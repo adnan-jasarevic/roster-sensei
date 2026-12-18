@@ -1,4 +1,4 @@
-import { test, expect, chooseOption } from './support/fixtures';
+import { test, expect, chooseOption, addMatchByHand } from './support/fixtures';
 import { ME, finishedMatch, member, team, type MockApi } from './support/mock-api';
 import type { LineupEntry, Match } from '../src/types';
 
@@ -32,14 +32,9 @@ test.describe('Entering player ratings', () => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
-        await dialog.getByLabel('Opponent').fill('Kyoto Kitsune');
+        const dialog = await addMatchByHand(page, 'result');
+        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('Kyoto Kitsune');
         await dialog.getByLabel('Date and time').fill('2026-11-10T19:00');
-
-        // Only a finished match asks who played.
-        await expect(dialog.getByRole('group', { name: /Players/ })).toHaveCount(0);
-        await chooseOption(page, dialog.getByRole('combobox', { name: 'Status' }), 'Finished');
 
         await dialog.getByRole('checkbox', { name: 'kenji played' }).check();
         await dialog.getByLabel('Rating of kenji').fill('1,25');
@@ -58,11 +53,9 @@ test.describe('Entering player ratings', () => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
-        await dialog.getByLabel('Opponent').fill('Kyoto Kitsune');
+        const dialog = await addMatchByHand(page, 'result');
+        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('Kyoto Kitsune');
         await dialog.getByLabel('Date and time').fill('2026-11-10T19:00');
-        await chooseOption(page, dialog.getByRole('combobox', { name: 'Status' }), 'Finished');
         await dialog.getByRole('checkbox', { name: 'kenji played' }).check();
         await dialog.getByLabel('Rating of kenji').fill('100');
 
