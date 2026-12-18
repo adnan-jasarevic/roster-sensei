@@ -53,18 +53,25 @@ public class DemoImportService : IDemoImportService
 
     public async Task<Result<DemoImportPreviewDto>> PreviewAsync(string userId, int teamId, int matchId, PreviewDemoImportDto dto)
     {
-        var demo = dto.Demo;
-        var (team, match, error) = await LoadAsync<DemoImportPreviewDto>(userId, teamId, matchId, demo);
-        if (error != null)
-            return error;
+        var (team, match, error) = await LoadAsync<DemoImportPreviewDto>(userId, teamId, matchId);
+        return error ?? await PreviewAsync(team!, match!, dto.Demo);
+    }
 
-        var duplicate = await DuplicateMessageAsync(teamId, match!, demo.Fingerprint, mapOrder: null);
+    public async Task<Result<DemoImportPreviewDto>> PreviewNewAsync(string userId, int teamId, PreviewDemoImportDto dto)
+    {
+        var (team, error) = await LoadTeamAsync<DemoImportPreviewDto>(userId, teamId);
+        return error ?? await PreviewAsync(team!, new Match { TeamId = teamId }, dto.Demo);
+    }
+
+    private async Task<Result<DemoImportPreviewDto>> PreviewAsync(Team team, Match match, DemoSummaryDto demo)
+    {
+        var duplicate = await DuplicateMessageAsync(team.Id, match, demo.Fingerprint, mapOrder: null);
         if (duplicate != null)
             return Result<DemoImportPreviewDto>.Failure(duplicate);
 
-        var links = await LinkAsync(team!, demo);
+        var links = await LinkAsync(team, demo);
         var mapName = NormalizeMapName(demo.MapName);
-        var mapOrder = SuggestMapOrder(match!, mapName, demo.Fingerprint);
+        var mapOrder = SuggestMapOrder(match, mapName, demo.Fingerprint);
 
         var sides = demo.Sides.Select(side => new DemoSidePreviewDto
         {
@@ -111,7 +118,7 @@ public class DemoImportService : IDemoImportService
         var memberCounts = demo.Sides.Select(s => s.Players.Count(p => links.ContainsKey(p.SteamId))).ToList();
         int? ourSide = memberCounts.Max() == 0 ? null : memberCounts[0] >= memberCounts[1] ? 0 : 1;
 
-        var coaches = ourSide.HasValue ? MergeCoaches(match!.Coaches, demo.Sides[ourSide.Value].Coaches, links) : match!.Coaches.ToList();
+        var coaches = ourSide.HasValue ? MergeCoaches(match.Coaches, demo.Sides[ourSide.Value].Coaches, links) : match.Coaches.ToList();
         var usernames = await _identityService.GetUsernamesByIdsAsync(coaches.Where(c => c.UserId != null).Select(c => c.UserId!));
 
         return Result<DemoImportPreviewDto>.SuccessResult(new DemoImportPreviewDto
@@ -127,7 +134,7 @@ public class DemoImportService : IDemoImportService
     public async Task<Result<MatchDto>> ApplyAsync(string userId, int teamId, int matchId, ApplyDemoImportDto dto)
     {
         var demo = dto.Demo;
-        var (team, match, error) = await LoadAsync<MatchDto>(userId, teamId, matchId, demo);
+        var (team, match, error) = await LoadAsync<MatchDto>(userId, teamId, matchId);
         if (error != null)
             return error;
         if (match!.Version != dto.Version)
@@ -137,19 +144,173 @@ public class DemoImportService : IDemoImportService
         if (duplicate != null)
             return Result<MatchDto>.Failure(duplicate);
 
+        var links = await LinkAsync(team!, demo);
+
+        List<MatchCoach>? coaches;
+        if (dto.Coaches != null)
+        {
+            coaches = MatchCoachList.Build(dto.Coaches, team!, match.Coaches);
+            if (coaches == null)
+                return Result<MatchDto>.Failure(MatchCoachList.NotTeamMemberMessage);
+        }
+        else
+        {
+            coaches = MergeCoaches(match.Coaches, demo.Sides[dto.OurSide].Coaches, links)
+                .Select(c => new MatchCoach { UserId = c.UserId, Name = c.Name, SteamId = c.SteamId })
+                .ToList();
+        }
+
+        var problem = FillMap(match, team!, links, demo, dto.OurSide, dto.MapOrder, dto.Players, userId);
+        if (problem != null)
+            return Result<MatchDto>.Failure(problem);
+        SetCoaches(match, coaches);
+        Finish(match);
+
+        return await SaveEditAsync(userId, teamId, match, dto.Version, new[] { demo.Fingerprint });
+    }
+
+    // Adds a match with the stats of its demos, or fills a scheduled match that was waiting for its result.
+    // Everything is saved together, so a problem with one demo never leaves half a match behind.
+    public async Task<Result<MatchDto>> AddFromDemosAsync(string userId, int teamId, AddMatchFromDemosDto dto)
+    {
+        var (team, error) = await LoadTeamAsync<MatchDto>(userId, teamId);
+        if (error != null)
+            return error;
+
+        Match match;
+        if (dto.MatchId is { } matchId)
+        {
+            var waiting = await _matchRepository.GetForEditAsync(teamId, matchId);
+            if (waiting == null)
+                return Result<MatchDto>.NotFound("Match was not found.");
+            if (waiting.Version != dto.Version)
+                return Result<MatchDto>.Conflict(EditConflictMessage);
+            if (waiting.Status != MatchStatus.Scheduled)
+                return Result<MatchDto>.Failure("This match isn't waiting for a result. Open its details to import a demo.");
+            match = waiting;
+        }
+        else
+        {
+            match = new Match
+            {
+                TeamId = teamId,
+                OpponentName = dto.OpponentName,
+                Tournament = dto.Tournament,
+                ScheduledDate = dto.ScheduledDate,
+                PlayedDate = dto.ScheduledDate,
+                Type = dto.Type
+            };
+        }
+        match.BestOf = dto.BestOf;
+
+        foreach (var map in dto.Maps)
+        {
+            var duplicate = await DuplicateMessageAsync(teamId, match, map.Demo.Fingerprint, mapOrder: null);
+            if (duplicate != null)
+                return Result<MatchDto>.Failure(duplicate);
+        }
+
+        // The demos say what was played, in this order. Maps that were only planned follow, as far as they fit.
+        var planned = match.Maps.OrderBy(m => m.Order).Select(m => m.MapName).ToList();
+        match.Maps.Clear();
+        var coaches = match.Coaches.ToList();
+        for (var i = 0; i < dto.Maps.Count; i++)
+        {
+            var (demo, ourSide, players) = (dto.Maps[i].Demo, dto.Maps[i].OurSide, dto.Maps[i].Players);
+            var links = await LinkAsync(team!, demo);
+            coaches = MergeCoaches(coaches, demo.Sides[ourSide].Coaches, links);
+            var problem = FillMap(match, team!, links, demo, ourSide, i + 1, players, userId);
+            if (problem != null)
+                return Result<MatchDto>.Failure(dto.Maps.Count == 1 ? problem : $"Map {i + 1}, {NormalizeMapName(demo.MapName)}: {problem}");
+        }
+        // A scheduled match can list the players who were expected. Those in none of the demos didn't play.
+        var played = match.DemoImports.SelectMany(i => i.Players).Select(p => p.UserId).ToHashSet();
+        foreach (var expected in match.Participations.Where(p => !played.Contains(p.UserId)))
+            expected.Played = false;
+
+        foreach (var name in planned)
+            if (match.Maps.Count < dto.BestOf && !match.Maps.Any(m => string.Equals(m.MapName, name, StringComparison.OrdinalIgnoreCase)))
+                match.Maps.Add(new MatchMap { Order = match.Maps.Count + 1, MapName = name });
+
+        if (dto.Coaches != null)
+        {
+            var chosen = MatchCoachList.Build(dto.Coaches, team!, match.Coaches);
+            if (chosen == null)
+                return Result<MatchDto>.Failure(MatchCoachList.NotTeamMemberMessage);
+            coaches = chosen;
+        }
+        SetCoaches(match, coaches.Select(c => new MatchCoach { UserId = c.UserId, Name = c.Name, SteamId = c.SteamId }).ToList());
+        Finish(match);
+
+        var fingerprints = dto.Maps.Select(m => m.Demo.Fingerprint).ToList();
+        if (dto.MatchId != null)
+            return await SaveEditAsync(userId, teamId, match, dto.Version, fingerprints);
+
+        // Counted inside the manager write, like adding a match by hand.
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+            await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches ? AddOutcome.Full
+            : await _matchRepository.TryAddAsync(match) ? AddOutcome.Added
+            : AddOutcome.Refused);
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
+        if (write.Value == AddOutcome.Full)
+            return Result<MatchDto>.Failure(TeamLimits.MatchesFull);
+        if (write.Value == AddOutcome.Refused)
+            return await DuplicateAfterRaceAsync(teamId, match, fingerprints)
+                ?? Result<MatchDto>.Conflict("The match couldn't be saved because someone changed the team at the same time. Try again.");
+
+        return await SavedAsync(match);
+    }
+
+    private enum AddOutcome { Added, Full, Refused }
+
+    private async Task<Result<MatchDto>> SaveEditAsync(string userId, int teamId, Match match, int version, IReadOnlyCollection<string> fingerprints)
+    {
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, version));
+        if (!write.Done)
+            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
+        if (!write.Value)
+        {
+            // Lost a race: the match was removed, edited, or the same demo was imported at the same time.
+            if (await _matchRepository.GetForEditAsync(teamId, match.Id) == null)
+                return Result<MatchDto>.NotFound("Match was not found. It may have just been removed.");
+            return await DuplicateAfterRaceAsync(teamId, match, fingerprints) ?? Result<MatchDto>.Conflict(EditConflictMessage);
+        }
+        return await SavedAsync(match);
+    }
+
+    private async Task<Result<MatchDto>?> DuplicateAfterRaceAsync(int teamId, Match match, IEnumerable<string> fingerprints)
+    {
+        foreach (var fingerprint in fingerprints)
+            if (await DuplicateMessageAsync(teamId, match, fingerprint, mapOrder: null, ignoreLoaded: true) is { } message)
+                return Result<MatchDto>.Failure(message);
+        return null;
+    }
+
+    private async Task<Result<MatchDto>> SavedAsync(Match match)
+    {
+        var usernames = await _identityService.GetUsernamesByIdsAsync(MatchService.UserIdsOf(match));
+        return Result<MatchDto>.SuccessResult(MatchService.MapToDto(match, usernames));
+    }
+
+    // Puts one demo onto a map of the match: its score, our players' stats and the round log. Returns what's
+    // wrong when it can't. The match is only changed in memory.
+    private string? FillMap(Match match, Team team, IReadOnlyDictionary<string, Link> links, DemoSummaryDto demo,
+        int ourSide, int mapOrder, List<DemoPlayerLinkDto>? chosenPlayers, string userId)
+    {
         // Which map of the match this demo fills.
         var mapName = NormalizeMapName(demo.MapName);
         var maxMaps = match.BestOf ?? Math.Max(1, match.Maps.Count);
-        if (dto.MapOrder > Math.Min(match.Maps.Count + 1, maxMaps))
-            return Result<MatchDto>.Failure(match.Maps.Count >= maxMaps
-                ? $"This match has no map {dto.MapOrder}. Pick one of its {match.Maps.Count} maps."
-                : $"Maps are filled in order: this demo can be map {match.Maps.Count + 1} at most.");
-        var map = match.Maps.FirstOrDefault(m => m.Order == dto.MapOrder);
+        if (mapOrder > Math.Min(match.Maps.Count + 1, maxMaps))
+            return match.Maps.Count >= maxMaps
+                ? $"This match has no map {mapOrder}. Pick one of its {match.Maps.Count} maps."
+                : $"Maps are filled in order: this demo can be map {match.Maps.Count + 1} at most.";
+        var map = match.Maps.FirstOrDefault(m => m.Order == mapOrder);
         if (map != null && !string.IsNullOrWhiteSpace(map.MapName) && !string.Equals(map.MapName, mapName, StringComparison.OrdinalIgnoreCase))
-            return Result<MatchDto>.Failure($"Map {dto.MapOrder} of this match is {map.MapName}, but the demo was played on {mapName}.");
+            return $"Map {mapOrder} of this match is {map.MapName}, but the demo was played on {mapName}.";
 
-        var ours = demo.Sides[dto.OurSide];
-        var theirs = demo.Sides[1 - dto.OurSide];
+        var ours = demo.Sides[ourSide];
+        var theirs = demo.Sides[1 - ourSide];
         var mapScore = new MatchMapDto
         {
             MapName = mapName,
@@ -162,12 +323,11 @@ public class DemoImportService : IDemoImportService
         };
         var mapCheck = new MatchMapDtoValidator().Validate(mapScore);
         if (!mapCheck.IsValid)
-            return Result<MatchDto>.Failure(mapCheck.Errors[0].ErrorMessage);
+            return mapCheck.Errors[0].ErrorMessage;
 
         // Who each of our players is.
-        var links = await LinkAsync(team!, demo);
         var players = new List<(DemoPlayerDto Player, string UserId)>();
-        if (dto.Players == null)
+        if (chosenPlayers == null)
         {
             foreach (var player in ours.Players)
                 if (links.TryGetValue(player.SteamId, out var link) && link.Verified && link.CanPlay)
@@ -176,42 +336,28 @@ public class DemoImportService : IDemoImportService
         else
         {
             var inLineup = match.Participations.Select(p => p.UserId).ToHashSet();
-            foreach (var chosen in dto.Players.Where(l => !string.IsNullOrWhiteSpace(l.UserId)))
+            foreach (var chosen in chosenPlayers.Where(l => !string.IsNullOrWhiteSpace(l.UserId)))
             {
                 var player = ours.Players.FirstOrDefault(p => p.SteamId == chosen.SteamId);
                 if (player == null)
-                    return Result<MatchDto>.Failure("Only players from our side of the demo can be linked.");
+                    return "Only players from our side of the demo can be linked.";
 
-                var member = team!.Members.FirstOrDefault(m => m.UserId == chosen.UserId);
+                var member = team.Members.FirstOrDefault(m => m.UserId == chosen.UserId);
                 if (member == null && !inLineup.Contains(chosen.UserId!))
-                    return Result<MatchDto>.Failure("Every linked player must be a member of the team.");
+                    return "Every linked player must be a member of the team.";
                 if (member != null && !member.Role.CanPlay() && !inLineup.Contains(chosen.UserId!))
-                    return Result<MatchDto>.Failure("Coaches can't be put in a lineup.");
+                    return "Coaches can't be put in a lineup.";
 
                 players.Add((player, chosen.UserId!));
             }
         }
         if (players.Count == 0)
-            return Result<MatchDto>.Failure("Nobody on our side of the demo is linked to a team member, so there are no stats to save.");
-
-        List<MatchCoach>? coaches;
-        if (dto.Coaches != null)
-        {
-            coaches = MatchCoachList.Build(dto.Coaches, team!, match.Coaches);
-            if (coaches == null)
-                return Result<MatchDto>.Failure(MatchCoachList.NotTeamMemberMessage);
-        }
-        else
-        {
-            coaches = MergeCoaches(match.Coaches, ours.Coaches, links)
-                .Select(c => new MatchCoach { UserId = c.UserId, Name = c.Name, SteamId = c.SteamId })
-                .ToList();
-        }
+            return "Nobody on our side of the demo is linked to a team member, so there are no stats to save.";
 
         // The map's score, from the demo.
         if (map == null)
         {
-            map = new MatchMap { Order = dto.MapOrder, MapName = mapName };
+            map = new MatchMap { Order = mapOrder, MapName = mapName };
             match.Maps.Add(map);
         }
         map.MapName = mapName;
@@ -224,7 +370,7 @@ public class DemoImportService : IDemoImportService
 
         // A new demo for a map replaces the one imported before.
         var affected = new HashSet<string>(players.Select(p => p.UserId));
-        foreach (var old in match.DemoImports.Where(i => i.MapOrder == dto.MapOrder).ToList())
+        foreach (var old in match.DemoImports.Where(i => i.MapOrder == mapOrder).ToList())
         {
             affected.UnionWith(old.Players.Select(p => p.UserId));
             match.DemoImports.Remove(old);
@@ -232,8 +378,8 @@ public class DemoImportService : IDemoImportService
 
         match.DemoImports.Add(new MatchDemoImport
         {
-            TeamId = teamId,
-            MapOrder = dto.MapOrder,
+            TeamId = team.Id,
+            MapOrder = mapOrder,
             MapName = mapName,
             Fingerprint = demo.Fingerprint,
             PatchVersion = demo.PatchVersion,
@@ -253,7 +399,7 @@ public class DemoImportService : IDemoImportService
                 OpeningKills = demo.RoundLog?.Count(r => r.OpeningKillSteamId == p.Player.SteamId),
                 FirstDeaths = demo.RoundLog?.Count(r => r.FirstDeathSteamId == p.Player.SteamId)
             }).ToList(),
-            RoundLog = RoundLogFor(demo.RoundLog, dto.OurSide)
+            RoundLog = RoundLogFor(demo.RoundLog, ourSide)
         });
 
         // Lineup totals are the sums over every imported map. They replace stats entered by hand;
@@ -288,11 +434,18 @@ public class DemoImportService : IDemoImportService
             participation.Adr = Adr(rows.Sum(r => r.Stats.Damage), rows.Sum(r => r.Rounds));
             participation.HeadshotPercentage = HeadshotPercentage(rows.Sum(r => r.Stats.HeadshotKills), kills);
         }
+        return null;
+    }
 
+    private static void SetCoaches(Match match, IEnumerable<MatchCoach> coaches)
+    {
         match.Coaches.Clear();
         foreach (var coach in coaches)
             match.Coaches.Add(coach);
+    }
 
+    private static void Finish(Match match)
+    {
         // A demo means the map was played.
         match.Status = MatchStatus.Finished;
         if (MatchScores.FromMaps(match.Maps, match.BestOf) is var (our, opponent))
@@ -300,21 +453,6 @@ public class DemoImportService : IDemoImportService
             match.OurScore = our;
             match.OpponentScore = opponent;
         }
-
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
-        if (!write.Done)
-            return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
-        if (!write.Value)
-        {
-            // Lost a race: the match was removed, edited, or the same demo was imported at the same time.
-            if (await _matchRepository.GetForEditAsync(teamId, matchId) == null)
-                return Result<MatchDto>.NotFound("Match was not found. It may have just been removed.");
-            var again = await DuplicateMessageAsync(teamId, match, demo.Fingerprint, dto.MapOrder, ignoreLoaded: true);
-            return again != null ? Result<MatchDto>.Failure(again) : Result<MatchDto>.Conflict(EditConflictMessage);
-        }
-
-        var usernames = await _identityService.GetUsernamesByIdsAsync(MatchService.UserIdsOf(match));
-        return Result<MatchDto>.SuccessResult(MatchService.MapToDto(match, usernames));
     }
 
     // The demo's rounds as our team saw them.
@@ -331,16 +469,23 @@ public class DemoImportService : IDemoImportService
 
     private sealed record Link(string UserId, string Username, bool CanPlay, bool Verified);
 
-    private async Task<(Team? Team, Match? Match, Result<T>? Error)> LoadAsync<T>(string userId, int teamId, int matchId, DemoSummaryDto demo)
+    private async Task<(Team? Team, Result<T>? Error)> LoadTeamAsync<T>(string userId, int teamId)
     {
         var team = await _teamRepository.GetByIdAsync(teamId);
         if (team == null)
-            return (null, null, Result<T>.NotFound("Team was not found."));
+            return (null, Result<T>.NotFound("Team was not found."));
         if (team.Members.FirstOrDefault(m => m.UserId == userId) is not { CanManageTeam: true })
-            return (null, null, Result<T>.Forbidden(ImportForbiddenMessage));
-
+            return (null, Result<T>.Forbidden(ImportForbiddenMessage));
         if (_switch.IsPaused)
-            return (null, null, Result<T>.Failure(PausedMessage));
+            return (null, Result<T>.Failure(PausedMessage));
+        return (team, null);
+    }
+
+    private async Task<(Team? Team, Match? Match, Result<T>? Error)> LoadAsync<T>(string userId, int teamId, int matchId)
+    {
+        var (team, error) = await LoadTeamAsync<T>(userId, teamId);
+        if (error != null)
+            return (null, null, error);
 
         var match = await _matchRepository.GetForEditAsync(teamId, matchId);
         if (match == null)

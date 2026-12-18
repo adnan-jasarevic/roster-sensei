@@ -4,7 +4,7 @@ import api from '../services/api';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { formatDate, formatTime } from '../lib/format';
 import { type MatchResponse, type Team, type TeamDashboardData, canManageTeam } from '../types';
-import MatchModal from '../components/match-modal';
+import AddMatchModal from '../components/add-match-modal';
 import CreateTeamModal from '../components/create-team-modal';
 import { OutcomeBadge } from '../components/domain-badges';
 import { useLayoutContext } from '../components/layout-context';
@@ -59,6 +59,7 @@ function DashboardContent({ team, onCreateTeam }: { team: Team; onCreateTeam: ()
         [team.id],
     );
     const { data, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load team statistics.');
+    const toast = useToast();
     const [isAddMatchOpen, setIsAddMatchOpen] = useState(false);
     const canManageMatches = canManageTeam(team);
 
@@ -134,11 +135,12 @@ function DashboardContent({ team, onCreateTeam }: { team: Team; onCreateTeam: ()
             )}
 
             {isAddMatchOpen && (
-                <MatchModal
-                    teamId={team.id}
+                <AddMatchModal
+                    team={team}
                     onClose={() => setIsAddMatchOpen(false)}
-                    onSaved={() => {
+                    onSaved={message => {
                         setIsAddMatchOpen(false);
+                        toast.success(message);
                         reload();
                     }}
                     onStale={reload}

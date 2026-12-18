@@ -70,6 +70,28 @@ public class DemoImportApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_match_is_previewed_and_added_from_a_demo()
+    {
+        var (client, teamId, _) = await MatchAsync();
+        var me = (await client.GetFromJsonAsync<List<TeamMemberDto>>($"/api/Teams/{teamId}/members"))!.Single().Id;
+
+        var preview = await client.PostAsJsonAsync($"/api/DemoImport/{teamId}/preview", new PreviewDemoImportDto { Demo = Demo() });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+
+        var dto = new AddMatchFromDemosDto
+        {
+            OpponentName = "Rivals", ScheduledDate = DateTime.UtcNow, BestOf = 1,
+            Maps = { new DemoMapDto { Demo = Demo(), OurSide = 0, Players = new() { new DemoPlayerLinkDto { SteamId = "76561198212412773", UserId = me } } } }
+        };
+        var added = await client.PostAsJsonAsync($"/api/DemoImport/{teamId}", dto);
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Assert.Equal("17 - 7", (await added.Content.ReadFromJsonAsync<MatchDto>())!.FinalScore);
+
+        dto.OpponentName = "";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/api/DemoImport/{teamId}", dto)).StatusCode);
+    }
+
+    [Fact]
     public async Task Signed_out_requests_answer_401()
     {
         var response = await _api.CreateClient().GetAsync("/api/DemoImport/status?parserVersion=x");

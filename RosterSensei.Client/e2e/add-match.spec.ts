@@ -1,19 +1,17 @@
-import { test, expect, chooseOption } from './support/fixtures';
+import { test, expect, addMatchByHand } from './support/fixtures';
 
-test.describe('Add Match', () => {
+test.describe('Add Match by hand', () => {
     test('sends a finished Bo3 with map and half scores in play order', async ({ page, api }) => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        const dialog = await addMatchByHand(page, 'result');
 
         await dialog.getByRole('radio', { name: 'Scrim' }).check({ force: true });
-        await dialog.getByLabel('Opponent').fill('  Kyoto Kitsune ');
+        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('  Kyoto Kitsune ');
         await dialog.getByLabel('Tournament').fill('Local LAN Cup');
         // The test browser runs in Europe/Sarajevo (UTC+1 in November).
         await dialog.getByLabel('Date and time').fill('2026-11-20T19:00');
-        await chooseOption(page, dialog.getByLabel('Status'), 'Finished');
         await dialog.getByRole('radio', { name: 'Bo3' }).check({ force: true });
 
         // Picked out of alphabetical order: the request must keep the play order.
@@ -64,8 +62,7 @@ test.describe('Add Match', () => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        const dialog = await addMatchByHand(page, 'upcoming');
         await dialog.getByLabel('Opponent').fill('Sapporo Snow');
         await dialog.getByLabel('Date and time').fill('2026-12-01T20:30');
         await dialog.getByRole('button', { name: 'Dust2' }).click();
@@ -84,12 +81,21 @@ test.describe('Add Match', () => {
         });
     });
 
+    test('Back returns to the demo step', async ({ page, api }) => {
+        await api.install(page);
+        await page.goto('/matches');
+
+        const dialog = await addMatchByHand(page, 'upcoming');
+        await dialog.getByRole('button', { name: 'Back' }).click();
+
+        await expect(page.getByRole('dialog', { name: 'Add match' }).getByRole('button', { name: 'Choose demo file' })).toBeFocused();
+    });
+
     test('explains missing fields on the fields themselves and sends nothing', async ({ page, api }) => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        const dialog = await addMatchByHand(page, 'upcoming');
         await dialog.getByRole('button', { name: 'Add match' }).click();
 
         await expect(dialog.getByText("Enter the opponent's name.")).toBeVisible();
@@ -103,8 +109,7 @@ test.describe('Add Match', () => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        const dialog = await addMatchByHand(page, 'upcoming');
         await dialog.getByLabel('Opponent').fill('Kobe Kaiju');
         await dialog.getByLabel('Date and time').fill('2026-12-01T20:30');
         await dialog.getByRole('button', { name: 'Add match' }).click();

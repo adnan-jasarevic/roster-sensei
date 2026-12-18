@@ -27,6 +27,14 @@ export async function chooseOption(page: Page, control: Locator, optionText: str
     }
 }
 
+/** Opens Add match and goes past the demo step, to type the match in by hand. */
+export async function addMatchByHand(page: Page, what: 'result' | 'upcoming') {
+    await page.getByRole('button', { name: 'Add match' }).first().click();
+    const start = page.getByRole('dialog', { name: 'Add match' });
+    await start.getByRole('button', { name: what === 'result' ? /^Enter the result by hand/ : /^Schedule an upcoming match/ }).click();
+    return page.getByRole('dialog', { name: what === 'result' ? 'Add a result by hand' : 'Schedule a match' });
+}
+
 /** The element that has focus, for checking where focus went. */
 export const focused = (page: Page) => page.locator('*:focus');
 

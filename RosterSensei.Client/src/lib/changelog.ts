@@ -21,21 +21,41 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [
-    {
-        title: 'New',
-        items: [
-            'Import a calendar once, for when you move over from Google Calendar or another calendar: from a Google export, an .ics file or a calendar link, past and future events included.',
-            'Keep a calendar in sync, like your Pracc.com scrims or a Google Calendar: new, moved and cancelled events follow on their own, under the event type you pick.',
-            'Linked calendars can also add each upcoming scrim to the Matches page, ready for results and demos.',
-            'Statistics: round win rate after getting the first kill (5v4) and after losing a player first (4v5), for both sides, T and CT, and per map.',
-            'Statistics: opening kills, first deaths and opening success for each player.',
-            'Demo import shows the 5v4 and 4v5 rounds of the demo before saving. Demos imported earlier count once they are imported again.',
-        ],
-    },
-];
+export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '0.10.0',
+        date: '2026-12-18',
+        summary: 'Add a match straight from its demo, keep your calendar in sync with Pracc.com or Google Calendar, and see how your team does in 5v4 and 4v5 rounds.',
+        groups: [
+            {
+                title: 'Matches and demos',
+                items: [
+                    'Add match and Add result now start with the demo: it fills in the score, map, players and stats, and you only check that it looks right.',
+                    'A Bo2, Bo3 or Bo5 takes all its demos in one go.',
+                    'Is a match still waiting for its result? Pick it while adding the demo, so it isn\'t added twice.',
+                    'No demo at hand? Enter the result yourself and import the demo later from the match\'s details.',
+                ],
+            },
+            {
+                title: 'Calendar',
+                items: [
+                    'Keep a calendar in sync, like your Pracc.com scrims or a Google Calendar: new, moved and cancelled events follow on their own, under the event type you pick.',
+                    'Linked calendars can also add each upcoming scrim to the Matches page, ready for results and demos.',
+                    'Import a calendar once, for when you move over from Google Calendar or another calendar: from a Google export, an .ics file or a calendar link, past and future events included.',
+                ],
+            },
+            {
+                title: 'Statistics',
+                items: [
+                    'Round win rate after getting the first kill (5v4) and after losing a player first (4v5), for both sides, T and CT, and per map.',
+                    'Opening kills, first deaths and opening success for each player.',
+                    'These come from demos. Demos imported before this update count once they are imported again.',
+                ],
+            },
+        ],
+    },
     {
         version: '0.9.0',
         date: '2026-12-17',

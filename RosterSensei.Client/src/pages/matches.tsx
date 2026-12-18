@@ -6,6 +6,7 @@ import { cx } from '../lib/cx';
 import { formatDateTime } from '../lib/format';
 import { formatPlayerRating } from '../lib/player-ratings';
 import { type LineupEntry, type Match, type Team, canManageTeam, hasResult, isUpcoming, needsResult } from '../types';
+import AddMatchModal from '../components/add-match-modal';
 import MatchModal from '../components/match-modal';
 import LineupModal from '../components/lineup-modal';
 import MatchDetailsModal from '../components/match-details-modal';
@@ -23,10 +24,12 @@ type Filter = 'all' | 'upcoming' | 'needsResult' | 'results';
 type Dialog =
     | { kind: 'none' }
     | { kind: 'addMatch' }
-    /** recordResult: opened from "Add result", with the status already set to Finished. */
-    | { kind: 'editMatch'; matchId: number; recordResult: boolean }
+    /** "Add result" on a match whose time has passed. */
+    | { kind: 'addResult'; matchId: number }
+    | { kind: 'editMatch'; matchId: number }
     | { kind: 'lineup'; matchId: number }
-    | { kind: 'details'; matchId: number }
+    /** saved: the match as it was just saved, shown until the reloaded list has it. */
+    | { kind: 'details'; matchId: number; saved?: Match }
     | { kind: 'importDemo'; matchId: number };
 
 const NO_DIALOG: Dialog = { kind: 'none' };
@@ -71,13 +74,22 @@ function MatchesContent({ team }: { team: Team }) {
     // Looked up in the loaded list, so a dialog closes by itself if its match is gone after a reload.
     const lineupMatch = dialog.kind === 'lineup' ? matches?.find(m => m.id === dialog.matchId) : undefined;
     const editedMatch = dialog.kind === 'editMatch' ? matches?.find(m => m.id === dialog.matchId) : undefined;
-    const detailsMatch = dialog.kind === 'details' ? matches?.find(m => m.id === dialog.matchId) : undefined;
+    const resultMatch = dialog.kind === 'addResult' ? matches?.find(m => m.id === dialog.matchId) : undefined;
+    const listedDetails = dialog.kind === 'details' ? matches?.find(m => m.id === dialog.matchId) : undefined;
+    const savedDetails = dialog.kind === 'details' ? dialog.saved : undefined;
+    const detailsMatch = savedDetails && (listedDetails?.version ?? -1) < savedDetails.version ? savedDetails : listedDetails;
     const demoMatch = dialog.kind === 'importDemo' ? matches?.find(m => m.id === dialog.matchId) : undefined;
 
     const handleSaved = (message: string) => {
         closeDialog();
         toast.success(message);
         reload();
+    };
+
+    // After a demo import, the match's details show the saved scoreboard.
+    const handleAdded = (message: string, imported?: Match) => {
+        handleSaved(message);
+        if (imported) setDialog({ kind: 'details', matchId: imported.id, saved: imported });
     };
 
     // The API returns matches newest first.
@@ -123,7 +135,8 @@ function MatchesContent({ team }: { team: Team }) {
                                 now={now}
                                 onShowDetails={() => setDialog({ kind: 'details', matchId: match.id })}
                                 actions={canManageMatches ? {
-                                    edit: recordResult => setDialog({ kind: 'editMatch', matchId: match.id, recordResult }),
+                                    addResult: () => setDialog({ kind: 'addResult', matchId: match.id }),
+                                    edit: () => setDialog({ kind: 'editMatch', matchId: match.id }),
                                     editLineup: () => setDialog({ kind: 'lineup', matchId: match.id }),
                                 } : undefined}
                             />
@@ -132,15 +145,16 @@ function MatchesContent({ team }: { team: Team }) {
                 )}
             </Card>
 
-            {dialog.kind === 'addMatch' && <MatchModal teamId={team.id} onClose={closeDialog} onSaved={handleSaved} onStale={reload} />}
+            {dialog.kind === 'addMatch' && <AddMatchModal team={team} onClose={closeDialog} onSaved={handleAdded} onStale={reload} />}
+
+            {resultMatch && <AddMatchModal key={resultMatch.id} team={team} match={resultMatch} onClose={closeDialog} onSaved={handleAdded} onStale={reload} />}
 
             {/* Keyed by match, so the form starts from that match every time it opens. */}
-            {editedMatch && dialog.kind === 'editMatch' && (
+            {editedMatch && (
                 <MatchModal
                     key={editedMatch.id}
                     teamId={team.id}
                     match={editedMatch}
-                    recordResult={dialog.recordResult}
                     onClose={closeDialog}
                     onSaved={handleSaved}
                     onStale={reload}
@@ -160,11 +174,11 @@ function MatchesContent({ team }: { team: Team }) {
             {demoMatch && (
                 <DemoImportModal
                     key={demoMatch.id}
-                    teamId={team.id}
+                    team={team}
                     match={demoMatch}
                     onClose={() => setDialog({ kind: 'details', matchId: demoMatch.id })}
-                    onSaved={() => {
-                        setDialog({ kind: 'details', matchId: demoMatch.id });
+                    onSaved={saved => {
+                        setDialog({ kind: 'details', matchId: demoMatch.id, saved });
                         toast.success(`Demo stats saved for the match vs ${demoMatch.opponentName}.`);
                         reload();
                     }}
@@ -192,8 +206,8 @@ function MatchesContent({ team }: { team: Team }) {
 }
 
 interface MatchRowActions {
-    /** Opens the match form; with recordResult, as "Add result". */
-    edit: (recordResult: boolean) => void;
+    addResult: () => void;
+    edit: () => void;
     editLineup: () => void;
 }
 
@@ -251,7 +265,7 @@ function MatchRow({ match, now, onShowDetails, actions }: MatchRowProps) {
                                 <Button
                                     size="sm"
                                     variant="secondary"
-                                    onClick={() => actions.edit(true)}
+                                    onClick={actions.addResult}
                                     leftIcon={<ClipboardCheck className="size-4" aria-hidden="true" />}
                                     aria-label={`Add result for the match vs ${match.opponentName}`}
                                 >
@@ -261,7 +275,7 @@ function MatchRow({ match, now, onShowDetails, actions }: MatchRowProps) {
                             <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => actions.edit(false)}
+                                onClick={actions.edit}
                                 leftIcon={<Pencil className="size-4" aria-hidden="true" />}
                                 aria-label={`Edit the match vs ${match.opponentName}`}
                             >

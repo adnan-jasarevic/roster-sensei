@@ -6,7 +6,7 @@ namespace RosterSensei.Application.Validators;
 
 public class CreateMatchDtoValidator : AbstractValidator<CreateMatchDto>
 {
-    private static readonly int[] AllowedBestOf = { 1, 2, 3, 5 };
+    internal static readonly int[] AllowedBestOf = { 1, 2, 3, 5 };
 
     public CreateMatchDtoValidator()
     {

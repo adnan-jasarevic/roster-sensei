@@ -22,6 +22,16 @@ public class DemoImportController : ApiControllerBase
     public IActionResult GetStatus()
         => ToActionResult(_demoImportService.GetStatus());
 
+    // POST: /api/DemoImport/{teamId}/preview: a demo for a match that isn't saved yet
+    [HttpPost("{teamId}/preview")]
+    public async Task<IActionResult> PreviewNew(int teamId, [FromBody] PreviewDemoImportDto dto)
+        => ToActionResult(await _demoImportService.PreviewNewAsync(UserId, teamId, dto));
+
+    // POST: /api/DemoImport/{teamId}: adds a match with its demos, or fills one waiting for its result
+    [HttpPost("{teamId}")]
+    public async Task<IActionResult> AddFromDemos(int teamId, [FromBody] AddMatchFromDemosDto dto)
+        => ToActionResult(await _demoImportService.AddFromDemosAsync(UserId, teamId, dto));
+
     // POST: /api/DemoImport/{teamId}/{matchId}/preview
     [HttpPost("{teamId}/{matchId}/preview")]
     public async Task<IActionResult> Preview(int teamId, int matchId, [FromBody] PreviewDemoImportDto dto)

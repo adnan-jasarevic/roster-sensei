@@ -74,7 +74,8 @@ rules as adding a match (`UpdateMatchDtoValidator` includes `CreateMatchDtoValid
 
 | Transition | How | What changes |
 |---|---|---|
-| Scheduled → Finished | "Add result" on a "Needs result" row, or Edit | Scores, maps, played date; who played and their ratings |
+| Scheduled → Finished | "Add result" on a "Needs result" row (from a demo or by hand), a demo picked in Add match, or Edit | Scores, maps, played date; who played and their ratings |
+| New → Finished | Add match, from demos or by hand | Everything at once. From demos, `DemoImportService.AddFromDemosAsync` saves the match and every map in one write, so a problem with one demo saves nothing |
 | Finished → Finished | Edit | Corrections to anything |
 | Finished → Scheduled or Cancelled | Edit | Score and outcome gone (null in the API), played date cleared, ratings and player stats (K, D, A, ADR, HS%) dropped; the lineup stays |
 | Scheduled ↔ Cancelled | Edit | Status only |
@@ -300,6 +301,8 @@ content with `key={team.id}`, so switching teams starts every machine on the pag
 | Remind players (`RemindPlayers` in `availability.tsx`) | loading, can remind, nothing to remind (everyone filled in), waiting until `nextAllowedAt`, sending (a `useAction`), failed |
 | Login page | idle, opening Steam, finishing the sign-in (back from Steam), failed |
 | Join page (`join.tsx`) | loading, failed or link not valid, already on the team, can join, joining, joined (goes to the roster) |
-| Add match form | The status picks the fields: Finished shows a series score, or map scores once maps are picked. Best-of caps the maps. |
+| Add match and Add result (`add-match-modal.tsx`) | start (choose a demo, or by hand) → reading → check (look at it, or fixing) → saving, saved or failed. Another map's demo goes back to reading and returns to the check. By hand opens the match form, and Back returns to start. |
+| Reading a demo (`useDemoFile`) | idle, reading (with progress), failed. Cancelling or closing the dialog stops the worker. |
+| Match form (`match-modal.tsx`) | A new match is either upcoming or played, picked in the step before. On an edit the status picks the fields: Finished shows a series score, or map scores once maps are picked. Best-of caps the maps. |
 | Toast (`ui/toast.tsx`) | counting down, paused while hovered or focused; errors never count down |
 | Modal (`ui/modal.tsx`) | closed, open, busy (every way of closing is blocked) |

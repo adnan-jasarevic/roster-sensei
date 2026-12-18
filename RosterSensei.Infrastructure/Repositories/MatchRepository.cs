@@ -24,6 +24,20 @@ public class MatchRepository : IMatchRepository
         return match;
     }
 
+    public async Task<bool> TryAddAsync(Match match)
+    {
+        try
+        {
+            await AddAsync(match);
+            return true;
+        }
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
+        {
+            _context.ChangeTracker.Clear();
+            return false;
+        }
+    }
+
     public Task<int> CountAsync(int teamId) =>
         _context.Matches.CountAsync(m => m.TeamId == teamId);
 

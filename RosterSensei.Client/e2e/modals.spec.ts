@@ -1,4 +1,4 @@
-import { test, expect } from './support/fixtures';
+import { test, expect, addMatchByHand } from './support/fixtures';
 
 test.describe('modal focus', () => {
     test('the invite dialog starts on its main button, keeps focus inside and returns it to the opener', async ({ page, api }) => {
@@ -60,8 +60,7 @@ test.describe('modal focus', () => {
         await api.install(page);
         await page.goto('/matches');
 
-        await page.getByRole('button', { name: 'Add match' }).first().click();
-        const dialog = page.getByRole('dialog', { name: 'Add match' });
+        const dialog = await addMatchByHand(page, 'upcoming');
         await dialog.getByLabel('Opponent').fill('Kyoto Kitsune');
         await dialog.getByLabel('Date and time').fill('2026-11-20T19:00');
         await dialog.getByRole('button', { name: 'Add match' }).click();
@@ -74,13 +73,16 @@ test.describe('modal focus', () => {
         expect(api.requestsTo('POST', /^\/Matches\/1$/)).toHaveLength(1);
     });
 
-    test('the Add Match dialog starts on the opponent field', async ({ page, api }) => {
+    test('the Add Match dialog starts on the demo, and the form on the opponent field', async ({ page, api }) => {
         await api.install(page);
         await page.goto('/dashboard');
 
         await page.getByRole('button', { name: 'Add match' }).click();
 
-        await expect(page.getByRole('dialog', { name: 'Add match' }).getByLabel('Opponent')).toBeFocused();
+        await expect(page.getByRole('button', { name: 'Choose demo file' })).toBeFocused();
+
+        await page.getByRole('button', { name: /^Schedule an upcoming match/ }).click();
+        await expect(page.getByRole('dialog', { name: 'Schedule a match' }).getByLabel('Opponent')).toBeFocused();
     });
 
     test('a confirmation starts on Cancel, so a stray Enter does nothing', async ({ page, api }) => {

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { format } from 'date-fns';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { MAP_POOL } from '../constants/maps';
 import { formatPlayerRating, parsePlayerRating, ratingsAreValid } from '../lib/player-ratings';
+import { BEST_OF_OPTIONS, MATCH_TYPE_OPTIONS, toLocalInput } from '../lib/match-form';
 import { statsOf } from '../lib/match-stats';
 import {
     MatchKind,
@@ -26,19 +26,16 @@ interface MatchModalProps {
     match?: Match;
     /** Opens the edit with the status set to Finished: the "Add result" action. */
     recordResult?: boolean;
+    /** What a new match is: one to play, or one that was played. Only an edit can change the status. */
+    newStatus?: typeof MatchStatus.Scheduled | typeof MatchStatus.Finished;
+    /** Returns to the step before this one, in place of Cancel. */
+    onBack?: () => void;
     onClose: () => void;
     /** Saved: closes the dialog. The message is for a toast. */
     onSaved: (message: string) => void;
     /** The list behind the dialog is out of date: the match was removed or changed by someone else. */
     onStale: () => void;
 }
-
-const TYPE_OPTIONS = [
-    { value: MatchKind.Official, label: 'Official' },
-    { value: MatchKind.Scrim, label: 'Scrim' },
-];
-
-const BEST_OF_OPTIONS = [1, 2, 3, 5].map(value => ({ value, label: `Bo${value}` }));
 
 // Score inputs are kept as text so a field can be left empty (map not played, halves not tracked).
 type ScoreField = 'ourScore' | 'opponentScore' | 'ourFirstHalf' | 'opponentFirstHalf' | 'ourSecondHalf' | 'opponentSecondHalf';
@@ -55,9 +52,6 @@ const EMPTY_MAP_SCORE: MapScoreInput = {
 
 const toNumber = (value: string) => (value.trim() === '' ? undefined : Math.max(0, Number(value)));
 const toText = (value: number | null | undefined) => (value == null ? '' : String(value));
-
-/** "2026-11-20T19:00" in the user's time zone, the format a datetime-local input takes. */
-const toLocalInput = (iso: string) => format(new Date(iso), "yyyy-MM-dd'T'HH:mm");
 
 /** The series score of a finished match, read from "13 - 9". */
 const seriesScore = (match: Match) => {
@@ -89,13 +83,13 @@ function mergeLineup(match: Match, picks: PlayerPick[]): LineupPlayer[] {
     return [...played, ...substitutes];
 }
 
-export default function MatchModal({ teamId, match, recordResult = false, onClose, onSaved, onStale }: MatchModalProps) {
+export default function MatchModal({ teamId, match, recordResult = false, newStatus = MatchStatus.Scheduled, onBack, onClose, onSaved, onStale }: MatchModalProps) {
     const isEdit = match !== undefined;
     const [opponentName, setOpponentName] = useState(match?.opponentName ?? '');
     const [tournament, setTournament] = useState(match?.tournament ?? '');
     const [scheduledDate, setScheduledDate] = useState(match ? toLocalInput(match.scheduledDate) : '');
     const [status, setStatus] = useState<MatchStatusValue>(
-        recordResult ? MatchStatus.Finished : match ? MatchStatus[match.status] : MatchStatus.Scheduled,
+        recordResult ? MatchStatus.Finished : match ? MatchStatus[match.status] : newStatus,
     );
     const [type, setType] = useState<MatchKindValue>(match ? MatchKind[match.type] : MatchKind.Official);
     const [ourScore, setOurScore] = useState(match && hasResult(match) ? seriesScore(match).ours : 0);
@@ -223,7 +217,7 @@ export default function MatchModal({ teamId, match, recordResult = false, onClos
         if (result.httpStatus === 404 || result.httpStatus === 409) onStale();
     };
 
-    const title = !isEdit ? 'Add match' : recordResult ? `Add result vs ${match.opponentName}` : `Edit match vs ${match.opponentName}`;
+    const title = !isEdit ? (isFinished ? 'Add a result by hand' : 'Schedule a match') : recordResult ? `Add result vs ${match.opponentName}` : `Edit match vs ${match.opponentName}`;
     const submitLabel = !isEdit ? 'Add match' : recordResult ? 'Save result' : 'Save changes';
 
     return (
@@ -235,7 +229,7 @@ export default function MatchModal({ teamId, match, recordResult = false, onClos
             closeOnBackdrop={false}
             footer={
                 <>
-                    <Button variant="ghost" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
+                    <Button variant="ghost" onClick={onBack ?? onClose} disabled={isSubmitting}>{onBack ? 'Back' : 'Cancel'}</Button>
                     <Button type="submit" form="match-form" loading={isSubmitting} loadingText="Saving...">{submitLabel}</Button>
                 </>
             }
@@ -243,7 +237,7 @@ export default function MatchModal({ teamId, match, recordResult = false, onClos
             <form id="match-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
                 {save.error && <Alert tone="danger">{save.error}</Alert>}
 
-                <SegmentedControl label="Type" value={type} options={TYPE_OPTIONS} onChange={setType} />
+                <SegmentedControl label="Type" value={type} options={MATCH_TYPE_OPTIONS} onChange={setType} />
 
                 <Field label="Opponent" required error={showFieldErrors && !opponentName.trim() ? 'Enter the opponent\'s name.' : undefined}>
                     <Input value={opponentName} onChange={(e) => setOpponentName(e.target.value)} placeholder="e.g. Tokyo Ronin" maxLength={100} autoComplete="off" data-autofocus />
@@ -257,17 +251,19 @@ export default function MatchModal({ teamId, match, recordResult = false, onClos
                     <Field label="Date and time" required error={showFieldErrors && !scheduledDate ? 'Pick a date and time.' : undefined}>
                         <Input type="datetime-local" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} />
                     </Field>
-                    <Field label="Status">
-                        <Select<MatchStatusValue>
-                            value={status}
-                            onChange={setStatus}
-                            options={[
-                                { value: MatchStatus.Scheduled, label: 'Scheduled' },
-                                { value: MatchStatus.Finished, label: 'Finished' },
-                                { value: MatchStatus.Cancelled, label: 'Cancelled' },
-                            ]}
-                        />
-                    </Field>
+                    {isEdit && (
+                        <Field label="Status">
+                            <Select<MatchStatusValue>
+                                value={status}
+                                onChange={setStatus}
+                                options={[
+                                    { value: MatchStatus.Scheduled, label: 'Scheduled' },
+                                    { value: MatchStatus.Finished, label: 'Finished' },
+                                    { value: MatchStatus.Cancelled, label: 'Cancelled' },
+                                ]}
+                            />
+                        </Field>
+                    )}
                 </div>
 
                 {isFinished && !hasMapScores && (

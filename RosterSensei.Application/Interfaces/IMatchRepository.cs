@@ -21,6 +21,9 @@ public interface IMatchRepository
 {
     Task<Match> AddAsync(Match match);
 
+    // False when the database refuses the match, e.g. because one of its demos was just imported elsewhere.
+    Task<bool> TryAddAsync(Match match);
+
     Task<int> CountAsync(int teamId);
 
     // The match with its maps and lineup, tracked for an edit. Null when the team has no such match.
