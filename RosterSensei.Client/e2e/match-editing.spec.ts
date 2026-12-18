@@ -222,4 +222,24 @@ test.describe('Matches that are easy to get wrong', () => {
         await dialog.getByRole('button', { name: 'Save result' }).click();
         await expect(dialog).toBeHidden();
     });
+
+    test('a player who left the team is listed with the others, with their stats kept', async ({ page, api }) => {
+        withMatches(api);
+        api.teams[0].matches.find(m => m.id === 6)!.lineup = [
+            { userId: 'kenji', username: 'kenji', role: null, played: true, rating: 1.1 },
+            { userId: 'gone', username: 'ghost', role: 'Entry', played: true, rating: 1.2, kills: 20 },
+        ];
+        await api.install(page);
+        await page.goto('/matches');
+
+        await page.getByRole('button', { name: 'Edit the match vs Osaka Oni' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit match vs Osaka Oni' });
+        await expect(dialog.getByRole('checkbox', { name: 'ghost played (left the team)' })).toBeChecked();
+        await expect(dialog.getByLabel('Rating of ghost')).toHaveValue('1.20');
+        await dialog.getByRole('button', { name: 'Save changes' }).click();
+        await expect(dialog).toBeHidden();
+        expect(api.requestsTo('PUT', /^\/Matches\/1\/6$/)[0].body).toMatchObject({
+            lineup: [{ userId: 'kenji' }, { userId: 'gone', role: 'Entry', played: true, rating: 1.2, kills: 20 }],
+        });
+    });
 });

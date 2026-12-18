@@ -484,6 +484,81 @@ public class DemoImportTests : IDisposable
         Assert.Equal("Analyst Ana", Assert.Single(result.Data!.Coaches).DisplayName);
     }
 
+    private static UpdateMatchDto Edit(MatchDto match, params MatchMapDto[] maps) => new()
+    {
+        OpponentName = match.OpponentName, ScheduledDate = match.ScheduledDate, Status = MatchStatus.Finished, Type = MatchKind.Scrim,
+        BestOf = 3, Maps = maps.ToList(), Version = match.Version
+    };
+
+    // Which map each demo of the match is on, by the demo's fingerprint.
+    private Dictionary<string, int> DemoPlaces(int matchId)
+    {
+        using var context = _db.CreateContext();
+        return context.MatchDemoImports.Where(i => i.MatchId == matchId).ToDictionary(i => i.Fingerprint, i => i.MapOrder);
+    }
+
+    [Fact]
+    public async Task Reordering_maps_in_an_edit_moves_their_demos_along()
+    {
+        var matchId = AddMatch(bestOf: 3, maps: ["Mirage", "Nuke", "Inferno"]);
+        var nuke = Scrim(new string('b', 64));
+        nuke.MapName = "de_nuke";
+        await Import(matchId);
+        var imported = await Import(matchId, nuke, mapOrder: 2);
+
+        // The two maps with a demo trade places.
+        var edit = await _db.MatchService().UpdateMatchAsync(_owner, _teamId, matchId, Edit(imported,
+            new MatchMapDto { MapName = "Nuke", OurScore = 17, OpponentScore = 7 }, new MatchMapDto { MapName = "Mirage", OurScore = 17, OpponentScore = 7 }, new MatchMapDto { MapName = "Inferno" }));
+
+        Assert.True(edit.Success, edit.ErrorMessage);
+        Assert.Equal([1, 2], edit.Data!.ImportedMapOrders);
+        Assert.Equal(new() { [Fingerprint] = 2, [nuke.Fingerprint] = 1 }, DemoPlaces(matchId));
+        using (var context = _db.CreateContext())
+            Assert.Equal(imported.Version + 1, context.Matches.Single(m => m.Id == matchId).Version);
+
+        // Nuke goes, and Mirage takes its place.
+        edit = await _db.MatchService().UpdateMatchAsync(_owner, _teamId, matchId, Edit(edit.Data,
+            new MatchMapDto { MapName = "Mirage", OurScore = 17, OpponentScore = 7 }, new MatchMapDto { MapName = "Inferno" }));
+
+        Assert.True(edit.Success, edit.ErrorMessage);
+        Assert.Equal(new() { [Fingerprint] = 1 }, DemoPlaces(matchId));
+    }
+
+    [Fact]
+    public async Task Demos_of_a_map_played_twice_stay_with_their_own_score()
+    {
+        var matchId = AddMatch(bestOf: 3, maps: ["Mirage", "Mirage"]);
+        var second = Scrim(new string('b', 64));
+        second.Sides[0].Score = 6;
+        second.Sides[0].SecondHalf = 2;
+        second.Sides[1].Score = 18;
+        second.Sides[1].SecondHalf = 10;
+        await Import(matchId);
+        var imported = await Import(matchId, second, mapOrder: 2);
+
+        var edit = await _db.MatchService().UpdateMatchAsync(_owner, _teamId, matchId, Edit(imported,
+            new MatchMapDto { MapName = "Mirage", OurScore = 18, OpponentScore = 6 }, new MatchMapDto { MapName = "Mirage", OurScore = 17, OpponentScore = 7 }));
+
+        Assert.True(edit.Success, edit.ErrorMessage);
+        Assert.Equal(new() { [Fingerprint] = 2, [second.Fingerprint] = 1 }, DemoPlaces(matchId));
+    }
+
+    [Fact]
+    public async Task A_refused_edit_leaves_the_demos_where_they_were()
+    {
+        var matchId = AddMatch(bestOf: 3, maps: ["Mirage", "Nuke"]);
+        var imported = await Import(matchId);
+        using var context = _db.CreateContext();
+        var repository = new MatchRepository(context);
+        var match = (await repository.GetForEditAsync(_teamId, matchId))!;
+        match.DemoImports.Single().MapOrder = 2;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.False(await repository.UpdateAsync(match, imported.Version - 1));
+
+        Assert.Equal(new() { [Fingerprint] = 1 }, DemoPlaces(matchId));
+    }
+
     [Fact]
     public async Task Removing_an_imported_map_in_an_edit_drops_its_demo()
     {

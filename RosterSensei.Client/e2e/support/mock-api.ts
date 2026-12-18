@@ -528,13 +528,14 @@ export class MockApi {
             const target = t?.matches.find(x => x.id === Number(m![2]));
             if (!t || !target) return { status: 404, json: { message: 'Match was not found.' } };
             const players = (body?.players ?? []) as (Omit<LineupPlayer, 'role'> & { role?: string | null })[];
-            if (players.some(p => !t.members.some(x => x.id === p.userId))) {
+            const nameOf = (id: string) => t.members.find(x => x.id === id)?.username ?? target.lineup.find(x => x.userId === id)?.username;
+            if (players.some(p => !nameOf(p.userId))) {
                 return { status: 400, json: { message: 'Every player in the lineup must be a member of the team.' } };
             }
             const lineup: LineupEntry[] = players
                 .map(p => ({
                     userId: p.userId,
-                    username: t.members.find(x => x.id === p.userId)!.username,
+                    username: nameOf(p.userId)!,
                     role: p.role?.trim() || null,
                     played: p.played,
                     ...savedStats(p),

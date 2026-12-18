@@ -136,6 +136,7 @@ public class MatchService : IMatchService
         match.BestOf = dto.BestOf;
         match.Notes = dto.Notes;
 
+        var mapsBefore = match.Maps.ToList();
         match.Maps.Clear();
         foreach (var map in maps)
             match.Maps.Add(map);
@@ -159,12 +160,16 @@ public class MatchService : IMatchService
             foreach (var player in match.Participations)
                 player.ClearStats();
 
-        // A demo's stats belong to one map: they go when that map is removed or renamed, or the match
-        // is no longer finished. The lineup totals stay as sent.
+        // A demo's stats belong to one map: they move along when the maps are reordered, and go when that map is
+        // removed or renamed, or the match is no longer finished. The lineup totals stay as sent.
+        var places = match.Status == MatchStatus.Finished ? PlaceDemos(match.DemoImports, mapsBefore, maps) : new();
         foreach (var import in match.DemoImports.ToList())
-            if (match.Status != MatchStatus.Finished
-                || !match.Maps.Any(m => m.Order == import.MapOrder && string.Equals(m.MapName, import.MapName, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (places.TryGetValue(import, out var order))
+                import.MapOrder = order;
+            else
                 match.DemoImports.Remove(import);
+        }
 
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
         if (!write.Done)
@@ -292,6 +297,36 @@ public class MatchService : IMatchService
                 .ThenBy(p => p.Username, StringComparer.OrdinalIgnoreCase)
                 .ToList()
         };
+    }
+
+    // The new place of each demo's map. A map played twice is told apart by its score, then by its old place.
+    private static Dictionary<MatchDemoImport, int> PlaceDemos(IEnumerable<MatchDemoImport> imports, List<MatchMap> before, List<MatchMap> after)
+    {
+        var places = new Dictionary<MatchDemoImport, int>();
+        var waiting = imports.OrderBy(i => i.MapOrder).ToList();
+        var free = after.OrderBy(m => m.Order).ToList();
+
+        void Place(Func<MatchDemoImport, MatchMap, bool> fits)
+        {
+            foreach (var import in waiting.ToList())
+            {
+                var map = free.FirstOrDefault(m => string.Equals(m.MapName, import.MapName, StringComparison.OrdinalIgnoreCase) && fits(import, m));
+                if (map == null)
+                    continue;
+                places[import] = map.Order;
+                free.Remove(map);
+                waiting.Remove(import);
+            }
+        }
+
+        bool SameScore(MatchDemoImport import, MatchMap map) =>
+            before.Any(b => b.Order == import.MapOrder && b.OurScore == map.OurScore && b.OpponentScore == map.OpponentScore);
+
+        Place((import, map) => import.MapOrder == map.Order && SameScore(import, map));
+        Place(SameScore);
+        Place((import, map) => import.MapOrder == map.Order);
+        Place((_, _) => true);
+        return places;
     }
 
     public async Task<Result<List<MatchLineupEntryDto>>> SetLineupAsync(string userId, int teamId, int matchId, SetMatchLineupDto dto)

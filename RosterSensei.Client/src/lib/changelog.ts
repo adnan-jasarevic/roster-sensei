@@ -25,6 +25,26 @@ export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: '0.10.2',
+        date: '2026-12-18',
+        summary: 'Old lineups, demo stats and linked calendars now keep up when things change.',
+        groups: [
+            {
+                title: 'Matches and demos',
+                items: [
+                    'Players who left the team stay in the lineups of matches they played, with their stats. You can still take them out yourself.',
+                    'Changing the order of the maps in a match no longer loses their demo stats.',
+                ],
+            },
+            {
+                title: 'Calendar',
+                items: [
+                    'When an event in a linked calendar is renamed, for example from "vs TBD" to the real opponent, its match gets the new name too. An opponent you changed yourself stays as it is.',
+                ],
+            },
+        ],
+    },
+    {
         version: '0.10.1',
         date: '2026-12-18',
         summary: 'Bug fixes for matches, demos, the calendar, availability and statistics.',

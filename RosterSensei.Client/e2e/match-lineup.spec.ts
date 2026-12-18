@@ -119,7 +119,7 @@ test.describe('Match lineup', () => {
         await expect(role).toHaveValue('x'.repeat(30));
     });
 
-    test('a player who left the team is flagged and dropped on save', async ({ page, api }) => {
+    test('a player who left the team stays in the lineup, and can be taken out', async ({ page, api }) => {
         const t = withMatch(api);
         t.matches[0].lineup = [
             { userId: 'kenji', username: 'kenji', role: null, played: true, rating: null },
@@ -130,12 +130,19 @@ test.describe('Match lineup', () => {
 
         await page.getByRole('button', { name: /Edit lineup/ }).click();
         const dialog = page.getByRole('dialog', { name: 'Lineup vs Kyoto Kitsune' });
-        await expect(dialog.getByText('ghost is no longer on the team')).toBeVisible();
-        await expect(dialog.getByText('1 of 10 selected')).toBeVisible();
-
+        await expect(dialog.getByRole('row', { name: /ghost/ })).toContainText('Left the team');
+        await expect(dialog.getByText('2 of 10 selected')).toBeVisible();
         await dialog.getByRole('button', { name: 'Save lineup' }).click();
         await expect(dialog).toBeHidden();
-        expect(api.requestsTo('PUT', /lineup$/)[0].body).toEqual({ players: [{ userId: 'kenji', played: true }] });
+        expect(api.requestsTo('PUT', /lineup$/)[0].body).toEqual({
+            players: [{ userId: 'kenji', played: true }, { userId: 'gone', role: 'Entry', played: true }],
+        });
+
+        await page.getByRole('button', { name: /Edit lineup/ }).click();
+        await dialog.getByRole('checkbox', { name: 'ghost Left the team', exact: true }).uncheck();
+        await dialog.getByRole('button', { name: 'Save lineup' }).click();
+        await expect(dialog).toBeHidden();
+        expect(api.requestsTo('PUT', /lineup$/)[1].body).toEqual({ players: [{ userId: 'kenji', played: true }] });
     });
 
     test('a failed save keeps the dialog open with the error', async ({ page, api }) => {
