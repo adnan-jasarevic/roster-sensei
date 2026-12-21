@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using RosterSensei.Api.Health;
 using RosterSensei.Api.Hosting;
@@ -62,14 +63,27 @@ public class HostingApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Liveness_is_unhealthy_until_the_warm_up_is_done()
+    public async Task Liveness_is_degraded_until_the_warm_up_is_done()
     {
         var state = new StartupWarmUpState(pending: true);
         var check = new StartupWarmUpHealthCheck(state);
 
-        Assert.Equal(HealthStatus.Unhealthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
+        // Degraded, so the health check service doesn't log it as an error (and Sentry doesn't report it).
+        Assert.Equal(HealthStatus.Degraded, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
         state.Finish();
         Assert.Equal(HealthStatus.Healthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
+    }
+
+    [Fact]
+    public async Task The_hosts_check_answers_503_while_warming_up()
+    {
+        using var state = new StartupWarmUpState(pending: true);
+        using var api = new ApiFactory(configureServices: services => services.AddSingleton(state));
+
+        // /health only: a visitor's request to /api/health ends the warm-up (see A_request_from_outside_ends_the_warm_up).
+        var response = await api.CreateClient().GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
     [Fact]

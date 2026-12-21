@@ -26,10 +26,10 @@ public static class HealthEndpoints
 
     public static void MapRosterSenseiHealthChecks(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/health", LivenessOptions())
             .AllowAnonymous()
             .DisableRateLimiting();
-        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/api/health", LivenessOptions())
             .AllowAnonymous()
             .DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteAsync })
@@ -37,7 +37,18 @@ public static class HealthEndpoints
             .DisableRateLimiting();
     }
 
-    private static bool IsStartupCheck(HealthCheckRegistration check) => check.Tags.Contains(StartupWarmUpHealthCheck.Tag);
+    // Still warming up is Degraded (see StartupWarmUpHealthCheck), which must not count as up: the host waits for a 200.
+    private static HealthCheckOptions LivenessOptions() => new()
+    {
+        Predicate = check => check.Tags.Contains(StartupWarmUpHealthCheck.Tag),
+        ResponseWriter = WriteAsync,
+        ResultStatusCodes =
+        {
+            [HealthStatus.Healthy] = StatusCodes.Status200OK,
+            [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+            [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
+        }
+    };
 
     // { "status": "Healthy", "checks": { "database": "Healthy" } }. No exception messages: they could name servers.
     private static Task WriteAsync(HttpContext context, HealthReport report)
