@@ -248,4 +248,24 @@ public class MatchRepository : IMatchRepository
 
         return new OpeningCounts(withRounds, without, rounds, players);
     }
+
+    public async Task<List<MapRoundLog>> GetRoundLogsAsync(int teamId, MatchKind? type, CancellationToken cancellationToken = default)
+    {
+        var imports = _context.MatchDemoImports.Where(i => i.TeamId == teamId && i.Match.Status == MatchStatus.Finished);
+        if (type.HasValue)
+            imports = imports.Where(i => i.Match.Type == type.Value);
+
+        var rounds = await _context.Set<DemoRound>()
+            .Where(r => imports.Contains(r.MatchDemoImport))
+            .Select(r => new { r.MatchDemoImportId, r.MatchDemoImport.MapName, r.Number, r.OurSideCt, r.Won })
+            .ToListAsync(cancellationToken);
+
+        return rounds
+            .GroupBy(r => r.MatchDemoImportId)
+            .OrderBy(g => g.Key)
+            .Select(g => new MapRoundLog(
+                g.First().MapName,
+                g.OrderBy(r => r.Number).Select(r => new LoggedRound(r.Number, r.OurSideCt, r.Won)).ToList()))
+            .ToList();
+    }
 }

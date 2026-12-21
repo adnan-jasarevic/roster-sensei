@@ -39,6 +39,14 @@ export const UNRELEASED: ChangelogGroup[] = [
             'The privacy page now explains what is stored when you sign up with a password.',
         ],
     },
+    {
+        title: 'Statistics',
+        items: [
+            'See how often your team wins the pistol rounds, for each half and on T and CT, from imported demos.',
+            'See how often your team wins the round right after winning a pistol round, and right after losing one.',
+            'See your round win rate in each half, in overtime and on T and CT, for all maps or one map at a time.',
+        ],
+    },
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
