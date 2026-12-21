@@ -6,6 +6,7 @@ import { formatDate, formatTime } from '../lib/format';
 import { type MatchResponse, type Team, type TeamDashboardData, canManageTeam } from '../types';
 import AddMatchModal from '../components/add-match-modal';
 import CreateTeamModal from '../components/create-team-modal';
+import FirstSteps from '../components/first-steps';
 import { OutcomeBadge } from '../components/domain-badges';
 import { useLayoutContext } from '../components/layout-context';
 import PageHeader, { PageContainer } from '../components/page-header';
@@ -97,6 +98,8 @@ function DashboardContent({ team, onCreateTeam }: { team: Team; onCreateTeam: ()
             {data && (
                 <div className="flex flex-col gap-6">
                     {error && <Alert tone="danger">{error}</Alert>}
+
+                    {canManageMatches && <FirstSteps team={team} dashboard={data} onAddMatch={() => setIsAddMatchOpen(true)} />}
 
                     <StatGrid>
                         <StatTile label="Total matches" value={data.totalMatches} icon={<Trophy />} />

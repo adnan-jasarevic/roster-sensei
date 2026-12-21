@@ -34,6 +34,13 @@ export const UNRELEASED: ChangelogGroup[] = [
         ],
     },
     {
+        title: 'Teams',
+        items: [
+            'New teams get a "First steps" list on the dashboard: invite your players, link Steam, and add your first match or event.',
+            'Each step ticks itself off once it is done, and the list goes away when everything is done. You can also hide it yourself.',
+        ],
+    },
+    {
         title: 'Privacy',
         items: [
             'The privacy page now explains what is stored when you sign up with a password.',

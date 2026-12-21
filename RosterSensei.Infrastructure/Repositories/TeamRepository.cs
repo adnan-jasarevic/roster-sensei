@@ -82,6 +82,11 @@ public class TeamRepository : ITeamRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<bool> HasEventsAsync(int teamId, CancellationToken cancellationToken = default)
+    {
+        return await _context.TeamEvents.AnyAsync(e => e.TeamId == teamId, cancellationToken);
+    }
+
     public async Task<List<(TeamMember Member, string Username, string? SteamId, bool SteamVerified, string? SteamPersonaName, string? SteamAvatarUrl)>> GetTeamMembersWithUserDetailsAsync(int teamId, CancellationToken cancellationToken = default)
     {
         var query = from tm in _context.TeamMembers

@@ -195,7 +195,8 @@ public class TeamService : ITeamService
         var dashboard = new TeamDashboardDto
         {
             TotalMembers = totalMembers,
-            TotalMatches = allMatches.Count(m => m.Status == MatchStatus.Finished)
+            TotalMatches = allMatches.Count(m => m.Status == MatchStatus.Finished),
+            HasMatchesOrEvents = allMatches.Count > 0 || await _teamRepository.HasEventsAsync(teamId, cancellationToken)
         };
 
         var finishedMatches = allMatches.Where(m => m.Status == MatchStatus.Finished).ToList();

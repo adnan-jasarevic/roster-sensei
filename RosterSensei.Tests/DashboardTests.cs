@@ -45,6 +45,43 @@ public class DashboardTests : IDisposable
         Assert.Null(dashboard.RecentMatches[1].PlayedDate);
     }
 
+    [Fact]
+    public async Task A_new_team_has_no_matches_or_events()
+    {
+        var dashboard = (await _db.TeamService().GetTeamDashboardAsync(_teamId, _owner)).Data!;
+
+        Assert.False(dashboard.HasMatchesOrEvents);
+    }
+
+    [Fact]
+    public async Task A_scheduled_match_counts_as_having_matches()
+    {
+        await AddMatchAsync("Tokyo Ronin", MatchStatus.Scheduled, DateTime.UtcNow.AddDays(3));
+
+        var dashboard = (await _db.TeamService().GetTeamDashboardAsync(_teamId, _owner)).Data!;
+
+        Assert.True(dashboard.HasMatchesOrEvents);
+        Assert.Equal(0, dashboard.TotalMatches);
+    }
+
+    [Fact]
+    public async Task A_calendar_event_counts_as_having_events()
+    {
+        var start = DateTime.UtcNow.Date.AddDays(2).AddHours(18);
+        var created = await _db.EventService().CreateEventAsync(_owner, _teamId, new SaveTeamEventDto
+        {
+            Title = "Practice",
+            StartTime = start,
+            EndTime = start.AddHours(2),
+            EventTypeId = _db.TypeId(_teamId, EventTypePreset.Pracc)
+        });
+        Assert.True(created.Success, created.ErrorMessage);
+
+        var dashboard = (await _db.TeamService().GetTeamDashboardAsync(_teamId, _owner)).Data!;
+
+        Assert.True(dashboard.HasMatchesOrEvents);
+    }
+
     private async Task AddMatchAsync(string opponent, MatchStatus status, DateTime scheduled, DateTime? played = null)
     {
         var dto = new CreateMatchDto
