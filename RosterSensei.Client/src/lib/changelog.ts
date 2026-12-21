@@ -21,69 +21,75 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [
-    {
-        title: 'Try it without an account',
-        items: [
-            'Curious? Choose "Try it without signing in" on the sign-in page to look around a sample team with players, matches, a calendar, availability and statistics.',
-            'Change anything you like in the sample team. Nothing is saved: it all resets when you reload the page or leave.',
-            'A short tour walks you through the main parts of the app. Take it again any time from the bar at the top.',
-            'A few things need an account, like inviting players, importing demos and linking Steam. Sign up from the same bar to use them.',
-        ],
-    },
-    {
-        title: 'Account',
-        items: [
-            "You can now sign up with a name and password instead of Steam. Adding an email is optional, and it's only used to sign in.",
-            'Sign in with your name or email and password, or with Steam as before.',
-            'Players who signed up with a password can link Steam later on the Account page, so their team sees their Steam name and avatar and demo imports match them automatically.',
-            'Change your password on the Account page. Doing so signs you out on your other devices.',
-            "A forgotten password can't be reset yet, so link Steam as a backup way to sign in.",
-            'After five wrong passwords in a row, the account is locked for 15 minutes to keep out people guessing.',
-        ],
-    },
-    {
-        title: 'Teams',
-        items: [
-            'New teams get a "First steps" list on the dashboard: invite your players, link Steam, and add your first match or event.',
-            'Each step ticks itself off once it is done, and the list goes away when everything is done. You can also hide it yourself.',
-        ],
-    },
-    {
-        title: 'Calendar',
-        items: [
-            "See your team's events and matches in Google Calendar, Apple Calendar or Outlook on your phone. Make your own private calendar link on the Account page and subscribe to it.",
-            "One link covers every team you're in. Leave a team and its events go away from your calendar.",
-            'Calendar apps check for changes on their own schedule, often every few hours, so a new or moved event can take a while to show up.',
-            'If your link gets into the wrong hands, make a new one on the Account page and the old one stops working. You can also turn it off.',
-        ],
-    },
-    {
-        title: 'Privacy',
-        items: [
-            'The privacy page now explains what is stored when you sign up with a password, and what your calendar link shows.',
-        ],
-    },
-    {
-        title: 'Statistics',
-        items: [
-            'See how often your team wins the pistol rounds, for each half and on T and CT, from imported demos.',
-            'See how often your team wins the round right after winning a pistol round, and right after losing one.',
-            'See your round win rate in each half, in overtime and on T and CT, for all maps or one map at a time.',
-        ],
-    },
-    {
-        title: 'Notifications',
-        items: [
-            'The bell now tells you when an event or match is scheduled, moved or cancelled, when a result is added, and when you are put in a lineup.',
-            'Click one to go straight to the match or to that day on the calendar.',
-            'You are never told about your own changes, and changes that come in from a linked calendar stay quiet.',
-            'Choose which notifications you get on the Account page. Everything is on to start with, and availability reminders can be turned off too.',
-        ],
-    },
-];
+export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '0.11.0',
+        date: '2026-12-22',
+        summary: "Try the app without an account, see your team's schedule in your phone's calendar, get more notifications, sign in with a password, and check your pistol round stats.",
+        groups: [
+            {
+                title: 'Try it without an account',
+                items: [
+                    'Curious? Choose "Try it without signing in" on the sign-in page to look around a sample team with players, matches, a calendar, availability and statistics.',
+                    'Change anything you like in the sample team. Nothing is saved: it all resets when you reload the page or leave.',
+                    'A short tour walks you through the main parts of the app. Take it again any time from the bar at the top.',
+                    'A few things need an account, like inviting players, importing demos and linking Steam. Sign up from the same bar to use them.',
+                ],
+            },
+            {
+                title: 'Calendar',
+                items: [
+                    "See your team's events and matches in Google Calendar, Apple Calendar or Outlook on your phone. Make your own private calendar link on the Account page and subscribe to it.",
+                    "One link covers every team you're in. Leave a team and its events go away from your calendar.",
+                    'Calendar apps check for changes on their own schedule, often every few hours, so a new or moved event can take a while to show up.',
+                    'If your link gets into the wrong hands, make a new one on the Account page and the old one stops working. You can also turn it off.',
+                ],
+            },
+            {
+                title: 'Notifications',
+                items: [
+                    'The bell now tells you when an event or match is scheduled, moved or cancelled, when a result is added, and when you are put in a lineup.',
+                    'Click one to go straight to the match or to that day on the calendar.',
+                    'You are never told about your own changes, and changes that come in from a linked calendar stay quiet.',
+                    'Choose which notifications you get on the Account page. Everything is on to start with, and availability reminders can be turned off too.',
+                ],
+            },
+            {
+                title: 'Statistics',
+                items: [
+                    'See how often your team wins the pistol rounds, for each half and on T and CT, from imported demos.',
+                    'See how often your team wins the round right after winning a pistol round, and right after losing one.',
+                    'See your round win rate in each half, in overtime and on T and CT, for all maps or one map at a time.',
+                ],
+            },
+            {
+                title: 'Account',
+                items: [
+                    "You can now sign up with a name and password instead of Steam. Adding an email is optional, and it's only used to sign in.",
+                    'Sign in with your name or email and password, or with Steam as before.',
+                    'Players who signed up with a password can link Steam later on the Account page, so their team sees their Steam name and avatar and demo imports match them automatically.',
+                    'Change your password on the Account page. Doing so signs you out on your other devices.',
+                    "A forgotten password can't be reset yet, so link Steam as a backup way to sign in.",
+                    'After five wrong passwords in a row, the account is locked for 15 minutes to keep out people guessing.',
+                ],
+            },
+            {
+                title: 'Teams',
+                items: [
+                    'New teams get a "First steps" list on the dashboard: invite your players, link Steam, and add your first match or event.',
+                    'Each step ticks itself off once it is done, and the list goes away when everything is done. You can also hide it yourself.',
+                ],
+            },
+            {
+                title: 'Privacy',
+                items: [
+                    'The privacy page now explains what is stored when you sign up with a password, and what your calendar link shows.',
+                ],
+            },
+        ],
+    },
     {
         version: '0.10.3',
         date: '2026-12-21',
