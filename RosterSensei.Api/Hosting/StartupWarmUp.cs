@@ -70,7 +70,9 @@ public sealed class StartupWarmUpHealthCheck : IHealthCheck
     public StartupWarmUpHealthCheck(StartupWarmUpState state) => _state = state;
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
-        => Task.FromResult(_state.Done ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("Still warming up."));
+        // Degraded rather than Unhealthy: an unhealthy check is logged as an error, which would send a crash
+        // report on every start. /health still answers 503 for it (see HealthEndpoints).
+        => Task.FromResult(_state.Done ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded("Still warming up."));
 }
 
 public sealed class StartupWarmUp : BackgroundService

@@ -62,12 +62,12 @@ public class HostingApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Liveness_is_unhealthy_until_the_warm_up_is_done()
+    public async Task Liveness_is_degraded_until_the_warm_up_is_done()
     {
         var state = new StartupWarmUpState(pending: true);
         var check = new StartupWarmUpHealthCheck(state);
 
-        Assert.Equal(HealthStatus.Unhealthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
+        Assert.Equal(HealthStatus.Degraded, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
         state.Finish();
         Assert.Equal(HealthStatus.Healthy, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
     }

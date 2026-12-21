@@ -26,16 +26,24 @@ public static class HealthEndpoints
 
     public static void MapRosterSenseiHealthChecks(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResultStatusCodes = StartupStatusCodes, ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
-        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResponseWriter = WriteAsync })
+        app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = IsStartupCheck, ResultStatusCodes = StartupStatusCodes, ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag), ResponseWriter = WriteAsync })
             .AllowAnonymous()
             .DisableRateLimiting();
     }
+
+    // A warming-up instance reports Degraded, which has to keep traffic away just like Unhealthy.
+    private static readonly Dictionary<HealthStatus, int> StartupStatusCodes = new()
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
+    };
 
     private static bool IsStartupCheck(HealthCheckRegistration check) => check.Tags.Contains(StartupWarmUpHealthCheck.Tag);
 
