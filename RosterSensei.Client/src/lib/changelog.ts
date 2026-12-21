@@ -40,6 +40,14 @@ export const UNRELEASED: ChangelogGroup[] = [
         ],
     },
     {
+        title: 'Statistics',
+        items: [
+            'See how often your team wins the pistol rounds, for each half and on T and CT, from imported demos.',
+            'See how often your team wins the round right after winning a pistol round, and right after losing one.',
+            'See your round win rate in each half, in overtime and on T and CT, for all maps or one map at a time.',
+        ],
+    },
+    {
         title: 'Notifications',
         items: [
             'The bell now tells you when an event or match is scheduled, moved or cancelled, when a result is added, and when you are put in a lineup.',
