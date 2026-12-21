@@ -163,6 +163,12 @@ export class MockApi {
     steamVerified = true;
     /** Public Steam name and avatar the server stored for the account. */
     steamProfile: { personaName: string; avatarUrl: string | null } | null = null;
+    /** The email the signed-in user signed up with, if any. */
+    email: string | null = null;
+    /** Whether the signed-in user can sign in with a password (made with POST /Auth/register). */
+    hasPassword = false;
+    /** The password POST /Auth/login and POST /Auth/password accept. */
+    password = 'correct horse battery';
     /** The SteamID64 the next Steam sign-in proves, as Steam's own check would. */
     steamSignInAs = '76561198012345678';
     /** The signed-in user's own availability. */
@@ -197,6 +203,10 @@ export class MockApi {
             personaName: this.steamId ? this.steamProfile?.personaName ?? null : null,
             avatarUrl: this.steamId ? this.steamProfile?.avatarUrl ?? null : null,
         };
+    }
+
+    account(): Account {
+        return { displayName: this.displayName, email: this.email, hasPassword: this.hasPassword, steam: this.steamAccount() };
     }
 
     /** Replaces an endpoint. The newest override wins; return undefined to fall through. */
@@ -354,6 +364,48 @@ export class MockApi {
             this.steamId = this.steamSignInAs;
             this.steamVerified = true;
             return { json: { username: this.displayName, token: 'test-token' } };
+        }
+
+        if (method === 'POST' && path === '/Auth/register') {
+            const username = String(body?.username ?? '').trim();
+            if (username.toLowerCase() === 'taken') return { status: 409, json: { message: 'Someone else already uses this name. Try another one.' } };
+            this.displayName = username;
+            this.email = body?.email ?? null;
+            this.hasPassword = true;
+            this.password = String(body?.password ?? '');
+            this.steamId = null;
+            return { json: { username, token: 'test-token' } };
+        }
+
+        if (method === 'POST' && path === '/Auth/login') {
+            const login = String(body?.login ?? '').trim().toLowerCase();
+            const known = login === this.displayName.toLowerCase() || (!!this.email && login === this.email.toLowerCase());
+            if (!this.hasPassword || !known || body?.password !== this.password) {
+                return { status: 401, json: { message: 'Wrong name, email or password.' } };
+            }
+            return { json: { username: this.displayName, token: 'test-token' } };
+        }
+
+        if (method === 'POST' && path === '/Auth/password') {
+            if (body?.currentPassword !== this.password) return { status: 400, json: { message: 'Your current password is wrong.' } };
+            this.password = String(body?.newPassword ?? '');
+            return { json: { username: this.displayName, token: 'new-password-token' } };
+        }
+
+        if (method === 'POST' && path === '/Auth/steam/link') {
+            const returnTo = `${String(body?.returnUrl)}?rs_state=LINK`;
+            return { json: { redirectUrl: `https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=${encodeURIComponent(returnTo)}` } };
+        }
+
+        if (method === 'POST' && path === '/Auth/steam/link/complete') {
+            const parameters = (body?.parameters ?? {}) as Record<string, string>;
+            if (parameters['openid.mode'] === 'cancel') return { status: 400, json: { message: 'Steam sign-in was cancelled.' } };
+            if (!String(parameters['openid.return_to'] ?? '').includes('rs_state=LINK')) {
+                return { status: 400, json: { message: 'This Steam sign-in expired or was already used. Please sign in through Steam again.' } };
+            }
+            this.steamId = this.steamSignInAs;
+            this.steamVerified = true;
+            return { json: this.account() };
         }
 
         if (method === 'POST' && path === '/Auth/refresh') {
@@ -587,8 +639,7 @@ export class MockApi {
         }
 
         if (path === '/Account' && method === 'GET') {
-            const account: Account = { displayName: this.displayName, steam: this.steamAccount() };
-            return { json: account };
+            return { json: this.account() };
         }
 
         if (path === '/Account/display-name' && method === 'PUT') {
@@ -598,7 +649,7 @@ export class MockApi {
             this.displayName = name;
             const me = this.teams.flatMap(t => t.members).filter(x => x.id === ME.id);
             for (const x of me) x.username = name;
-            return { json: { displayName: this.displayName, steam: this.steamAccount() } };
+            return { json: this.account() };
         }
 
         if ((m = path.match(/^\/teams\/(\d+)\/events$/i))) {

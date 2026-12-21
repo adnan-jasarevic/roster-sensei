@@ -17,3 +17,10 @@ export function getApiErrorMessage(err: unknown, fallback: string): string {
 
     return data.message || fallback;
 }
+
+/** For signing in and up: a dead connection or a server error says so instead of blaming what was typed. */
+export const signInErrorMessage = (fallback: string) => (err: unknown) => {
+    if (axios.isAxiosError(err) && !err.response) return "Can't reach the server. Check your connection and try again.";
+    if (axios.isAxiosError(err) && err.response && err.response.status >= 500) return 'Something went wrong on our side. Please try again.';
+    return getApiErrorMessage(err, fallback);
+};

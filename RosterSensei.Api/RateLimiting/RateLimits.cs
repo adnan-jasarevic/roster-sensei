@@ -15,6 +15,10 @@ public static class RateLimits
 {
     // Per IP. Starting and finishing a Steam sign-in share one count, so one sign-in uses two.
     public const string SignIn = "signIn";
+    // Per IP: signing in with a password, and changing it. The lockout after wrong passwords guards each
+    // account on top of this.
+    public const string Login = "login";
+    public const string Register = "register";
     public const string Refresh = "refresh";
     // Per signed-in user (per IP when there is none).
     public const string Invites = "invites";
@@ -26,6 +30,8 @@ public static class RateLimits
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
         (SignIn, false, 20, 600),
+        (Login, false, 10, 60),
+        (Register, false, 5, 3600),
         (Refresh, false, 30, 60),
         (Invites, true, 30, 60),
         (AccountData, true, 10, 3600),

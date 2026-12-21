@@ -21,7 +21,25 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Account',
+        items: [
+            "You can now sign up with a name and password instead of Steam. Adding an email is optional, and it's only used to sign in.",
+            'Sign in with your name or email and password, or with Steam as before.',
+            'Players who signed up with a password can link Steam later on the Account page, so their team sees their Steam name and avatar and demo imports match them automatically.',
+            'Change your password on the Account page. Doing so signs you out on your other devices.',
+            "A forgotten password can't be reset yet, so link Steam as a backup way to sign in.",
+            'After five wrong passwords in a row, the account is locked for 15 minutes to keep out people guessing.',
+        ],
+    },
+    {
+        title: 'Privacy',
+        items: [
+            'The privacy page now explains what is stored when you sign up with a password.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

@@ -13,7 +13,7 @@ using RosterSensei.Tests.Infrastructure;
 
 namespace RosterSensei.Tests.Api;
 
-// Signing in through Steam, the only way in. Steam's own check is faked (it trusts the claimed ID);
+// Signing in through Steam. PasswordSignInApiTests covers the other way in. Steam's own check is faked (it trusts the claimed ID);
 // SteamOpenIdVerifierTests covers the real one.
 public class SteamSignInApiTests : IDisposable
 {
@@ -76,7 +76,7 @@ public class SteamSignInApiTests : IDisposable
         Assert.Equal("https://avatars.steamstatic.com/a_medium.jpg", account.Steam.AvatarUrl);
         Assert.Equal($"https://steamcommunity.com/profiles/{SteamId64}", account.Steam.ProfileUrl);
 
-        // No email or password is stored.
+        // An account made through Steam has no email or password.
         var user = await WithDbAsync(db => db.Users.SingleAsync());
         Assert.Null(user.Email);
         Assert.Null(user.PasswordHash);
@@ -360,10 +360,9 @@ public class SteamSignInApiTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/api/Auth/login")]
-    [InlineData("/api/Auth/register")]
     [InlineData("/api/Account/steam/sign-in")]
-    public async Task Password_sign_in_and_sign_up_are_gone(string path)
+    [InlineData("/api/Account/steam/sign-in/complete")]
+    public async Task The_old_Steam_link_endpoints_are_gone(string path)
     {
         var response = await _api.CreateHttpsClient().PostAsJsonAsync(path, new { email = "a@example.com", password = "x", username = "abc" });
 

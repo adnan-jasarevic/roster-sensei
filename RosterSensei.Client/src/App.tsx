@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/login';
+import Register from './pages/register';
 import Dashboard from './pages/dashboard';
 import TeamRoster from './pages/teamroster';
 import Matches from './pages/matches';
@@ -32,8 +33,8 @@ function App() {
                     {/* public routes: a signed-in user is sent on to the dashboard */}
                     <Route path="/" element={<Navigate to="/login" replace />} />
                     <Route path="/login" element={<SignedOutRoute><Login /></SignedOutRoute>} />
-                    {/* Sign-up is the first Steam sign-in now; old links land on the login page. */}
-                    <Route path="/register" element={<Navigate to="/login" replace />} />
+                    {/* Signing up with a password. With Steam, the first sign-in on /login makes the account. */}
+                    <Route path="/register" element={<SignedOutRoute><Register /></SignedOutRoute>} />
                     {/* open to everyone, signed in or not */}
                     <Route path="/privacy" element={<Privacy />} />
                     {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}

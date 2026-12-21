@@ -16,8 +16,9 @@ test.describe('account page', () => {
         await expect(page.getByText('Verified', { exact: true })).toBeVisible();
         await expect(page.getByText(`SteamID64 ${STEAM_ID}`)).toBeVisible();
         await expect(page.getByRole('link', { name: /Steam profile/ })).toHaveAttribute('href', PROFILE_URL);
-        // Signing in is the only way to get a Steam link, so there's nothing to link or unlink here.
-        await expect(page.getByRole('button', { name: /Unlink|Sign in through Steam/ })).toHaveCount(0);
+        // A verified link can't be swapped or removed here, and a Steam-only account has no password to change.
+        await expect(page.getByRole('button', { name: /Unlink|Link Steam|Verify with Steam/ })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Password' })).toHaveCount(0);
     });
 
     test('an old pasted Steam ID shows as unverified', async ({ page, api }) => {
