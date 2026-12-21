@@ -234,6 +234,7 @@ public class MatchService : IMatchService
 
         var openings = await _matchRepository.GetOpeningCountsAsync(teamId, type, cancellationToken);
         var usernames = await _identityService.GetUsernamesByIdsAsync(openings.Players.Select(p => p.UserId));
+        var roundLogs = await _matchRepository.GetRoundLogsAsync(teamId, type, cancellationToken);
 
         return Result<TeamStatsDto>.SuccessResult(new TeamStatsDto
         {
@@ -241,7 +242,8 @@ public class MatchService : IMatchService
             MapsPlayed = maps.Sum(m => m.Played),
             Maps = maps.OrderByDescending(m => m.Played).ThenBy(m => m.MapName).ToList(),
             Form = form,
-            Openings = ToOpeningStats(openings, usernames)
+            Openings = ToOpeningStats(openings, usernames),
+            Rounds = RoundStats.From(roundLogs, openings.MapsWithoutRounds)
         });
     }
 

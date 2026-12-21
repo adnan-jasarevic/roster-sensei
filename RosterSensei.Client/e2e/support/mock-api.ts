@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit } from '../../src/types';
+import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -149,6 +149,18 @@ export const emptyOpenings = (): OpeningStats => ({
     mapsWithRounds: 0, mapsWithoutRounds: 0, overall: emptySplit(), t: emptySplit(), ct: emptySplit(), maps: [], players: [],
 });
 
+const emptyRate = (): RoundRate => ({ rounds: 0, wins: 0, winRatePercentage: null });
+const emptyPistolSplit = (): PistolSplit => ({ pistols: emptyRate(), afterWin: emptyRate(), afterLoss: emptyRate() });
+const emptyHalfSplit = (): HalfSplit => ({ t: emptyRate(), ct: emptyRate(), both: emptyRate() });
+
+export const emptyRounds = (): RoundStats => ({
+    mapsWithRounds: 0,
+    mapsWithoutRounds: 0,
+    pistols: { all: emptyPistolSplit(), firstHalf: emptyPistolSplit(), secondHalf: emptyPistolSplit(), t: emptyPistolSplit(), ct: emptyPistolSplit() },
+    halves: { firstHalf: emptyHalfSplit(), secondHalf: emptyHalfSplit(), overtime: emptyHalfSplit(), all: emptyHalfSplit() },
+    maps: [],
+});
+
 export class MockApi {
     teams: MockTeam[];
     /** Unused invite links each team has made, by team id, as its managers see them. */
@@ -171,6 +183,7 @@ export class MockApi {
     refreshedToken: string | null = null;
     /** What the statistics page shows for rounds after the first kill. */
     openings: OpeningStats = emptyOpenings();
+    rounds: RoundStats = emptyRounds();
     /** The bell's notifications, as GET /notifications returns them. */
     notifications: AppNotification[] = [];
     /** The last manager reminder per team and week ("1:2026-11-09"). */
@@ -470,7 +483,7 @@ export class MockApi {
         if ((m = path.match(/^\/Matches\/(\d+)\/stats$/)) && method === 'GET') {
             const t = this.findTeam(m[1]);
             const finished = t?.matches.filter(x => x.status === 'Finished') ?? [];
-            const stats: TeamStats = { matchesPlayed: finished.length, mapsPlayed: finished.length, maps: [], form: [], openings: this.openings };
+            const stats: TeamStats = { matchesPlayed: finished.length, mapsPlayed: finished.length, maps: [], form: [], openings: this.openings, rounds: this.rounds };
             return { json: stats };
         }
 

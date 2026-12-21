@@ -563,6 +563,7 @@ export interface TeamStats {
     maps: MapStats[];
     form: FormPoint[];
     openings: OpeningStats;
+    rounds: RoundStats;
 }
 
 /** Rounds after the first kill: 5v4 when we got it, 4v5 when we lost a player first. */
@@ -587,6 +588,50 @@ export interface OpeningStats extends OpeningSides {
     mapsWithoutRounds: number;
     maps: (OpeningSides & { mapName: string })[];
     players: PlayerOpeningStats[];
+}
+
+/** Rounds won out of rounds played. The rate is null when there are none. */
+export interface RoundRate {
+    rounds: number;
+    wins: number;
+    winRatePercentage: number | null;
+}
+
+/** Pistol rounds, and the round right after a won and a lost pistol. */
+export interface PistolSplit {
+    pistols: RoundRate;
+    afterWin: RoundRate;
+    afterLoss: RoundRate;
+}
+
+export interface PistolStats {
+    all: PistolSplit;
+    firstHalf: PistolSplit;
+    secondHalf: PistolSplit;
+    t: PistolSplit;
+    ct: PistolSplit;
+}
+
+export interface HalfSplit {
+    t: RoundRate;
+    ct: RoundRate;
+    both: RoundRate;
+}
+
+export interface HalfStats {
+    firstHalf: HalfSplit;
+    secondHalf: HalfSplit;
+    overtime: HalfSplit;
+    all: HalfSplit;
+}
+
+export interface RoundStats {
+    /** Imported maps with round data, and ones read before round data existed. */
+    mapsWithRounds: number;
+    mapsWithoutRounds: number;
+    pistols: PistolStats;
+    halves: HalfStats;
+    maps: { mapName: string; pistols: PistolStats; halves: HalfStats }[];
 }
 
 export interface PlayerOpeningStats {

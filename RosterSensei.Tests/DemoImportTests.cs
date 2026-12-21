@@ -712,6 +712,35 @@ public class DemoImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Team_stats_show_pistol_rounds_and_win_rates_per_half_and_side()
+    {
+        var matchId = AddMatch(maps: "Mirage");
+        await Import(matchId, ScrimWithRounds());
+        var older = AddMatch(maps: "Mirage");
+        await Import(older, Scrim(fingerprint: new string('c', 64)));
+
+        var rounds = (await _db.MatchService().GetTeamStatsAsync(_owner, _teamId, null)).AssertSuccess().Rounds;
+
+        Assert.Equal((1, 1), (rounds.MapsWithRounds, rounds.MapsWithoutRounds));
+        static (int, int, int?) Of(RoundRateDto r) => (r.Rounds, r.Wins, r.WinRatePercentage);
+        // Lost both pistols (round 1 on CT, round 13 on T), then won round 2 and lost round 14.
+        Assert.Equal((2, 0, 0), Of(rounds.Pistols.All.Pistols));
+        Assert.Equal((0, 0, null), Of(rounds.Pistols.All.AfterWin));
+        Assert.Equal((2, 1, 50), Of(rounds.Pistols.All.AfterLoss));
+        Assert.Equal((1, 1, 100), Of(rounds.Pistols.Ct.AfterLoss));
+        Assert.Equal((1, 0, 0), Of(rounds.Pistols.SecondHalf.AfterLoss));
+        // 8 - 4 on CT, then 9 - 3 on T.
+        Assert.Equal((12, 8, 67), Of(rounds.Halves.FirstHalf.Ct));
+        Assert.Equal((0, 0, null), Of(rounds.Halves.FirstHalf.T));
+        Assert.Equal((12, 9, 75), Of(rounds.Halves.SecondHalf.T));
+        Assert.Equal((24, 17, 71), Of(rounds.Halves.All.Both));
+        Assert.Equal("Mirage", Assert.Single(rounds.Maps).MapName);
+
+        var official = (await _db.MatchService().GetTeamStatsAsync(_owner, _teamId, MatchKind.Official)).AssertSuccess().Rounds;
+        Assert.Equal((0, 0, 0), (official.MapsWithRounds, official.Pistols.All.Pistols.Rounds, official.Maps.Count));
+    }
+
+    [Fact]
     public async Task Importing_a_map_again_replaces_its_round_log()
     {
         var matchId = AddMatch(maps: "Mirage");

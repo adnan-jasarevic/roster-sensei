@@ -5,6 +5,7 @@ import PageHeader, { PageContainer } from '../components/page-header';
 import { PanelSkeleton, StatsSkeleton } from '../components/page-skeletons';
 import ScrimAnalytics, { type MatchTypeFilter } from '../components/scrim-analytics';
 import OpeningStats from '../components/opening-stats';
+import PistolStats from '../components/pistol-stats';
 import PlayerStatistics from '../components/player-statistics';
 import TeamCharts from '../components/team-charts';
 import TeamGate from '../components/team-gate';
@@ -65,6 +66,7 @@ function StatisticsContent({ team }: { team: Team }) {
                         {stats.error && <Alert tone="danger">{stats.error}</Alert>}
                         <TeamCharts stats={stats.data} />
                         <OpeningStats stats={stats.data.openings} />
+                        <PistolStats stats={stats.data.rounds} />
                     </div>
                 )}
             </div>
