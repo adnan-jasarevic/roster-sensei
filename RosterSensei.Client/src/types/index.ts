@@ -229,8 +229,12 @@ export const LINEUP_MAX_ROLE_LENGTH = 30;
 
 /** The signed-in user's own account, from GET /Account. */
 export interface Account {
-    /** The name teammates see. Starts as the Steam name. */
+    /** The name teammates see. Starts as the Steam name, or the name picked at sign-up. */
     displayName: string;
+    /** The email given at sign-up, or null. Only used to sign in. */
+    email: string | null;
+    /** True when the account can sign in with a password. */
+    hasPassword: boolean;
     steam: SteamAccount;
 }
 
@@ -238,7 +242,11 @@ export interface Account {
 export const DISPLAY_NAME_MIN_LENGTH = 3;
 export const DISPLAY_NAME_MAX_LENGTH = 32;
 
-/** The user's Steam account. steamId and profileUrl are null only for old accounts made before Steam-only sign-in. */
+/** Limits enforced by the password validators (PasswordRules on the server). */
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** The user's Steam account. steamId and profileUrl are null when no Steam account is linked. */
 export interface SteamAccount {
     steamId: string | null;
     profileUrl: string | null;

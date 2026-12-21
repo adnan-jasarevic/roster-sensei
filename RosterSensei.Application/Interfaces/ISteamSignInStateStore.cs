@@ -11,10 +11,13 @@ public sealed record SteamSignInTicket(string Id, DateTime ExpiresAt);
 public interface ISteamSignInStateStore
 {
     // browserKey is the secret kept in the browser's cookie; returnPage is the page Steam sends the user back to.
-    string Issue(string browserKey, string returnPage);
+    // linkingUserId is set when a signed-in user is linking Steam to their account rather than signing in, so
+    // a state for linking only works for that user, and a state for signing in can't be used to link.
+    string Issue(string browserKey, string returnPage, string? linkingUserId = null);
 
-    // Null unless the state was issued to this browser for exactly this page and hasn't expired.
-    SteamSignInTicket? Read(string state, string browserKey, string returnPage);
+    // Null unless the state was issued to this browser for exactly this page (and user, when linking) and
+    // hasn't expired.
+    SteamSignInTicket? Read(string state, string browserKey, string returnPage, string? linkingUserId = null);
 
     // Uses the sign-in up. Of two requests racing with the same one, only one gets true.
     // Call it only once Steam has confirmed the reply.

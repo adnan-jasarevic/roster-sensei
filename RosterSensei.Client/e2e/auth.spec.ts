@@ -57,14 +57,6 @@ test.describe('signing in with Steam', () => {
         await expect(page.getByText('Too many sign-ins from this network. Try again in 10 minutes.')).toBeVisible();
     });
 
-    test('the old register page sends people to the sign-in page', async ({ page, api }) => {
-        await api.install(page, { signedIn: false });
-        await page.goto('/register');
-
-        await expect(page).toHaveURL(/\/login$/);
-        await expect(page.getByRole('button', { name: 'Sign in with Steam' })).toBeVisible();
-    });
-
     test('private pages send a signed-out user to the login page', async ({ page, api }) => {
         await api.install(page, { signedIn: false });
         await page.goto('/team');
