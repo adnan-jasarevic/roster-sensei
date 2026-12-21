@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Logo } from '../components/brand/logo';
-import { isSignedIn } from '../services/session';
+import { hasSession } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
 const LAST_UPDATED = '21 December 2026';
@@ -24,7 +24,7 @@ export default function Privacy() {
         document.title = 'Privacy · Roster Sensei';
     }, []);
 
-    const back = isSignedIn() ? { to: '/account', label: 'Back to your account' } : { to: '/login', label: 'Back to sign in' };
+    const back = hasSession() ? { to: '/account', label: 'Back to your account' } : { to: '/login', label: 'Back to sign in' };
 
     return (
         <div className="min-h-dvh bg-canvas text-fg">

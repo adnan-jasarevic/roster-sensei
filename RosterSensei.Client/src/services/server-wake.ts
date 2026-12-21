@@ -10,6 +10,7 @@
 // There's only ever one check running; everyone who asks while it runs waits for the same one.
 
 import { API_BASE_URL } from './api-base-url';
+import { isGuest } from './session';
 
 export type ServerState = 'awake' | 'waking' | 'unreachable';
 
@@ -59,6 +60,8 @@ export const mightBeAsleep = () => Date.now() - lastAnswerAt > IDLE_BEFORE_CHECK
 
 /** Resolves true once the API answers, or false when it hasn't after MAX_WAIT_MS. */
 export function ensureAwake(): Promise<boolean> {
+    // Guest mode never talks to the server, so there's nothing to wake.
+    if (isGuest()) return Promise.resolve(true);
     check ??= waitForServer().finally(() => {
         check = null;
     });

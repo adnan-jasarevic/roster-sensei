@@ -77,7 +77,7 @@ export default function TeamCharts({ stats }: { stats: TeamStats }) {
             </StatGrid>
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                <Card>
+                <Card data-tour="statistics">
                     <CardHeader title="Win rate by map" description="Share of played maps won, with maps played in brackets. The red line marks 50%." />
                     <div className="px-3 pb-5 sm:px-5">
                         {mapData.length === 0 ? (

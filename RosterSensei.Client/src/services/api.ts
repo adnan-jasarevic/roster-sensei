@@ -1,8 +1,9 @@
 ﻿import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { getToken, rememberReturnPath, signIn, signOut } from './session';
+import { getToken, isGuest, rememberReturnPath, signIn, signOut } from './session';
 import { type LoginResponse } from '../types';
 import { API_BASE_URL } from './api-base-url';
 import { ensureAwake, isGatewayStatus, markServerAnswered, mightBeAsleep } from './server-wake';
+import { exitGuestMode, guestAdapter } from './guest-mode';
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -23,11 +24,16 @@ const isSessionRequest = (config: InternalAxiosRequestConfig) =>
 // After a long quiet spell the API has probably gone to sleep: wait for it to wake (the app shows the
 // waking screen meanwhile) instead of letting the request hang on its own.
 api.interceptors.request.use(async (config) => {
-    if (mightBeAsleep()) await ensureAwake();
+    if (!isGuest() && mightBeAsleep()) await ensureAwake();
     return config;
 });
 
 api.interceptors.request.use((config) => {
+    // Guest mode: the request is answered in the browser from sample data and never leaves it.
+    if (isGuest()) {
+        config.adapter = guestAdapter;
+        return config;
+    }
     const token = getToken();
     if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -77,6 +83,10 @@ function endSession() {
 
 /** Logging out: forget the token here, and revoke the refresh cookie on the server without waiting for it. */
 export function logOut() {
+    if (isGuest()) {
+        exitGuestMode();
+        return;
+    }
     signOut();
     void api.post('/Auth/logout').catch(() => undefined);
 }

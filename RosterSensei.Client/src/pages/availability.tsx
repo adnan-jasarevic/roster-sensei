@@ -477,7 +477,7 @@ function TeamView({ team, weekStart, onWeekChange, onFillIn, filledIn, afterSave
 
             {canManageTeam(team) && addDays(weekStart, 7) > new Date() && <RemindPlayers key={weekStart.toISOString()} team={team} weekStart={weekStart} />}
 
-            <div className={cx('grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]', isFetching && 'opacity-75 transition-opacity')} aria-busy={isFetching}>
+            <div className={cx('grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]', isFetching && 'opacity-75 transition-opacity')} aria-busy={isFetching} data-tour="availability">
                 <SlotGrid
                     key={weekStart.toISOString()}
                     label={`Team availability, week of ${format(weekStart, 'd MMMM')}`}

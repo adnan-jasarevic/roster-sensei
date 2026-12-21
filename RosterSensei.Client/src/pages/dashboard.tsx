@@ -7,6 +7,7 @@ import { type MatchResponse, type Team, type TeamDashboardData, canManageTeam } 
 import AddMatchModal from '../components/add-match-modal';
 import CreateTeamModal from '../components/create-team-modal';
 import FirstSteps from '../components/first-steps';
+import { useIsGuest } from '../hooks/use-guest';
 import { OutcomeBadge } from '../components/domain-badges';
 import { useLayoutContext } from '../components/layout-context';
 import PageHeader, { PageContainer } from '../components/page-header';
@@ -60,6 +61,8 @@ function DashboardContent({ team, onCreateTeam }: { team: Team; onCreateTeam: ()
         [team.id],
     );
     const { data, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load team statistics.');
+    // A guest can't link Steam or invite anyone, so the first steps would never all tick off.
+    const isGuest = useIsGuest();
     const toast = useToast();
     const [isAddMatchOpen, setIsAddMatchOpen] = useState(false);
     const canManageMatches = canManageTeam(team);
@@ -99,7 +102,7 @@ function DashboardContent({ team, onCreateTeam }: { team: Team; onCreateTeam: ()
                 <div className="flex flex-col gap-6">
                     {error && <Alert tone="danger">{error}</Alert>}
 
-                    {canManageMatches && <FirstSteps team={team} dashboard={data} onAddMatch={() => setIsAddMatchOpen(true)} />}
+                    {canManageMatches && !isGuest && <FirstSteps team={team} dashboard={data} onAddMatch={() => setIsAddMatchOpen(true)} />}
 
                     <StatGrid>
                         <StatTile label="Total matches" value={data.totalMatches} icon={<Trophy />} />

@@ -447,7 +447,7 @@ function CalendarContent({ team, linkedDate }: { team: Team; linkedDate: Date | 
                 )}
             </ul>
 
-            <Card className={cx('team-calendar h-[75dvh] min-h-[560px] overflow-hidden p-2 sm:p-4', isFetching && 'is-refreshing')} aria-busy={isFetching} aria-label="Team calendar">
+            <Card className={cx('team-calendar h-[75dvh] min-h-[560px] overflow-hidden p-2 sm:p-4', isFetching && 'is-refreshing')} aria-busy={isFetching} aria-label="Team calendar" data-tour="calendar">
                 {isLoading ? (
                     <div role="status" className="flex h-full flex-col gap-4">
                         <span className="sr-only">Loading calendar</span>
