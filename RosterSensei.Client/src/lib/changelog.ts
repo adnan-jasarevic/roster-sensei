@@ -21,32 +21,38 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [
-    {
-        title: 'Speed',
-        items: [
-            'The site comes back much faster after it has been idle for a while.',
-            'After an update, the first page you open loads as quickly as the rest instead of hanging on a loading screen.',
-            'While the server starts, a progress bar shows how it is going, instead of an empty page.',
-            'A tab left open during an update reloads by itself instead of going blank when you open another page.',
-        ],
-    },
-    {
-        title: 'Calendar',
-        items: [
-            'Linked calendars can now be up to 1 MB instead of 5 MB, which keeps the site stable when several teams sync at once. A bigger calendar can still be copied in once by importing it as a file.',
-        ],
-    },
-    {
-        title: 'Account',
-        items: [
-            'New "Sign out everywhere" button on the Account page, for a lost phone or a computer you signed in on by mistake.',
-            'Names can no longer pile up so many accent marks on one letter that they draw over the rest of the page.',
-        ],
-    },
-];
+export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '0.10.3',
+        date: '2026-12-21',
+        summary: 'The site wakes up faster after a quiet spell, and you can sign out on every device at once.',
+        groups: [
+            {
+                title: 'Speed',
+                items: [
+                    'The site comes back much faster after it has been idle for a while.',
+                    'After an update, the first page you open loads as quickly as the rest instead of hanging on a loading screen.',
+                    'While the server starts, a progress bar shows how it is going, instead of an empty page.',
+                    'A tab left open during an update reloads by itself instead of going blank when you open another page.',
+                ],
+            },
+            {
+                title: 'Calendar',
+                items: [
+                    'Linked calendars can now be up to 1 MB instead of 5 MB, which keeps the site stable when several teams sync at once. A bigger calendar can still be copied in once by importing it as a file.',
+                ],
+            },
+            {
+                title: 'Account',
+                items: [
+                    'New "Sign out everywhere" button on the Account page, for a lost phone or a computer you signed in on by mistake.',
+                    'Names can no longer pile up so many accent marks on one letter that they draw over the rest of the page.',
+                ],
+            },
+        ],
+    },
     {
         version: '0.10.2',
         date: '2026-12-18',
