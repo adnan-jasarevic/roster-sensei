@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("9d33161e-4c0e-45b3-b9bf-e02ad17d2437"), entityTypeCount: 31)
+            : base(skipDetectChanges: false, modelId: new Guid("9b748791-52fa-4791-b9c8-d6e650f3450e"), entityTypeCount: 32)
         {
         }
 
@@ -27,6 +27,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             var identityUserToken = IdentityUserTokenEntityType.Create(this);
             var availabilityNudge = AvailabilityNudgeEntityType.Create(this);
             var availabilityOverride = AvailabilityOverrideEntityType.Create(this);
+            var calendarSubscription = CalendarSubscriptionEntityType.Create(this);
             var demoPlayerStats = DemoPlayerStatsEntityType.Create(this);
             var demoRound = DemoRoundEntityType.Create(this);
             var feedback = FeedbackEntityType.Create(this);
@@ -58,6 +59,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             IdentityUserTokenEntityType.CreateForeignKey1(identityUserToken, appUser);
             AvailabilityNudgeEntityType.CreateForeignKey1(availabilityNudge, team);
             AvailabilityOverrideEntityType.CreateForeignKey1(availabilityOverride, userAvailability);
+            CalendarSubscriptionEntityType.CreateForeignKey1(calendarSubscription, appUser);
             DemoPlayerStatsEntityType.CreateForeignKey1(demoPlayerStats, matchDemoImport);
             DemoRoundEntityType.CreateForeignKey1(demoRound, matchDemoImport);
             FeedbackEntityType.CreateForeignKey1(feedback, appUser);
@@ -95,6 +97,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             IdentityUserTokenEntityType.CreateAnnotations(identityUserToken);
             AvailabilityNudgeEntityType.CreateAnnotations(availabilityNudge);
             AvailabilityOverrideEntityType.CreateAnnotations(availabilityOverride);
+            CalendarSubscriptionEntityType.CreateAnnotations(calendarSubscription);
             DemoPlayerStatsEntityType.CreateAnnotations(demoPlayerStats);
             DemoRoundEntityType.CreateAnnotations(demoRound);
             FeedbackEntityType.CreateAnnotations(feedback);

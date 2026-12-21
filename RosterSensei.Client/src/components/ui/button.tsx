@@ -100,6 +100,22 @@ export function LinkButton({ variant = 'secondary', size, fullWidth, leftIcon, r
     );
 }
 
+export interface AnchorButtonProps extends ComponentPropsWithRef<'a'>, ButtonStyleProps {
+    leftIcon?: ReactNode;
+    rightIcon?: ReactNode;
+}
+
+/** A plain link that looks like a button, for addresses outside the app (another site, webcal://). */
+export function AnchorButton({ variant = 'secondary', size, fullWidth, leftIcon, rightIcon, className, children, ...props }: AnchorButtonProps) {
+    return (
+        <a className={cx(buttonClasses({ variant, size, fullWidth }), className)} {...props}>
+            {leftIcon}
+            {children}
+            {rightIcon}
+        </a>
+    );
+}
+
 export interface IconButtonProps extends Omit<ComponentPropsWithRef<'button'>, 'aria-label' | 'children'> {
     /** Required: an icon alone says nothing to a screen reader. Also shown as the tooltip. */
     label: string;

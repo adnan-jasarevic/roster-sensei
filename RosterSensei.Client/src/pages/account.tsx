@@ -18,6 +18,7 @@ import {
 } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import FeedbackModal from '../components/feedback-modal';
+import CalendarLinkCard from '../components/calendar-link-card';
 import { VERSION_LABEL } from '../lib/changelog';
 import { cx } from '../lib/cx';
 import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, PasswordInput, Skeleton, useToast } from '../components/ui';
@@ -79,6 +80,7 @@ export default function Account() {
                     <SteamAccountCard account={account} linking={link.isRunning} linkError={link.error} />
                     {account.hasPassword && <PasswordCard account={account} />}
                     <NotificationSettingsCard />
+                    <CalendarLinkCard />
                     <SessionsCard account={account} />
                     <YourDataCard />
                     <FeedbackCard />

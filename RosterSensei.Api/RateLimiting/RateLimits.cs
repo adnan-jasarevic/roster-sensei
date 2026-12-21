@@ -26,6 +26,8 @@ public static class RateLimits
     public const string Feedback = "feedback";
     public const string CalendarImport = "calendarImport";
     public const string CalendarSync = "calendarSync";
+    // Per calendar link, not per IP: Google and Outlook fetch everyone's calendars from a few shared addresses.
+    public const string CalendarSubscription = "calendarSubscription";
 
     private static readonly (string Policy, bool PerUser, int PermitLimit, int WindowSeconds)[] Defaults =
     [
@@ -77,6 +79,20 @@ public static class RateLimits
                 segments[policy] = window / SegmentsPerWindow;
                 options.AddPolicy(policy, context => enabled
                     ? RateLimitPartition.GetSlidingWindowLimiter(perUser ? UserOrIp(context) : Ip(context), _ => Sliding(permits, window))
+                    : RateLimitPartition.GetNoLimiter(string.Empty));
+            }
+
+            // Calendar apps fetch a link every few minutes at most; this is well above that and still stops a
+            // script from hammering one. Requests without a token in the route share one count.
+            {
+                var limit = section.GetSection(Capitalize(CalendarSubscription));
+                var permits = limit.GetValue("PermitLimit", 60);
+                var window = TimeSpan.FromSeconds(limit.GetValue("WindowSeconds", 3600));
+                segments[CalendarSubscription] = window / SegmentsPerWindow;
+                options.AddPolicy(CalendarSubscription, context => enabled
+                    ? RateLimitPartition.GetSlidingWindowLimiter(
+                        "calendar:" + (context.Request.RouteValues["token"] as string ?? string.Empty),
+                        _ => Sliding(permits, window))
                     : RateLimitPartition.GetNoLimiter(string.Empty));
             }
 

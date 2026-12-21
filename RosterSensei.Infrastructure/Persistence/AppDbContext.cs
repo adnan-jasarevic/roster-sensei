@@ -30,6 +30,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
     public DbSet<NotificationSettings> NotificationSettings { get; set; }
+    public DbSet<CalendarSubscription> CalendarSubscriptions { get; set; }
     public DbSet<Feedback> Feedback { get; set; }
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
@@ -392,6 +393,22 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
                 .WithOne()
                 .HasForeignKey<NotificationSettings>(s => s.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A player's private calendar link. One per user, goes with the user.
+        builder.Entity<CalendarSubscription>(subscription =>
+        {
+            subscription.HasKey(s => s.UserId);
+            subscription.Property(s => s.UserId).HasMaxLength(450);
+            subscription.HasOne<AppUser>()
+                .WithOne()
+                .HasForeignKey<CalendarSubscription>(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A SHA-256 as hex.
+            subscription.Property(s => s.TokenHash).IsRequired().HasMaxLength(64);
+            subscription.HasIndex(s => s.TokenHash).IsUnique();
+            subscription.Property(s => s.ProtectedToken).IsRequired().HasMaxLength(1000);
         });
 
         // Goes with the user when their account is deleted.

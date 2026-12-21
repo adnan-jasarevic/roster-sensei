@@ -194,6 +194,8 @@ export class MockApi {
     notifications: AppNotification[] = [];
     /** GET and PUT /notifications/settings. */
     notificationSettings: NotificationSettings = { availabilityReminders: true, newSchedule: true, scheduleChanges: true, results: true, lineups: true };
+    /** The token of the user's calendar link, or null when they have none. */
+    calendarToken: string | null = null;
     /** The last manager reminder per team and week ("1:2026-11-09"). */
     availabilityNudges = new Map<string, { sentAt: string; sentBy: string }>();
     readonly requests: RecordedRequest[] = [];
@@ -848,6 +850,17 @@ export class MockApi {
         }
 
         if (path === '/notifications' && method === 'GET') return { json: this.notifications };
+        if (path === '/account/calendar-link' && method === 'GET') {
+            return { json: { token: this.calendarToken, createdAt: this.calendarToken ? new Date().toISOString() : null } };
+        }
+        if (path === '/account/calendar-link' && method === 'POST') {
+            this.calendarToken = `calendar-token-${this.nextId++}`;
+            return { json: { token: this.calendarToken, createdAt: new Date().toISOString() } };
+        }
+        if (path === '/account/calendar-link' && method === 'DELETE') {
+            this.calendarToken = null;
+            return { json: { message: 'Your calendar link is turned off.' } };
+        }
         if (path === '/notifications/settings' && method === 'GET') return { json: this.notificationSettings };
         if (path === '/notifications/settings' && method === 'PUT') {
             this.notificationSettings = { ...(body as NotificationSettings) };
