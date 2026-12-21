@@ -456,8 +456,99 @@ public class CalendarFeedTests : IDisposable
         Assert.Equal("That link points to an address that isn't allowed.", refused.Message);
     }
 
+    [Fact]
+    public async Task At_most_two_calendars_are_read_at_the_same_time()
+    {
+        var fetcher = _db.CalendarFetcher;
+        var links = Enumerable.Range(1, 3).Select(i => $"https://scrims.example.com/team{i}/calendar.ics").ToList();
+        foreach (var link in links)
+        {
+            fetcher.Calendars[link] = Calendar(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z"));
+            fetcher.Holds[link] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        // Started one after another, so only one import is ever writing to the test database.
+        var imports = new List<Task<Result<CalendarImportResultDto>>>();
+        foreach (var link in links)
+        {
+            imports.Add(_db.CalendarFeedService().ImportLinkAsync(_owner, _teamId, new ImportCalendarLinkDto { Url = link, TimeZone = "UTC" }));
+            await WaitUntil(() => fetcher.InFlight == Math.Min(imports.Count, 2));
+        }
+        await Task.Delay(300);
+        // Two are being read; the third waits its turn instead of starting.
+        Assert.Equal(2, fetcher.InFlight);
+        Assert.Equal(links.Take(2), fetcher.Fetched);
+
+        for (var i = 0; i < links.Count; i++)
+        {
+            fetcher.Holds[links[i]].SetResult();
+            var result = await imports[i];
+            Assert.True(result.Success, result.ErrorMessage);
+            // The first one done lets the third one start.
+            if (i == 0)
+                await WaitUntil(() => fetcher.Fetched.Count == 3);
+        }
+
+        Assert.Equal(2, fetcher.MaxInFlight);
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        Assert.True(condition());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_fetcher_refuses_calendars_over_1_MB(bool sendsLength)
+    {
+        var body = "BEGIN:VCALENDAR\r\n" + new string('x', CalendarFetcher.MaxBytes) + "\r\nEND:VCALENDAR\r\n";
+        var fetcher = new CalendarFetcher(new ServingClientFactory(body, sendsLength));
+
+        var refused = await Assert.ThrowsAsync<Application.Interfaces.CalendarReadException>(() =>
+            fetcher.FetchAsync(new Uri("https://scrims.example.com/calendar.ics")));
+
+        Assert.StartsWith("That calendar is bigger than 1 MB.", refused.Message);
+    }
+
+    [Fact]
+    public async Task The_fetcher_reads_a_calendar_under_1_MB()
+    {
+        var body = Calendar(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z"));
+        var fetcher = new CalendarFetcher(new ServingClientFactory(body, sendsLength: true));
+
+        Assert.Equal(body, await fetcher.FetchAsync(new Uri("https://scrims.example.com/calendar.ics")));
+    }
+
     private sealed class SingleClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(CalendarFetcher.CreateHandler()) { Timeout = TimeSpan.FromSeconds(10) };
+    }
+
+    // Answers every request with the given body, with or without a Content-Length, without going online.
+    private sealed class ServingClientFactory(string body, bool sendsLength) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new ServingHandler(body, sendsLength));
+
+        private sealed class ServingHandler(string body, bool sendsLength) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                HttpContent content = sendsLength
+                    ? new ByteArrayContent(bytes)
+                    : new StreamContent(new UnknownLengthStream(bytes));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            }
+        }
+
+        // A stream that can't report its length, like a chunked download.
+        private sealed class UnknownLengthStream(byte[] bytes) : MemoryStream(bytes)
+        {
+            public override bool CanSeek => false;
+        }
     }
 }

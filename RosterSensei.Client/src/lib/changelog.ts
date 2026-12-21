@@ -31,6 +31,12 @@ export const UNRELEASED: ChangelogGroup[] = [
             'A tab left open during an update reloads by itself instead of going blank when you open another page.',
         ],
     },
+    {
+        title: 'Calendar',
+        items: [
+            'Linked calendars can now be up to 1 MB instead of 5 MB, which keeps the site stable when several teams sync at once. A bigger calendar can still be copied in once by importing it as a file.',
+        ],
+    },
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [

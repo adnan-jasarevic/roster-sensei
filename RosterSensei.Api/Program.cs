@@ -1,4 +1,5 @@
-﻿using RosterSensei.Application.Interfaces;
+﻿using RosterSensei.Application.Common;
+using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Services;
 using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
@@ -191,6 +192,7 @@ builder.Services.AddScoped<ICalendarFeedRepository, CalendarFeedRepository>();
 builder.Services.AddSingleton<ICalendarReader, IcsCalendarReader>();
 builder.Services.AddSingleton<ICalendarLinkProtector, CalendarLinkProtector>();
 builder.Services.AddSingleton<ICalendarFetcher, CalendarFetcher>();
+builder.Services.AddSingleton<CalendarReadGate>();
 // Pooled through the factory, so connections are reused and released instead of piling up. No request
 // logging: the default logs each request's full address, and a calendar link is a secret.
 builder.Services.AddHttpClient(CalendarFetcher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
