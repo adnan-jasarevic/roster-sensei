@@ -45,6 +45,36 @@ test.describe('Your data', () => {
     });
 });
 
+test.describe('Signed-in devices', () => {
+    test('signing out everywhere asks first, then ends the session here too', async ({ page, api }) => {
+        await api.install(page);
+        await page.goto('/account');
+
+        await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Sign out everywhere' });
+        await expect(dialog.getByText(/every device/)).toBeVisible();
+        await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
+
+        await expect(page).toHaveURL(/\/login$/);
+        expect(api.requestsTo('POST', /^\/Auth\/logout-everywhere$/)).toHaveLength(1);
+        expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).toBeNull();
+    });
+
+    test('stays signed in when it fails', async ({ page, api }) => {
+        api.fail('POST', /^\/Auth\/logout-everywhere$/, 500, 'Something went wrong processing your request. Please try again.');
+        await api.install(page);
+        await page.goto('/account');
+
+        await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Sign out everywhere' });
+        await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
+
+        await expect(dialog.getByRole('alert')).toBeVisible();
+        await expect(page).toHaveURL(/\/account$/);
+        expect(await page.evaluate(() => localStorage.getItem('jwt_token'))).not.toBeNull();
+    });
+});
+
 test.describe('Privacy page', () => {
     test('is open without signing in and linked from the sign-in page', async ({ page, api }) => {
         await api.install(page, { signedIn: false });

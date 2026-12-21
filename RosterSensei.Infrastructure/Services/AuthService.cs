@@ -62,6 +62,8 @@ public class AuthService : IAuthService
 
     public Task LogoutAsync(string refreshToken) => _refreshTokens.RevokeAsync(refreshToken);
 
+    public Task LogoutEverywhereAsync(string userId) => _refreshTokens.RevokeAllAsync(userId);
+
     private AuthSession Session(AppUser user, IssuedRefreshToken refreshToken) => new(
         new AuthResponseDto { Token = GenerateJwtToken(user), Username = user.UserName! },
         refreshToken.Token,

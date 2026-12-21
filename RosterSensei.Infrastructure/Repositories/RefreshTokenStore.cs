@@ -78,6 +78,15 @@ public sealed class RefreshTokenStore
             await RevokeFamilyAsync(current.FamilyId);
     }
 
+    // Signing out everywhere: every token of every login of the user stops working.
+    public Task RevokeAllAsync(string userId)
+    {
+        var now = Now();
+        return _context.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
+    }
+
     // Replaced and revoked tokens are kept until they expire, so a copy that turns up later is still recognised.
     public async Task<int> DeleteExpiredAsync(CancellationToken cancellationToken = default)
     {

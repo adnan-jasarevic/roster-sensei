@@ -16,4 +16,8 @@ public interface IAuthService
 
     // Revokes the refresh token and every other token of its login. Unknown tokens are ignored.
     Task LogoutAsync(string refreshToken);
+
+    // Revokes every refresh token of the user, on every device. Access tokens already handed out still work
+    // until they expire (at most the access token lifetime, 15 minutes).
+    Task LogoutEverywhereAsync(string userId);
 }

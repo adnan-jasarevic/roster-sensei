@@ -3,6 +3,7 @@ using RosterSensei.Application.Interfaces;
 using RosterSensei.Api.Auth;
 using RosterSensei.Api.Middleware;
 using RosterSensei.Api.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -96,6 +97,22 @@ public class AuthController : ApiControllerBase
 
         _cookie.Delete(Response);
         return Ok(new { message = "Logged out." });
+    }
+
+    // Ends every session of the user, on every device: for a lost or shared device. Needs a valid access token,
+    // so it can only be asked for by the signed-in user; other devices are signed out at their next refresh.
+    [HttpPost("logout-everywhere")]
+    [Authorize]
+    [EnableRateLimiting(RateLimits.Refresh)]
+    public async Task<IActionResult> LogoutEverywhere()
+    {
+        if (!_cookie.IsAllowedOrigin(Request))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "This origin may not use the session." });
+
+        await _authService.LogoutEverywhereAsync(UserId);
+
+        _cookie.Delete(Response);
+        return Ok(new { message = "Signed out on every device." });
     }
 
     private IActionResult SessionResult(AuthSession session)
