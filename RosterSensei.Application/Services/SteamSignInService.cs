@@ -35,7 +35,7 @@ public class SteamSignInService : ISteamSignInService
         _time = time;
     }
 
-    public Result<SteamSignInStartedDto> Start(StartSteamSignInDto dto, string browserKey)
+    public Result<SteamSignInStartedDto> Start(StartSteamSignInDto dto, string browserKey, string? linkingUserId = null)
     {
         if (!Uri.TryCreate(dto.ReturnUrl, UriKind.Absolute, out var returnUrl)
             || (returnUrl.Scheme != Uri.UriSchemeHttps && returnUrl.Scheme != Uri.UriSchemeHttp)
@@ -49,7 +49,7 @@ public class SteamSignInService : ISteamSignInService
             return Result<SteamSignInStartedDto>.Failure("Steam sign-in can't return to this site.");
 
         var returnPage = returnUrl.GetLeftPart(UriPartial.Path);
-        var returnTo = returnPage + StateMarker + _states.Issue(browserKey, returnPage);
+        var returnTo = returnPage + StateMarker + _states.Issue(browserKey, returnPage, linkingUserId);
 
         return Result<SteamSignInStartedDto>.SuccessResult(new SteamSignInStartedDto
         {
@@ -58,6 +58,33 @@ public class SteamSignInService : ISteamSignInService
     }
 
     public async Task<Result<string>> CompleteAsync(CompleteSteamSignInDto dto, string? browserKey, CancellationToken cancellationToken = default)
+    {
+        var verified = await VerifyAsync(dto, browserKey, null, cancellationToken);
+        if (!verified.Success)
+            return verified;
+        var steamId = verified.Data!;
+
+        // From here on the one-time sign-in is used up, so the account is made even if the browser goes away.
+        var userId = await _accounts.FindBySteamIdAsync(steamId);
+        if (userId != null)
+            return Result<string>.SuccessResult(userId);
+
+        // First sign-in: the Steam name is worth one lookup, so the account starts with it as its display
+        // name. If Steam doesn't answer, the account starts as "Player" and the background refresh fills the
+        // Steam name and avatar in later.
+        var profiles = await _profiles.GetProfilesAsync([steamId], CancellationToken.None);
+        var profile = profiles.GetValueOrDefault(steamId);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var nextRefresh = profile == null ? now : now + SteamProfileRefresh.Interval;
+
+        return Result<string>.SuccessResult(await _accounts.CreateAsync(steamId, profile, nextRefresh));
+    }
+
+    public Task<Result<string>> CompleteLinkAsync(string userId, CompleteSteamSignInDto dto, string? browserKey, CancellationToken cancellationToken = default) =>
+        VerifyAsync(dto, browserKey, userId, cancellationToken);
+
+    // Checks Steam's reply and uses the sign-in up. Returns the Steam ID Steam confirmed.
+    private async Task<Result<string>> VerifyAsync(CompleteSteamSignInDto dto, string? browserKey, string? linkingUserId, CancellationToken cancellationToken)
     {
         var parameters = dto.Parameters;
         var mode = parameters.GetValueOrDefault("openid.mode");
@@ -75,7 +102,7 @@ public class SteamSignInService : ISteamSignInService
         if (marker < 0 || browserKey == null)
             return Result<string>.Failure(Expired);
 
-        var ticket = _states.Read(returnTo[(marker + StateMarker.Length)..], browserKey, returnTo[..marker]);
+        var ticket = _states.Read(returnTo[(marker + StateMarker.Length)..], browserKey, returnTo[..marker], linkingUserId);
         if (ticket == null)
             return Result<string>.Failure(Expired);
 
@@ -87,19 +114,6 @@ public class SteamSignInService : ISteamSignInService
         if (!await _states.TryUseAsync(ticket))
             return Result<string>.Failure(Expired);
 
-        // From here on the one-time sign-in is used up, so the account is made even if the browser goes away.
-        var userId = await _accounts.FindBySteamIdAsync(steamId);
-        if (userId != null)
-            return Result<string>.SuccessResult(userId);
-
-        // First sign-in: the Steam name is worth one lookup, so the account starts with it as its display
-        // name. If Steam doesn't answer, the account starts as "Player" and the background refresh fills the
-        // Steam name and avatar in later.
-        var profiles = await _profiles.GetProfilesAsync([steamId], CancellationToken.None);
-        var profile = profiles.GetValueOrDefault(steamId);
-        var now = _time.GetUtcNow().UtcDateTime;
-        var nextRefresh = profile == null ? now : now + SteamProfileRefresh.Interval;
-
-        return Result<string>.SuccessResult(await _accounts.CreateAsync(steamId, profile, nextRefresh));
+        return Result<string>.SuccessResult(steamId);
     }
 }

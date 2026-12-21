@@ -12,6 +12,8 @@ public class RateLimitApiTests : IDisposable
     {
         ["RateLimiting:Enabled"] = "true",
         ["RateLimiting:SignIn:PermitLimit"] = "3",
+        ["RateLimiting:Login:PermitLimit"] = "3",
+        ["RateLimiting:Register:PermitLimit"] = "2",
         ["RateLimiting:Invites:PermitLimit"] = "2",
         ["RateLimiting:Global:PermitLimit"] = "50",
     });
@@ -65,6 +67,51 @@ public class RateLimitApiTests : IDisposable
         Assert.StartsWith("Too many attempts. Try again in", root.GetProperty("detail").GetString());
         Assert.Equal("/api/Auth/steam", root.GetProperty("instance").GetString());
         Assert.Equal("rate-limit-check", root.GetProperty("correlationId").GetString());
+    }
+
+    private Task<HttpResponseMessage> LogInAsync() =>
+        _api.CreateHttpsClient().PostAsJsonAsync("/api/Auth/login", new LoginDto { Login = "nobody", Password = "not the password" });
+
+    [Fact]
+    public async Task Too_many_password_logins_from_one_address_get_429_with_retry_after()
+    {
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LogInAsync()).StatusCode);
+
+        var response = await LogInAsync();
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.InRange(response.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public async Task Password_logins_and_Steam_sign_ins_are_counted_apart()
+    {
+        for (var i = 0; i < 3; i++)
+            await LogInAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await StartSignInAsync()).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_burst_of_parallel_password_logins_lets_through_only_the_limit()
+    {
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => LogInAsync()));
+
+        Assert.Equal(3, responses.Count(r => r.StatusCode == HttpStatusCode.Unauthorized));
+        Assert.Equal(17, responses.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests));
+    }
+
+    [Fact]
+    public async Task Signing_up_past_the_limit_gets_429()
+    {
+        var client = _api.CreateHttpsClient();
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Auth/register", new RegisterDto { Username = $"user{i}", Password = ApiFactory.Password })).StatusCode);
+
+        var response = await client.PostAsJsonAsync("/api/Auth/register", new RegisterDto { Username = "user2", Password = ApiFactory.Password });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
     }
 
     // Parallel requests all go through one limiter, so a burst can't slip past the limit.

@@ -1,27 +1,62 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Gamepad2, LogOut, MessageSquarePlus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Download, ExternalLink, Gamepad2, KeyRound, LogIn, LogOut, MessageSquarePlus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '../services/api';
-import { signOut } from '../services/session';
+import { signIn, signOut } from '../services/session';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
-import { type Account as AccountData, type NotificationSettings, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH } from '../types';
+import { readSteamReply } from '../lib/steam-reply';
+import {
+    type Account as AccountData,
+    DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
+    type LoginResponse,
+    type NotificationSettings,
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
+    type SteamSignInStarted,
+} from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import FeedbackModal from '../components/feedback-modal';
 import { VERSION_LABEL } from '../lib/changelog';
 import { cx } from '../lib/cx';
-import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, Skeleton, useToast } from '../components/ui';
+import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, PasswordInput, Skeleton, useToast } from '../components/ui';
 
 const loadAccount: ResourceLoader<AccountData> = signal =>
     api.get<AccountData>('/Account', { signal }).then(response => response.data);
 
 export default function Account() {
+    const toast = useToast();
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const { data, error, isLoading, isFetching, reload } = useResource(loadAccount, 'Failed to load your account.');
 
     // The result of the last save. It wins over the loaded data, so a GET that was still in flight
     // when the change was saved can't put the old name back on screen.
     const [saved, setSaved] = useState<AccountData | null>(null);
     const account = saved ?? data;
+
+    // Coming back from Steam after "Link Steam account": finish the link once. The ref survives StrictMode's
+    // second effect run, and the reply is single-use on the server, so sending it twice would only show a false error.
+    const link = useAction();
+    const handledReply = useRef(false);
+    useEffect(() => {
+        const reply = readSteamReply(searchParams);
+        if (!reply || handledReply.current) return;
+        handledReply.current = true;
+        // Clean the address bar right away, so a reload doesn't resend the reply.
+        navigate('/account', { replace: true });
+
+        void link
+            .run(() => api.post<AccountData>('/Auth/steam/link/complete', { parameters: reply }), "Couldn't link your Steam account.")
+            .then(result => {
+                if (!result.ok) return;
+                setSaved(result.data.data);
+                toast.success('Steam account linked.');
+            });
+        // Runs for the URL Steam returned to; the other values are stable.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams]);
 
     return (
         <PageContainer>
@@ -41,9 +76,10 @@ export default function Account() {
                 <div className="flex flex-col gap-6">
                     {/* Keyed by the saved name, so the field starts over from it after a save or a reload. */}
                     <DisplayNameCard key={account.displayName} account={account} onSaved={setSaved} />
-                    <SteamAccountCard account={account} />
+                    <SteamAccountCard account={account} linking={link.isRunning} linkError={link.error} />
+                    {account.hasPassword && <PasswordCard account={account} />}
                     <NotificationSettingsCard />
-                    <SessionsCard />
+                    <SessionsCard account={account} />
                     <YourDataCard />
                     <FeedbackCard />
                 </div>
@@ -80,7 +116,12 @@ function DisplayNameCard({ account, onSaved }: { account: AccountData; onSaved: 
 
     return (
         <Card>
-            <CardHeader title="Display name" description="The name your teammates see on rosters, matches and stats. It starts as your Steam name." />
+            <CardHeader
+                title="Display name"
+                description={account.hasPassword
+                    ? 'The name your teammates see on rosters, matches and stats. You also sign in with it.'
+                    : 'The name your teammates see on rosters, matches and stats. It starts as your Steam name.'}
+            />
             <form onSubmit={handleSubmit} className="flex flex-col gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-end">
                 <Field
                     label="Name"
@@ -98,17 +139,40 @@ function DisplayNameCard({ account, onSaved }: { account: AccountData; onSaved: 
     );
 }
 
-function SteamAccountCard({ account }: { account: AccountData }) {
+function SteamAccountCard({ account, linking, linkError }: { account: AccountData; linking: boolean; linkError: string | undefined }) {
     const steam = account.steam;
+    const start = useAction();
+
+    const handleLink = async () => {
+        const returnUrl = `${window.location.origin}/account`;
+        const result = await start.run(
+            () => api.post<SteamSignInStarted>('/Auth/steam/link', { returnUrl }),
+            'Failed to start Steam sign-in.',
+        );
+        // Leaves the app for steamcommunity.com; Steam sends the user back to returnUrl.
+        if (result.ok) window.location.assign(result.data.data.redirectUrl);
+    };
+
+    // Linking proves the Steam account is yours; an old pasted ID can be proven the same way.
+    const canLink = !steam.steamId || !steam.verified;
 
     return (
         <Card>
             <CardHeader
                 title="Steam account"
-                description="You sign in with this Steam account, and your team sees its name and profile on the roster. Roster Sensei never sees your Steam password."
+                description={steam.steamId
+                    ? 'You can sign in with this Steam account, and your team sees its name and profile on the roster. Roster Sensei never sees your Steam password.'
+                    : 'Link your Steam account so your team sees your Steam name and avatar, demo imports match you automatically, and you can sign in with Steam. Roster Sensei never sees your Steam password.'}
             />
-            <div className="border-t border-line px-5 py-4">
-                {steam.steamId ? (
+            <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
+                {linkError && <Alert tone="danger">{linkError}</Alert>}
+                {start.error && <Alert tone="danger">{start.error}</Alert>}
+                {linking ? (
+                    <LoadingRegion label="Linking your Steam account" className="space-y-2">
+                        <Skeleton className="h-4 w-1/3" />
+                        <Skeleton className="h-10 w-full" />
+                    </LoadingRegion>
+                ) : steam.steamId ? (
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 items-center gap-3">
                             {steam.avatarUrl ? (
@@ -144,7 +208,20 @@ function SteamAccountCard({ account }: { account: AccountData }) {
                         )}
                     </div>
                 ) : (
-                    <p className="text-sm text-fg-muted">No Steam account on this account. It was made before sign-in went Steam-only.</p>
+                    <p className="text-sm text-fg-muted">No Steam account linked. Until you link one, a manager matches you by hand when importing a demo.</p>
+                )}
+                {canLink && !linking && (
+                    <div>
+                        <Button
+                            variant={steam.steamId ? 'secondary' : 'primary'}
+                            onClick={handleLink}
+                            loading={start.isRunning}
+                            loadingText="Opening Steam..."
+                            leftIcon={<LogIn className="size-4" aria-hidden="true" />}
+                        >
+                            {steam.steamId ? 'Verify with Steam' : 'Link Steam account'}
+                        </Button>
+                    </div>
                 )}
             </div>
         </Card>
@@ -225,9 +302,86 @@ function NotificationSettingsCard() {
     );
 }
 
+// For accounts that sign in with a password. A new password ends every other session, so this device gets a new token.
+function PasswordCard({ account }: { account: AccountData }) {
+    const toast = useToast();
+    const change = useAction();
+    const [current, setCurrent] = useState('');
+    const [next, setNext] = useState('');
+    const [confirm, setConfirm] = useState('');
+    const [checked, setChecked] = useState(false);
+
+    const tooShort = [...next].length < PASSWORD_MIN_LENGTH;
+    const mismatch = confirm !== next;
+
+    const handleSubmit = async (event: FormEvent) => {
+        event.preventDefault();
+        setChecked(true);
+        if (!current || tooShort || mismatch) {
+            change.reset();
+            return;
+        }
+        const result = await change.run(
+            () => api.post<LoginResponse>('/Auth/password', { currentPassword: current, newPassword: next }),
+            'Failed to change your password.',
+        );
+        if (!result.ok) return;
+        signIn(result.data.data.token);
+        setCurrent('');
+        setNext('');
+        setConfirm('');
+        setChecked(false);
+        toast.success('Password changed. Other devices are signed out.');
+    };
+
+    const signInWith = account.email ? <>your name or <span className="font-medium text-fg">{account.email}</span></> : 'your name';
+
+    return (
+        <Card>
+            <CardHeader title="Password" description={<>You sign in with {signInWith} and your password.</>} />
+            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 border-t border-line px-5 py-4">
+                {!account.steam.verified && (
+                    <Alert tone="warning">
+                        A forgotten password can't be reset yet. Link your Steam account above, so you can still sign in if you forget it.
+                    </Alert>
+                )}
+                {change.error && <Alert tone="danger">{change.error}</Alert>}
+                {/* Lets password managers tie the new password to the right account. */}
+                <input type="text" name="username" autoComplete="username" value={account.email ?? account.displayName} readOnly hidden />
+                <Field label="Current password" error={checked && !current ? 'Enter your current password.' : undefined}>
+                    <PasswordInput name="current-password" value={current} onChange={e => setCurrent(e.target.value)} maxLength={PASSWORD_MAX_LENGTH} autoComplete="current-password" required />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                        label="New password"
+                        hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+                        error={checked && tooShort ? `The password must be at least ${PASSWORD_MIN_LENGTH} characters long.` : undefined}
+                    >
+                        <PasswordInput name="new-password" value={next} onChange={e => setNext(e.target.value)} maxLength={PASSWORD_MAX_LENGTH} autoComplete="new-password" required />
+                    </Field>
+                    <Field label="Confirm new password" error={checked && !tooShort && mismatch ? "The passwords don't match." : undefined}>
+                        <PasswordInput name="confirm-password" value={confirm} onChange={e => setConfirm(e.target.value)} maxLength={PASSWORD_MAX_LENGTH} autoComplete="new-password" required />
+                    </Field>
+                </div>
+                <div>
+                    <Button
+                        type="submit"
+                        variant="secondary"
+                        loading={change.isRunning}
+                        loadingText="Saving..."
+                        leftIcon={<KeyRound className="size-4" aria-hidden="true" />}
+                    >
+                        Change password
+                    </Button>
+                </div>
+            </form>
+        </Card>
+    );
+}
+
 function NotificationSwitch({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
     return (
-        <label className="flex cursor-pointer items-center justify-between gap-4 px-5 py-3 hover:bg-hover has-disabled:cursor-wait">
+        <label className="relative flex cursor-pointer items-center justify-between gap-4 px-5 py-3 hover:bg-hover has-disabled:cursor-wait">
             <span className="min-w-0">
                 <span className="block text-sm font-semibold text-fg">{label}</span>
                 <span className="block text-sm text-fg-muted">{hint}</span>
@@ -259,7 +413,7 @@ function NotificationSwitch({ label, hint, checked, onChange }: { label: string;
 }
 
 // For a lost or shared device: ends the session on every device, this one included.
-function SessionsCard() {
+function SessionsCard({ account }: { account: AccountData }) {
     const signOutAll = useAction();
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
@@ -296,7 +450,10 @@ function SessionsCard() {
                 busy={signOutAll.isRunning}
                 error={signOutAll.error}
             >
-                This signs you out on every device, this one too. Other devices are signed out within 15 minutes. You can sign back in with Steam any time.
+                This signs you out on every device, this one too. Other devices are signed out within 15 minutes.
+                {account.hasPassword
+                    ? account.steam.verified ? ' You can sign back in with your password or with Steam any time.' : ' You can sign back in with your password any time.'
+                    : ' You can sign back in with Steam any time.'}
             </ConfirmDialog>
         </Card>
     );

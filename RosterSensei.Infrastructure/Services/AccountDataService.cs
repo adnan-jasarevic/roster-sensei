@@ -153,6 +153,8 @@ public class AccountDataService : IAccountDataService
             {
                 UserId = user.Id,
                 Username = user.UserName,
+                Email = user.Email,
+                HasPassword = user.PasswordHash != null,
                 SteamId = user.SteamId,
                 SteamVerified = user.SteamVerified,
                 SteamPersonaName = user.SteamPersonaName,

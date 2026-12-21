@@ -542,7 +542,7 @@ function InviteDialog({ teamId, onClose, onCreated }: InviteDialogProps) {
                 {create.error && <Alert tone="danger">{create.error}</Alert>}
                 {!link ? (
                     <p className="text-sm text-fg-muted">
-                        Make a link and send it to the player any way you like, on Discord or in a Steam chat. They sign in with Steam and join as a Player. Each link works for one player and expires after 3 days.
+                        Make a link and send it to the player any way you like, on Discord or in a Steam chat. They sign in with Steam or a password and join as a Player. Each link works for one player and expires after 3 days.
                     </p>
                 ) : (
                     <>

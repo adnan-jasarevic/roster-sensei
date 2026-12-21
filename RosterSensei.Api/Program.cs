@@ -90,12 +90,23 @@ builder.Services.AddHsts(options =>
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseRosterSenseiPostgres(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Users sign in through Steam only, so accounts have no email or password. UserName is the display name,
-// which starts as the Steam name, so any characters are allowed (DisplayName checks what's sensible).
+// Users sign in through Steam, or with a password. UserName is the display name, which starts as the Steam
+// name, so any characters are allowed (DisplayName checks what's sensible). An email is optional, so
+// Identity's own email check (which would require one) is off; the unique index on it still applies.
+// Passwords only need a length (see PasswordRules). Too many wrong ones in a row lock the account for a while.
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
     {
         options.User.RequireUniqueEmail = false;
         options.User.AllowedUserNameCharacters = string.Empty;
+        options.Password.RequiredLength = PasswordRules.MinLength;
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequiredUniqueChars = 1;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = builder.Configuration.GetValue("Lockout:MaxFailedAttempts", 5);
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue("Lockout:Minutes", 15));
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();

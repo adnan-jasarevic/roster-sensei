@@ -22,6 +22,10 @@ public class AccountDataProfileDto
 {
     public string UserId { get; set; } = string.Empty;
     public string? Username { get; set; }
+    // Given at sign-up by accounts that sign in with a password, or null.
+    public string? Email { get; set; }
+    // Whether the account has a password. The password itself is only stored as a one-way hash and never exported.
+    public bool HasPassword { get; set; }
     public string? SteamId { get; set; }
     public bool SteamVerified { get; set; }
     public string? SteamPersonaName { get; set; }

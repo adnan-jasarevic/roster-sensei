@@ -11,9 +11,14 @@ const api = axios.create({
     },
 });
 
-// Steam sign-in, refresh and logout carry the HttpOnly cookies, so they're sent with credentials.
+// Signing in, refresh and logout carry the HttpOnly cookies, so they're sent with credentials.
 // No other request needs them: the cookie is only for /api/Auth.
 const isAuthRequest = (config: InternalAxiosRequestConfig) => /\/Auth\//.test(config.url ?? '');
+
+// The requests that sign in or hold the session themselves. Their 401 is an answer (wrong password, session
+// over), not an expired access token. Other /Auth requests, like linking Steam, refresh and retry as usual.
+const isSessionRequest = (config: InternalAxiosRequestConfig) =>
+    /\/Auth\/(login|register|refresh|logout|steam|steam\/complete)$/.test(config.url ?? '');
 
 // After a long quiet spell the API has probably gone to sleep: wait for it to wake (the app shows the
 // waking screen meanwhile) instead of letting the request hang on its own.
@@ -108,12 +113,12 @@ api.interceptors.response.use(
 // A 401 means the access token has expired (or is no good): refresh it once and send the request again.
 // If the server refuses the refresh, the session is over. If the refresh can't reach the server, the
 // request fails as it is and the user stays signed in, so a dropped connection doesn't log anyone out.
-// Login, refresh and logout themselves are left alone, so wrong credentials still show their own error.
+// Signing in, refresh and logout themselves are left alone, so wrong credentials still show their own error.
 api.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
         const config = error.config as RetriableConfig | undefined;
-        if (error.response?.status !== 401 || !config || isAuthRequest(config)) {
+        if (error.response?.status !== 401 || !config || isSessionRequest(config)) {
             return Promise.reject(error);
         }
 

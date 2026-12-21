@@ -5,7 +5,7 @@ import { Logo } from '../components/brand/logo';
 import { isSignedIn } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
-const LAST_UPDATED = '18 December 2026';
+const LAST_UPDATED = '21 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -50,12 +50,13 @@ export default function Privacy() {
 
                 <Section title="What is stored">
                     <ul className="flex list-disc flex-col gap-2 pl-5">
-                        <li><strong className="text-fg">Your account:</strong> your Steam ID, the name and avatar from your public Steam profile (refreshed about once a week), your display name, and when you signed up. No email address or password is stored.</li>
+                        <li><strong className="text-fg">Your account:</strong> your display name and when you signed up. If you use Steam: your Steam ID and the name and avatar from your public Steam profile (refreshed about once a week).</li>
+                        <li><strong className="text-fg">If you sign up with a password:</strong> your password, stored only as a one-way hash that can't be turned back into the password, and your email address if you give one. The email is only used to sign in; Roster Sensei never sends you emails and never shows it to your teams.</li>
                         <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role, when you joined, and which invite link you joined with.</li>
                         <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, and anything you add to matches and the calendar.</li>
                         <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
                         <li><strong className="text-fg">Notifications</strong> such as availability reminders and schedule changes, and which kinds you turned off.</li>
-                        <li><strong className="text-fg">Technical data:</strong> a sign-in cookie that keeps you signed in, and short-lived server logs of requests (page, time and account ID) used to find bugs and stop abuse. Your IP address is used to rate-limit sign-ins and is not stored.</li>
+                        <li><strong className="text-fg">Technical data:</strong> a sign-in cookie that keeps you signed in, and short-lived server logs of requests (page, time and account ID) used to find bugs and stop abuse. Your IP address is used to rate-limit sign-ins and is not stored. Too many wrong passwords in a row lock the account for a while, so the number of recent wrong tries is kept with it.</li>
                     </ul>
                     <p>There are no ads, no analytics and no tracking cookies. Your data is never sold or shared for marketing.</p>
                 </Section>
@@ -70,7 +71,7 @@ export default function Privacy() {
 
                 <Section title="Who can see it">
                     <p>
-                        Members of your teams see your name, Steam profile, role, availability, map ratings and match stats.
+                        Members of your teams see your name, your Steam profile if you linked one, your role, availability, map ratings and match stats.
                         Nobody outside your teams sees them. Adnan can access the database to run and fix the service, and sees totals like the number of sign-ups and active teams.
                     </p>
                 </Section>
@@ -83,7 +84,7 @@ export default function Privacy() {
                         <li><strong className="text-fg">Cloudflare</strong> delivers the website through its worldwide network.</li>
                         <li><strong className="text-fg">GitHub</strong> stores encrypted database backups.</li>
                         <li><strong className="text-fg">Sentry</strong> receives crash reports when something breaks. They contain the error and the page or request it happened on, but not your name, IP address, cookies or anything you typed.</li>
-                        <li><strong className="text-fg">Steam (Valve)</strong> confirms who you are when you sign in. Roster Sensei never sees your Steam password.</li>
+                        <li><strong className="text-fg">Steam (Valve)</strong> confirms who you are when you sign in or link Steam. Roster Sensei never sees your Steam password.</li>
                     </ul>
                     <p>Some of these companies are based in the United States and use the EU's standard contractual clauses or the EU-US Data Privacy Framework for transfers.</p>
                 </Section>
@@ -91,7 +92,7 @@ export default function Privacy() {
                 <Section title="How long">
                     <p>
                         Your data is kept while you have an account. When you delete your account, your personal data is removed straight away.
-                        Match stats you were part of stay in your teams' history, shown as "Deleted player" and no longer linked to you or your Steam account.
+                        Match stats you were part of stay in your teams' history, shown as "Deleted player" and no longer linked to you, your email or your Steam account.
                         Encrypted backups roll over and are gone within 90 days. Server logs are kept for a few days, and crash reports for 30 days.
                     </p>
                 </Section>

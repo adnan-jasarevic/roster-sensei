@@ -187,7 +187,7 @@ public sealed class TestDatabase : IDisposable
     }
 
     public AccountService AccountService() =>
-        new(new UserRepository(CreateContext(), new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()));
+        new(new UserRepository(CreateContext(), new Microsoft.AspNetCore.Identity.UpperInvariantLookupNormalizer()), SteamProfiles, Time);
 
     public FakeActiveUsers ActiveUsers { get; } = new();
 
