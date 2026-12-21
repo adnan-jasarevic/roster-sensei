@@ -147,7 +147,7 @@ Expired and revoked tokens are refused (401) and the cookie is cleared. Tests: `
 
 ### Steam sign-in
 
-Handled by `SteamSignInService` and `SteamSignInStateStore`. Steam sign-in is the only way in. A started
+Handled by `SteamSignInService` and `SteamSignInStateStore`. Linking Steam to an account that signs in with a password (`POST /api/Auth/steam/link` and `/link/complete`) goes through the same states; its state also carries the user, so it only opens for that user and never as a sign-in. A started
 sign-in is not stored: the state in the return URL is encrypted with the Data Protection keys and carries an
 ID and an expiry. Only a finished one gets a row, `UsedSteamSignIn` in
 `RosterSensei.Infrastructure/Persistence/UsedSteamSignIn.cs`.

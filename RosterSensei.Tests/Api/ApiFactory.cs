@@ -146,6 +146,27 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
+    public const string Password = "correct horse battery";
+
+    public static string EmailOf(string name) => $"{name}@example.com";
+
+    // Signs a new user up with a password (and an email, unless withEmail is false), and returns a client that
+    // sends their token and holds their refresh cookie. The user has no Steam account.
+    public async Task<HttpClient> RegisteredClientAsync(string name, bool withEmail = true)
+    {
+        var client = CreateHttpsClient();
+        var response = await client.PostAsJsonAsync("/api/Auth/register", new RegisterDto
+        {
+            Username = name,
+            Email = withEmail ? EmailOf(name) : null,
+            Password = Password
+        });
+        response.EnsureSuccessStatusCode();
+        var auth = (await response.Content.ReadFromJsonAsync<AuthResponseDto>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        return client;
+    }
+
     // Runs both steps of a Steam sign-in on this client, as if Steam confirmed steamId, and returns the session.
     public static async Task<AuthResponseDto> SignInThroughSteamAsync(HttpClient client, string steamId)
     {

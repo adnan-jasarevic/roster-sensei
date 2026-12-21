@@ -21,7 +21,7 @@ public class UserRepository : IUserRepository
     {
         return await _context.Users
             .Where(u => u.Id == userId)
-            .Select(u => new AccountDetails(u.UserName ?? string.Empty, new SteamLink(u.SteamId, u.SteamVerified, u.SteamPersonaName, u.SteamAvatarUrl)))
+            .Select(u => new AccountDetails(u.UserName ?? string.Empty, u.Email, u.PasswordHash != null, new SteamLink(u.SteamId, u.SteamVerified, u.SteamPersonaName, u.SteamAvatarUrl)))
             .FirstOrDefaultAsync(cancellationToken);
     }
 
@@ -45,6 +45,49 @@ public class UserRepository : IUserRepository
             return updated == 1 ? WriteOutcome.Done : WriteOutcome.Rejected;
         }
         catch (DbException ex) when (!ex.IsConnectionFailure())
+        {
+            return WriteOutcome.Conflict;
+        }
+    }
+
+    public Task<WriteOutcome> LinkVerifiedSteamIdAsync(string userId, string steamId) =>
+        _context.RunWithRetriesAsync(() => LinkVerifiedSteamIdOnceAsync(userId, steamId));
+
+    private async Task<WriteOutcome> LinkVerifiedSteamIdOnceAsync(string userId, string steamId)
+    {
+        // Single-column UPDATEs: they don't load the user, so they can't overwrite a concurrent password or
+        // name change, and they don't trip Identity's ConcurrencyStamp check. The transaction makes "free the
+        // unverified claim, then link" one step.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            await _context.Users
+                .Where(u => u.SteamId == steamId && u.Id != userId && !u.SteamVerified)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.SteamId, (string?)null)
+                    .SetProperty(u => u.SteamPersonaName, (string?)null)
+                    .SetProperty(u => u.SteamAvatarUrl, (string?)null)
+                    .SetProperty(u => u.SteamProfileRefreshDueAt, (DateTime?)null));
+
+            // A different account than before loses the old name and avatar; the same one keeps them.
+            // Either way the background refresh picks it up soon, in case the lookup after linking fails.
+            var updated = await _context.Users
+                .Where(u => u.Id == userId && u.DeletedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.SteamPersonaName, u => u.SteamId == steamId ? u.SteamPersonaName : null)
+                    .SetProperty(u => u.SteamAvatarUrl, u => u.SteamId == steamId ? u.SteamAvatarUrl : null)
+                    .SetProperty(u => u.SteamProfileRefreshDueAt, (DateTime?)null)
+                    .SetProperty(u => u.SteamId, steamId)
+                    .SetProperty(u => u.SteamVerified, true));
+
+            if (updated != 1)
+                return WriteOutcome.Rejected;
+
+            await transaction.CommitAsync();
+            return WriteOutcome.Done;
+        }
+        // The unique index on SteamId: another user has this account verified, or linked it at the same moment.
+        catch (Exception ex) when ((ex is DbUpdateException or DbException) && !ex.IsConnectionFailure())
         {
             return WriteOutcome.Conflict;
         }
