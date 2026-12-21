@@ -3,6 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using RosterSensei.Application.Common;
 using RosterSensei.Application.Interfaces;
 
 namespace RosterSensei.Infrastructure.Steam;
@@ -189,7 +190,8 @@ public sealed class SteamCommunityProfileProvider : ISteamProfileProvider, IDisp
         if (root?.Name.LocalName != "profile" || (string?)root.Element("steamID64") != steamId)
             return new Lookup(Outcome.Failed, null);
 
-        var name = ((string?)root.Element("steamID"))?.Trim();
+        // Teammates see it on the roster, so marks stacked into "zalgo" text are dropped, like in display names.
+        var name = ((string?)root.Element("steamID"))?.Trim() is { } raw ? DisplayName.LimitStackedMarks(raw) : null;
         if (string.IsNullOrEmpty(name))
             return new Lookup(Outcome.Missing, null);
         if (name.Length > MaxPersonaNameLength)

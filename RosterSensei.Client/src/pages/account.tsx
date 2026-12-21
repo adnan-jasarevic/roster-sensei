@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Gamepad2, MessageSquarePlus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, ExternalLink, Gamepad2, LogOut, MessageSquarePlus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '../services/api';
 import { signOut } from '../services/session';
 import { useAction } from '../hooks/use-action';
@@ -41,6 +41,7 @@ export default function Account() {
                     {/* Keyed by the saved name, so the field starts over from it after a save or a reload. */}
                     <DisplayNameCard key={account.displayName} account={account} onSaved={setSaved} />
                     <SteamAccountCard account={account} />
+                    <SessionsCard />
                     <YourDataCard />
                     <FeedbackCard />
                 </div>
@@ -144,6 +145,50 @@ function SteamAccountCard({ account }: { account: AccountData }) {
                     <p className="text-sm text-fg-muted">No Steam account on this account. It was made before sign-in went Steam-only.</p>
                 )}
             </div>
+        </Card>
+    );
+}
+
+// For a lost or shared device: ends the session on every device, this one included.
+function SessionsCard() {
+    const signOutAll = useAction();
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+
+    const handleConfirm = async () => {
+        const result = await signOutAll.run(() => api.post('/Auth/logout-everywhere'), 'Failed to sign out everywhere.');
+        if (!result.ok) return;
+        signOut();
+        window.location.assign('/login');
+    };
+
+    return (
+        <Card>
+            <CardHeader
+                title="Signed-in devices"
+                description="You stay signed in on each device for up to 14 days. Lost a phone, or signed in on someone else's computer? Sign out everywhere."
+            />
+            <div className="border-t border-line px-5 py-4">
+                <Button
+                    variant="secondary"
+                    onClick={() => { signOutAll.reset(); setIsConfirmOpen(true); }}
+                    leftIcon={<LogOut className="size-4" aria-hidden="true" />}
+                >
+                    Sign out everywhere
+                </Button>
+            </div>
+
+            <ConfirmDialog
+                open={isConfirmOpen}
+                onClose={() => setIsConfirmOpen(false)}
+                onConfirm={handleConfirm}
+                title="Sign out everywhere"
+                confirmLabel="Sign out everywhere"
+                busyLabel="Signing out..."
+                busy={signOutAll.isRunning}
+                error={signOutAll.error}
+            >
+                This signs you out on every device, this one too. Other devices are signed out within 15 minutes. You can sign back in with Steam any time.
+            </ConfirmDialog>
         </Card>
     );
 }

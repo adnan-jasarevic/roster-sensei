@@ -173,6 +173,46 @@ public class AuthSessionApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await PostWithCookieAsync("/api/Auth/logout", null)).StatusCode);
     }
 
+    private async Task<HttpResponseMessage> LogoutEverywhereAsync(HttpResponseMessage login, string? origin = Frontend)
+    {
+        var auth = await login.Content.ReadFromJsonAsync<AuthResponseDto>();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/Auth/logout-everywhere");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+        request.Headers.Add("Cookie", $"rs_refresh={RefreshTokenOf(login)}");
+        if (origin != null)
+            request.Headers.Add("Origin", origin);
+        return await Client().SendAsync(request);
+    }
+
+    [Fact]
+    public async Task Signing_out_everywhere_ends_every_session_of_the_user_only()
+    {
+        var phone = await SignInAsync("alice");
+        var laptop = await SignInAsync("alice");
+        var bob = await SignInAsync("bob");
+
+        var response = await LogoutEverywhereAsync(laptop);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("expires=Thu, 01 Jan 1970", SetCookieOf(response));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(RefreshTokenOf(phone), Frontend)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(RefreshTokenOf(laptop), Frontend)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(RefreshTokenOf(bob), Frontend)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Signing_out_everywhere_needs_a_signed_in_user_on_this_site()
+    {
+        var login = await SignInAsync("alice");
+
+        // Only the refresh cookie, no access token.
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await PostWithCookieAsync("/api/Auth/logout-everywhere", RefreshTokenOf(login), Frontend)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await LogoutEverywhereAsync(login, "https://evil.example")).StatusCode);
+        // The session is untouched.
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(RefreshTokenOf(login), Frontend)).StatusCode);
+    }
+
     [Theory]
     [InlineData("/api/Auth/refresh")]
     [InlineData("/api/Auth/logout")]

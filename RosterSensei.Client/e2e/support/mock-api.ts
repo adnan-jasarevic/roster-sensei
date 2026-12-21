@@ -363,6 +363,7 @@ export class MockApi {
         }
 
         if (method === 'POST' && path === '/Auth/logout') return { json: { message: 'Logged out.' } };
+        if (method === 'POST' && path === '/Auth/logout-everywhere') return { json: { message: 'Signed out on every device.' } };
 
         if (method === 'GET' && path === '/Teams/my-teams') return { json: this.teams.map(t => this.teamDto(t)) };
 

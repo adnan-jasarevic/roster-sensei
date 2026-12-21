@@ -13,8 +13,11 @@ public class ChangeDisplayNameDtoValidator : AbstractValidator<ChangeDisplayName
             .WithMessage($"The name must be at least {DisplayName.MinLength} characters long.")
             .Must(name => DisplayName.Length(DisplayName.Clean(name)) <= DisplayName.MaxLength)
             .WithMessage($"The name cannot be longer than {DisplayName.MaxLength} characters.")
+            .Must(name => !DisplayName.HasStackedMarks(name))
+            .WithMessage("The name has too many accent marks on one letter.")
             // Leading or trailing spaces are fine (they get trimmed); invisible or control characters aren't.
-            .Must(name => DisplayName.Clean(name) == string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Must(name => DisplayName.HasStackedMarks(name)
+                || DisplayName.Clean(name) == string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
             .WithMessage("The name has characters that can't be used.")
             .Must(name => !DisplayName.IsReserved(name))
             .WithMessage("That name can't be used. Try another one.");

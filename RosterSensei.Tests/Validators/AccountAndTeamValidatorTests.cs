@@ -37,6 +37,9 @@ public class AccountAndTeamValidatorTests
     [InlineData("  padded  ")]
     [InlineData("Ünïcödé ✓")]
     [InlineData("🦊🦊🦊")]
+    [InlineData("Nguye\u0302\u0303n")] // Vietnamese typed as separate marks
+    [InlineData("กิ่งไม้")] // Thai: a vowel and a tone mark on one letter
+    [InlineData("क्षत्रिय")]
     public void A_display_name_with_any_visible_characters_is_valid(string name) =>
         AssertValid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = name });
 
@@ -46,6 +49,7 @@ public class AccountAndTeamValidatorTests
     [InlineData("ab")]
     [InlineData("a\u0000bc")]
     [InlineData("ali\u200Bce")]
+    [InlineData("Za\u0300\u0301\u0302\u0303lgo")]
     public void A_bad_display_name_is_rejected(string name) =>
         AssertInvalid(new ChangeDisplayNameDtoValidator(), new ChangeDisplayNameDto { DisplayName = name }, nameof(ChangeDisplayNameDto.DisplayName));
 

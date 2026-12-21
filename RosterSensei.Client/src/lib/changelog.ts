@@ -37,6 +37,13 @@ export const UNRELEASED: ChangelogGroup[] = [
             'Linked calendars can now be up to 1 MB instead of 5 MB, which keeps the site stable when several teams sync at once. A bigger calendar can still be copied in once by importing it as a file.',
         ],
     },
+    {
+        title: 'Account',
+        items: [
+            'New "Sign out everywhere" button on the Account page, for a lost phone or a computer you signed in on by mistake.',
+            'Names can no longer pile up so many accent marks on one letter that they draw over the rest of the page.',
+        ],
+    },
 ];
 
 export const CHANGELOG: ChangelogEntry[] = [
