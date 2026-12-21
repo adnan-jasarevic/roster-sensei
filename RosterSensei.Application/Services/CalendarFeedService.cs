@@ -18,6 +18,8 @@ public partial class CalendarFeedService : ICalendarFeedService
     private static readonly TimeSpan ManualSyncGap = TimeSpan.FromMinutes(1);
     // One fetch and read, however slow the other side is.
     private static readonly TimeSpan SyncTimeout = TimeSpan.FromSeconds(20);
+    // How long a read waits for its turn when other calendars are being read (see CalendarReadGate).
+    private static readonly TimeSpan ReadQueueWait = TimeSpan.FromSeconds(20);
 
     private const string ForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can manage linked calendars.";
     private const string ImportForbiddenMessage = "Only the team Owner, Captain, Officers or Coaches can import a calendar.";
@@ -31,6 +33,7 @@ public partial class CalendarFeedService : ICalendarFeedService
     private readonly ICalendarReader _reader;
     private readonly ICalendarLinkProtector _protector;
     private readonly ICalendarImportService _importService;
+    private readonly CalendarReadGate _readGate;
     private readonly TimeProvider _time;
 
     public CalendarFeedService(
@@ -41,6 +44,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         ICalendarReader reader,
         ICalendarLinkProtector protector,
         ICalendarImportService importService,
+        CalendarReadGate readGate,
         TimeProvider time)
     {
         _feeds = feeds;
@@ -50,6 +54,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         _reader = reader;
         _protector = protector;
         _importService = importService;
+        _readGate = readGate;
         _time = time;
     }
 
@@ -282,9 +287,11 @@ public partial class CalendarFeedService : ICalendarFeedService
 
     private async Task<(IReadOnlyList<CalendarFileEvent>? Events, string? Error)> FetchAndReadAsync(Uri url, string timeZone)
     {
-        using var timeout = new CancellationTokenSource(SyncTimeout);
+        if (!await _readGate.EnterAsync(ReadQueueWait))
+            return (null, "The server is busy reading other calendars. Try again in a minute.");
         try
         {
+            using var timeout = new CancellationTokenSource(SyncTimeout);
             var text = await _fetcher.FetchAsync(url, timeout.Token);
             return (_reader.Read(text, timeZone, Now), null);
         }
@@ -292,9 +299,13 @@ public partial class CalendarFeedService : ICalendarFeedService
         {
             return (null, ex.Message);
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             return (null, "The calendar took too long to answer. Try again later.");
+        }
+        finally
+        {
+            _readGate.Leave();
         }
     }
 

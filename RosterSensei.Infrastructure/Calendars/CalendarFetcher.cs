@@ -12,7 +12,10 @@ namespace RosterSensei.Infrastructure.Calendars;
 public sealed class CalendarFetcher : ICalendarFetcher
 {
     public const string HttpClientName = "calendar-links";
-    public const int MaxBytes = 5 * 1024 * 1024;
+    // Kept small because the whole calendar, and its parsed copy, sit in memory while it's read. A synced
+    // calendar of upcoming matches is a few KB; a bigger calendar can still be imported once as a file.
+    public const int MaxBytes = 1024 * 1024;
+    private const string TooBigMessage = "That calendar is bigger than 1 MB. To copy it in once, download it and import the file instead.";
     private const int MaxRedirects = 3;
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -81,7 +84,7 @@ public sealed class CalendarFetcher : ICalendarFetcher
                 if (!response.IsSuccessStatusCode)
                     throw new CalendarReadException("The calendar couldn't be reached. Try again later.");
                 if (response.Content.Headers.ContentLength > MaxBytes)
-                    throw new CalendarReadException("That calendar is bigger than 5 MB.");
+                    throw new CalendarReadException(TooBigMessage);
 
                 return await ReadCappedAsync(response.Content, cancellationToken);
             }
@@ -99,7 +102,7 @@ public sealed class CalendarFetcher : ICalendarFetcher
             while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
             {
                 if (buffer.Length + read > MaxBytes)
-                    throw new CalendarReadException("That calendar is bigger than 5 MB.");
+                    throw new CalendarReadException(TooBigMessage);
                 buffer.Write(chunk, 0, read);
             }
         }

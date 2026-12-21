@@ -1,4 +1,5 @@
-﻿using RosterSensei.Application.Interfaces;
+﻿using RosterSensei.Application.Common;
+using RosterSensei.Application.Interfaces;
 using RosterSensei.Application.Services;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
@@ -140,13 +141,14 @@ public sealed class TestDatabase : IDisposable
     }
 
     public FakeCalendarFetcher CalendarFetcher { get; } = new();
+    public CalendarReadGate CalendarReadGate { get; } = new();
 
     public CalendarFeedService CalendarFeedService()
     {
         var context = CreateContext();
         var import = new CalendarImportService(new TeamEventRepository(context), new TeamEventTypeRepository(context), Teams(context));
         return new CalendarFeedService(new CalendarFeedRepository(context), new TeamEventRepository(context), Teams(context),
-            CalendarFetcher, new RosterSensei.Infrastructure.Calendars.IcsCalendarReader(), new FakeLinkProtector(), import, Time);
+            CalendarFetcher, new RosterSensei.Infrastructure.Calendars.IcsCalendarReader(), new FakeLinkProtector(), import, CalendarReadGate, Time);
     }
 
     public TeamOffDayService OffDayService()
