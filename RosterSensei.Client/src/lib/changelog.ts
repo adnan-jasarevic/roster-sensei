@@ -23,9 +23,12 @@ export interface ChangelogEntry {
 
 export const UNRELEASED: ChangelogGroup[] = [
     {
-        title: 'Fixes',
+        title: 'Speed',
         items: [
-            'If the site was open while an update went out, opening some pages (like Statistics) could show an error. The page now reloads by itself and opens the new version.',
+            'The site comes back much faster after it has been idle for a while.',
+            'After an update, the first page you open loads as quickly as the rest instead of hanging on a loading screen.',
+            'While the server starts, a progress bar shows how it is going, instead of an empty page.',
+            'A tab left open during an update reloads by itself instead of going blank when you open another page.',
         ],
     },
 ];

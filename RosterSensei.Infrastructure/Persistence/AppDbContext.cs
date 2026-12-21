@@ -43,7 +43,8 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
         configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
     }
 
-    private class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+    // Internal, not private: the compiled model (CompiledModel/) creates it too.
+    internal sealed class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
     {
         public UtcDateTimeConverter()
             : base(
