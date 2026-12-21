@@ -182,7 +182,8 @@ test.describe('notification settings', () => {
         await expect(card.getByRole('switch')).toHaveCount(5);
         for (const toggle of await card.getByRole('switch').all()) await expect(toggle).toBeChecked();
 
-        await results.uncheck({ force: true });
+        // Click the row, like a user would: the checkbox itself is visually hidden.
+        await card.locator('label', { hasText: /^Results/ }).click();
 
         await expect(page.getByText('Notifications turned off.')).toBeVisible();
         await expect(results).not.toBeChecked();
@@ -196,7 +197,7 @@ test.describe('notification settings', () => {
         await page.goto('/account');
 
         const reminders = page.getByRole('switch', { name: /^Availability reminders/ });
-        await reminders.uncheck({ force: true });
+        await page.locator('label', { hasText: /^Availability reminders/ }).click();
 
         await expect(page.getByRole('group', { name: 'Notifications you get' }).getByRole('alert')).toBeVisible();
         await expect(reminders).toBeChecked();
