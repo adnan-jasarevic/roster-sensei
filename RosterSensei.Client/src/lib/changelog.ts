@@ -21,7 +21,14 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Fixes',
+        items: [
+            'If the site was open while an update went out, opening some pages (like Statistics) could show an error. The page now reloads by itself and opens the new version.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

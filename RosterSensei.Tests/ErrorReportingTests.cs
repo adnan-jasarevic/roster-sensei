@@ -19,6 +19,19 @@ public class ErrorReportingTests
     }
 
     [Fact]
+    public void A_cancelled_sign_in_check_is_not_reported()
+    {
+        const string jwt = "Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler";
+
+        Assert.True(ErrorReporting.IsIgnoredLogEntry(jwt, new OperationCanceledException()));
+        Assert.True(ErrorReporting.IsIgnoredLogEntry(jwt, new TaskCanceledException()));
+        Assert.False(ErrorReporting.IsIgnoredLogEntry(jwt, new InvalidOperationException("boom")));
+        Assert.False(ErrorReporting.IsIgnoredLogEntry("RosterSensei.Api.Middleware.GlobalExceptionHandler",
+            new OperationCanceledException()));
+        Assert.True(ErrorReporting.IsIgnoredLogEntry("Microsoft.EntityFrameworkCore.Database.Command", null));
+    }
+
+    [Fact]
     public void Reports_carry_no_user_headers_cookies_or_query()
     {
         var sentryEvent = new SentryEvent(new InvalidOperationException("boom"))
