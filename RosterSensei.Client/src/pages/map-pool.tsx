@@ -171,7 +171,7 @@ function SideTable({ side, pool, ratingOf, sort, onSort, onSave }: SideTableProp
     const headingId = `map-pool-${side}`;
 
     return (
-        <Card>
+        <Card data-tour="map-pool">
             <header className="flex items-center gap-2 px-5 pt-5 pb-4">
                 <Badge tone={side === 'T' ? 'warning' : 'neutral'}>{side}</Badge>
                 <h2 id={headingId} className="text-base font-bold text-fg">{SIDE_LABELS[side]}</h2>

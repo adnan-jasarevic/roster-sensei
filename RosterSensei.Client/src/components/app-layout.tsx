@@ -13,6 +13,11 @@ import { PageSkeleton } from './page-skeletons';
 import MasterTesterPanel from './master-tester-panel';
 import WhatsNewModal from './whats-new-modal';
 import { VERSION_LABEL } from '../lib/changelog';
+import { GUEST_TOUR } from '../lib/tours';
+import { useIsGuest } from '../hooks/use-guest';
+import { exitGuestMode, isGuestTourPending, markGuestTourSeen } from '../services/guest-mode';
+import GuestBanner from './guest-banner';
+import Tour from './tour';
 
 // `shortLabel` is for the bottom tabs on phones and tablets: seven tabs leave each about 47px on a 360px phone.
 const NAV_ITEMS: { to: string; label: string; shortLabel?: string; icon: LucideIcon }[] = [
@@ -60,16 +65,21 @@ export default function AppLayout() {
     const previousPath = useRef(pathname);
 
     const { data: teams, isLoading: teamsLoading, error: teamsError, reload: reloadTeams } = useResource(loadTeams, 'Failed to load your teams.');
-    const [selectedTeamId, setSelectedTeamId] = useState<number | null>(readSelectedTeam);
+    const isGuest = useIsGuest();
+    const [selectedTeamId, setSelectedTeamId] = useState<number | null>(() => (isGuest ? null : readSelectedTeam()));
+    // A guest gets the tour on arriving, and can open it again from the guest bar.
+    const [isTourOpen, setIsTourOpen] = useState(() => isGuest && isGuestTourPending());
 
     const selectTeam = useCallback((teamId: number) => {
         setSelectedTeamId(teamId);
+        // A guest's sample team isn't remembered: guest mode keeps nothing.
+        if (isGuest) return;
         try {
             localStorage.setItem(SELECTED_TEAM_KEY, String(teamId));
         } catch {
             // The choice just won't survive a reload.
         }
-    }, []);
+    }, [isGuest]);
 
     // Goes up when the master tester generates data, so the open page mounts again and reloads.
     const [dataVersion, setDataVersion] = useState(0);
@@ -105,6 +115,16 @@ export default function AppLayout() {
     const handleLogout = () => {
         logOut();
         navigate('/login');
+    };
+
+    const closeTour = () => {
+        markGuestTourSeen();
+        setIsTourOpen(false);
+    };
+
+    const leaveGuestMode = (to: '/login' | '/register') => {
+        exitGuestMode();
+        navigate(to);
     };
 
     const currentPage = pathname.startsWith('/account') ? 'Account' : pathname.startsWith('/changelog') ? 'Changelog' : NAV_ITEMS.find(item => pathname.startsWith(item.to))?.label;
@@ -150,6 +170,13 @@ export default function AppLayout() {
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
+                {isGuest && (
+                    <GuestBanner
+                        onTour={() => setIsTourOpen(true)}
+                        onSignUp={() => leaveGuestMode('/register')}
+                        onExit={() => leaveGuestMode('/login')}
+                    />
+                )}
                 <TopNavigation
                     teams={teams ?? []}
                     selectedTeam={selectedTeam}
@@ -182,10 +209,13 @@ export default function AppLayout() {
                 </nav>
             </div>
 
-            <WhatsNewModal />
+            {/* A guest is shown the tour instead; the release notes can wait until they have an account. */}
+            {!isGuest && <WhatsNewModal />}
 
             {/* Renders nothing unless the API says this user is a master tester. */}
-            <MasterTesterPanel selectedTeam={selectedTeam} onTeamCreated={handleTestTeamCreated} onDataChanged={handleTestDataChanged} />
+            {!isGuest && <MasterTesterPanel selectedTeam={selectedTeam} onTeamCreated={handleTestTeamCreated} onDataChanged={handleTestDataChanged} />}
+
+            {isGuest && isTourOpen && <Tour steps={GUEST_TOUR} label="Guided tour" onClose={closeTour} />}
 
             {/* Tells screen reader users the page changed, as a full page load would. */}
             <div role="status" className="sr-only">{currentPage}</div>

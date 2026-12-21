@@ -23,6 +23,15 @@ export interface ChangelogEntry {
 
 export const UNRELEASED: ChangelogGroup[] = [
     {
+        title: 'Try it without an account',
+        items: [
+            'Curious? Choose "Try it without signing in" on the sign-in page to look around a sample team with players, matches, a calendar, availability and statistics.',
+            'Change anything you like in the sample team. Nothing is saved: it all resets when you reload the page or leave.',
+            'A short tour walks you through the main parts of the app. Take it again any time from the bar at the top.',
+            'A few things need an account, like inviting players, importing demos and linking Steam. Sign up from the same bar to use them.',
+        ],
+    },
+    {
         title: 'Account',
         items: [
             "You can now sign up with a name and password instead of Steam. Adding an email is optional, and it's only used to sign in.",

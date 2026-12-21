@@ -159,7 +159,7 @@ function RosterContent({ team }: { team: Team }) {
 
             {error && members && <Alert tone="danger" className="mb-4">{error}</Alert>}
 
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden" data-tour="roster">
                 {isLoading ? (
                     <RosterSkeleton />
                 ) : error && !members ? (

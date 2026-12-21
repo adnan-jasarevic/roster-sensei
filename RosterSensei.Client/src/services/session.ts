@@ -22,6 +22,28 @@ export function getToken(): string | null {
 
 export const isSignedIn = () => getToken() !== null;
 
+// Guest mode: trying the app without an account. The flag lives only in memory, so a reload ends it, and
+// nothing about it is stored. While it's on, api.ts answers every request from sample data in the browser.
+let guest = false;
+const guestListeners = new Set<() => void>();
+
+export const isGuest = () => guest;
+
+/** Signed in, or trying the app as a guest: either way the app's pages can open. */
+export const hasSession = () => guest || isSignedIn();
+
+export function setGuest(on: boolean) {
+    if (guest === on) return;
+    guest = on;
+    for (const listener of guestListeners) listener();
+}
+
+/** Calls back when guest mode starts or ends; returns the unsubscribe. */
+export function subscribeGuest(listener: () => void): () => void {
+    guestListeners.add(listener);
+    return () => guestListeners.delete(listener);
+}
+
 export function signIn(token: string) {
     localStorage.setItem(TOKEN_KEY, token);
 }

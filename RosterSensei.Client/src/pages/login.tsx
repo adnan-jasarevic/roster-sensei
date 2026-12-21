@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogIn } from 'lucide-react';
+import { Compass, LogIn } from 'lucide-react';
 import api from '../services/api';
 import { signInErrorMessage } from '../services/errors';
 import { signIn, takeReturnPath } from '../services/session';
+import { enterGuestMode } from '../services/guest-mode';
 import { useAction } from '../hooks/use-action';
 import { readSteamReply } from '../lib/steam-reply';
 import { type LoginResponse, type SteamSignInStarted } from '../types';
@@ -18,6 +19,7 @@ export default function Login() {
     const start = useAction();
     const complete = useAction();
     const passwordLogin = useAction();
+    const guest = useAction();
 
     const [login, setLogin] = useState('');
     const [password, setPassword] = useState('');
@@ -68,6 +70,12 @@ export default function Login() {
         if (!result.ok) return;
         signIn(result.data.data.token);
         navigate(takeReturnPath() ?? '/dashboard', { replace: true });
+    };
+
+    // Guest mode: a sample team that lives in this tab only. Nothing is sent to the server.
+    const handleTryAsGuest = async () => {
+        const result = await guest.run(enterGuestMode, "Couldn't open the sample team. Check your connection and try again.");
+        if (result.ok) navigate('/dashboard');
     };
 
     const isFinishing = complete.isRunning || (complete.status === 'idle' && searchParams.has('openid.mode'));
@@ -126,6 +134,22 @@ export default function Login() {
                             Sign in with password
                         </Button>
                     </form>
+
+                    <div className="flex flex-col gap-2 border-t border-line pt-6">
+                        {guest.error && <Alert tone="danger">{guest.error}</Alert>}
+                        <Button
+                            variant="ghost"
+                            size="lg"
+                            fullWidth
+                            onClick={handleTryAsGuest}
+                            loading={guest.isRunning}
+                            loadingText="Opening the sample team..."
+                            leftIcon={<Compass className="size-5" aria-hidden="true" />}
+                        >
+                            Try it without signing in
+                        </Button>
+                        <p className="text-center text-xs text-fg-subtle">Look around a sample team with a short tour. Nothing you change is saved.</p>
+                    </div>
                 </div>
             )}
         </AuthLayout>

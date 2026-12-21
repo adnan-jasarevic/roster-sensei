@@ -121,7 +121,7 @@ function MatchesContent({ team, linkedMatchId }: { team: Team; linkedMatchId: nu
 
             {error && matches && <Alert tone="danger" className="mb-4">{error}</Alert>}
 
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden" data-tour="matches">
                 {isLoading ? (
                     <ListSkeleton rows={6} label="Loading matches" />
                 ) : error && !matches ? (
