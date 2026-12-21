@@ -49,6 +49,7 @@ export interface PlayerStatsRow {
     username: string;
     /** Finished matches the player played in the filter. */
     matches: number;
+    /** Matches won, or with a map picked, matches in which that map was won. */
     wins: number;
     /** Wins out of matches played, 0 to 100. */
     winRate: number;
@@ -96,6 +97,17 @@ const playedOn = (match: Match, mapName: string) => {
     return (scored.length > 0 ? scored : match.maps).some(map => map.mapName === mapName);
 };
 
+/**
+ * Whether the match counts as a win. With a map picked, that's the map's own result, so a series lost 1-2
+ * still counts as a win on the map that was won. A match saved without map scores falls back to its series
+ * result, which for a Bo1 is the map's result anyway.
+ */
+const wonMatch = (match: Match, mapName: string) => {
+    if (mapName === 'all') return match.matchOutcome === 'Win';
+    const map = match.maps.find(m => m.mapName === mapName && m.ourScore != null && m.opponentScore != null);
+    return map ? map.ourScore! > map.opponentScore! : match.matchOutcome === 'Win';
+};
+
 /** Finished matches the filters keep, oldest first. */
 export function filterFinishedMatches(matches: Match[], filters: Omit<PlayerStatsFilters, 'minMatches'>, now: Date): Match[] {
     const start = periodStart(filters.period, now);
@@ -135,7 +147,7 @@ export function playerStats(matches: Match[], filters: PlayerStatsFilters, now: 
             // Matches are oldest first, so the name ends up as the most recent one.
             player.username = entry.username;
             player.matches++;
-            if (match.matchOutcome === 'Win') player.wins++;
+            if (wonMatch(match, filters.map)) player.wins++;
             if (entry.kills != null && entry.deaths != null) {
                 player.kills += entry.kills;
                 player.deaths += entry.deaths;

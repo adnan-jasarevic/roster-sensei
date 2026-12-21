@@ -48,7 +48,7 @@ const DEFAULT_MIN_MATCHES = 1;
 const COLUMNS: { key: PlayerStatsSortKey; label: string; numeric: boolean; hint?: string }[] = [
     { key: 'username', label: 'Player', numeric: false },
     { key: 'matches', label: 'Matches', numeric: true, hint: 'Finished matches played' },
-    { key: 'winRate', label: 'Win rate', numeric: true, hint: 'Wins out of the matches played' },
+    { key: 'winRate', label: 'Win rate', numeric: true, hint: 'Wins out of the matches played. With a map picked, the matches in which that map was won' },
     { key: 'killDeath', label: 'K/D', numeric: true, hint: 'Kills per death' },
     { key: 'adr', label: 'ADR', numeric: true, hint: 'Average damage per round, averaged over matches' },
     { key: 'headshotPercentage', label: 'HS%', numeric: true, hint: 'Headshot percentage, averaged over matches' },

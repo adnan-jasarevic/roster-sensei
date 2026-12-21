@@ -21,7 +21,14 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Statistics',
+        items: [
+            "Picking a map in player statistics now shows each player's win rate on that map. Before, a series you lost still counted as a loss on the map you won.",
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
