@@ -53,6 +53,12 @@ public class MatchRepository : IMatchRepository
             .SingleOrDefaultAsync(m => m.Id == matchId && m.TeamId == teamId);
     }
 
+    public Task<Match?> GetWithLineupAsync(int teamId, int matchId) =>
+        _context.Matches
+            .AsNoTracking()
+            .Include(m => m.Participations)
+            .SingleOrDefaultAsync(m => m.Id == matchId && m.TeamId == teamId);
+
     public Task<bool> UpdateAsync(Match match, int expectedVersion)
     {
         // Demos whose map got another place in the series.

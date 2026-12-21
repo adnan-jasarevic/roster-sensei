@@ -114,10 +114,113 @@ public class NotificationRepository : INotificationRepository
             .Where(n => n.CreatedAt < anyBefore || (n.CreatedAt < readBefore && (n.ReadAt != null || n.DismissedAt != null)))
             .ExecuteDeleteAsync(cancellationToken);
 
+    public async Task AddForUsersAsync(IReadOnlyCollection<string> userIds, Notification notification)
+    {
+        var fresh = userIds.Distinct().ToList();
+        if (fresh.Count == 0)
+            return;
+
+        if (notification.Key != null)
+        {
+            // Checked and renewed first, so the insert below never runs into the unique key: inside a
+            // transaction a refused insert would undo the change the notification is about.
+            var existing = await _context.Notifications
+                .Where(n => n.Key == notification.Key && fresh.Contains(n.UserId))
+                .Select(n => n.UserId)
+                .ToListAsync();
+            if (existing.Count > 0)
+            {
+                await _context.Notifications
+                    .Where(n => n.Key == notification.Key && existing.Contains(n.UserId))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(n => n.Type, notification.Type)
+                        .SetProperty(n => n.TeamId, notification.TeamId)
+                        .SetProperty(n => n.Data, notification.Data)
+                        .SetProperty(n => n.CreatedAt, notification.CreatedAt)
+                        .SetProperty(n => n.ReadAt, (DateTime?)null)
+                        .SetProperty(n => n.DismissedAt, (DateTime?)null));
+                fresh = fresh.Except(existing).ToList();
+            }
+        }
+
+        _context.Notifications.AddRange(fresh.Select(userId => new Notification
+        {
+            UserId = userId,
+            TeamId = notification.TeamId,
+            Type = notification.Type,
+            Data = notification.Data,
+            Key = notification.Key,
+            CreatedAt = notification.CreatedAt
+        }));
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<List<string>> GetRecipientsAsync(int teamId, NotificationCategory category)
+    {
+        var turnedOff = TurnedOff(category);
+        return await _context.TeamMembers
+            .Where(m => m.TeamId == teamId && !turnedOff.Any(s => s.UserId == m.UserId))
+            .Select(m => m.UserId)
+            .ToListAsync();
+    }
+
+    public Task<string?> GetUsernameAsync(string userId) =>
+        _context.Users.Where(u => u.Id == userId).Select(u => u.UserName).FirstOrDefaultAsync();
+
+    public Task<string?> GetEventTypeNameAsync(int teamId, int eventTypeId) =>
+        _context.TeamEventTypes
+            .Where(t => t.Id == eventTypeId && t.TeamId == teamId)
+            .Select(t => (string?)t.Name)
+            .FirstOrDefaultAsync();
+
+    public Task<NotificationSettings?> GetSettingsAsync(string userId, CancellationToken cancellationToken = default) =>
+        _context.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+
+    public async Task SaveSettingsAsync(NotificationSettings settings)
+    {
+        if (await UpdateSettingsAsync(settings) == 1)
+            return;
+
+        _context.NotificationSettings.Add(settings);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
+        {
+            // Added by a simultaneous save of the same user: write over that one instead.
+            _context.ChangeTracker.Clear();
+            await UpdateSettingsAsync(settings);
+        }
+    }
+
+    private Task<int> UpdateSettingsAsync(NotificationSettings settings) =>
+        _context.NotificationSettings
+            .Where(s => s.UserId == settings.UserId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.AvailabilityReminders, settings.AvailabilityReminders)
+                .SetProperty(x => x.NewSchedule, settings.NewSchedule)
+                .SetProperty(x => x.ScheduleChanges, settings.ScheduleChanges)
+                .SetProperty(x => x.Results, settings.Results)
+                .SetProperty(x => x.Lineups, settings.Lineups)
+                .SetProperty(x => x.UpdatedAt, settings.UpdatedAt));
+
+    // The settings of users who turned this kind off.
+    private IQueryable<NotificationSettings> TurnedOff(NotificationCategory category) => category switch
+    {
+        NotificationCategory.AvailabilityReminders => _context.NotificationSettings.Where(s => !s.AvailabilityReminders),
+        NotificationCategory.NewSchedule => _context.NotificationSettings.Where(s => !s.NewSchedule),
+        NotificationCategory.ScheduleChanges => _context.NotificationSettings.Where(s => !s.ScheduleChanges),
+        NotificationCategory.Results => _context.NotificationSettings.Where(s => !s.Results),
+        NotificationCategory.Lineups => _context.NotificationSettings.Where(s => !s.Lineups),
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, null)
+    };
+
     public async Task<List<(int TeamId, string UserId)>> GetAllPlayersAsync(CancellationToken cancellationToken = default)
     {
+        var turnedOff = TurnedOff(NotificationCategory.AvailabilityReminders);
         var rows = await _context.TeamMembers
-            .Where(m => m.Role != TeamRole.Coach)
+            .Where(m => m.Role != TeamRole.Coach && !turnedOff.Any(s => s.UserId == m.UserId))
             .Select(m => new { m.TeamId, m.UserId })
             .ToListAsync(cancellationToken);
 

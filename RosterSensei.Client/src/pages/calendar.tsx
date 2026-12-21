@@ -4,7 +4,7 @@ import dragAndDropAddon, { type EventInteractionArgs } from 'react-big-calendar/
 import axios from 'axios';
 import { addDays, endOfMonth, format, getDay, parse, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
 import { enUS } from 'date-fns/locale';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarOff, CalendarPlus, Import, Tags, UsersRound } from 'lucide-react';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
@@ -13,6 +13,7 @@ import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
+import { parseIsoDate } from '../lib/notifications';
 import EventModal from '../components/event-modal';
 import EventTypesModal from '../components/event-types-modal';
 import CalendarImportModal from '../components/calendar-import-modal';
@@ -115,16 +116,21 @@ const PLANNED_SESSION_MS = 2 * 60 * 60 * 1000;
 const initialView = (): View => (window.matchMedia('(max-width: 639px)').matches ? Views.AGENDA : Views.MONTH);
 
 export default function CalendarPage() {
+    // A notification in the bell links here with ?date=yyyy-MM-dd, to open the calendar on that day.
+    const [searchParams] = useSearchParams();
+    const linkedDate = parseIsoDate(searchParams.get('date'));
+    const linkKey = linkedDate ? dayKey(linkedDate) : '';
+
     return (
         <TeamGate title="Calendar">
-            {team => <CalendarContent key={team.id} team={team} />}
+            {team => <CalendarContent key={`${team.id}:${linkKey}`} team={team} linkedDate={linkedDate} />}
         </TeamGate>
     );
 }
 
-function CalendarContent({ team }: { team: Team }) {
+function CalendarContent({ team, linkedDate }: { team: Team; linkedDate: Date | null }) {
     const [view, setView] = useState<View>(initialView);
-    const [date, setDate] = useState(() => new Date());
+    const [date, setDate] = useState(() => linkedDate ?? new Date());
     const [modal, setModal] = useState<ModalState>({ mode: 'closed' });
     const toast = useToast();
     const canManage = canManageTeam(team);

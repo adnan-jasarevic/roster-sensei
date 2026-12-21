@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarPlus, ClipboardCheck, ListOrdered, Pencil, Swords, UsersRound } from 'lucide-react';
 import api from '../services/api';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
@@ -49,21 +50,27 @@ const EMPTY_TITLES: Record<Filter, string> = {
 };
 
 export default function Matches() {
+    // A notification in the bell links here with ?match=id, to open that match's details.
+    const [searchParams] = useSearchParams();
+    const linked = searchParams.get('match');
+    const linkedMatchId = linked && /^\d+$/.test(linked) ? Number(linked) : null;
+
     return (
         <TeamGate title="Matches">
-            {team => <MatchesContent key={team.id} team={team} />}
+            {team => <MatchesContent key={`${team.id}:${linkedMatchId ?? ''}`} team={team} linkedMatchId={linkedMatchId} />}
         </TeamGate>
     );
 }
 
-function MatchesContent({ team }: { team: Team }) {
+function MatchesContent({ team, linkedMatchId }: { team: Team; linkedMatchId: number | null }) {
     const load = useCallback<ResourceLoader<Match[]>>(
         signal => api.get<Match[]>(`/Matches/${team.id}`, { signal }).then(response => response.data),
         [team.id],
     );
     const { data: matches, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load matches.');
     const [filter, setFilter] = useState<Filter>('all');
-    const [dialog, setDialog] = useState<Dialog>(NO_DIALOG);
+    // A match that isn't in the list (removed, or another team's) simply opens nothing.
+    const [dialog, setDialog] = useState<Dialog>(linkedMatchId != null ? { kind: 'details', matchId: linkedMatchId } : NO_DIALOG);
     const closeDialog = () => setDialog(NO_DIALOG);
     const openAddMatch = () => setDialog({ kind: 'addMatch' });
     const canManageMatches = canManageTeam(team);

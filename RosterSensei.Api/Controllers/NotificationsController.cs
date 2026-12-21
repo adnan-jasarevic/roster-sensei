@@ -1,3 +1,4 @@
+using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +36,16 @@ public class NotificationsController : ApiControllerBase
     [HttpPost("read-all")]
     public async Task<IActionResult> MarkAllRead()
         => ToMessageResult(await _notificationService.MarkAllReadAsync(UserId));
+
+    // GET: /api/notifications/settings
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings(CancellationToken cancellationToken)
+        => Ok(await _notificationService.GetSettingsAsync(UserId, cancellationToken));
+
+    // PUT: /api/notifications/settings
+    [HttpPut("settings")]
+    public async Task<IActionResult> SaveSettings([FromBody] NotificationSettingsDto dto)
+        => ToActionResult(await _notificationService.SaveSettingsAsync(UserId, dto));
 
     // DELETE: /api/notifications/5
     [HttpDelete("{notificationId}")]

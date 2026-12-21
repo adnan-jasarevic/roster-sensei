@@ -2,12 +2,12 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { format } from 'date-fns';
-import { Bell, CalendarClock, LogOut, MessageSquarePlus, Moon, Sun, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarPlus, CalendarSync, CalendarX2, LogOut, MessageSquarePlus, Moon, Sun, Trophy, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react';
 import api from '../services/api';
 import { getApiErrorMessage } from '../services/errors';
 import { useTheme } from '../theme/theme-context';
 import { cx } from '../lib/cx';
-import { describeNotification, type NotificationView } from '../lib/notifications';
+import { describeNotification, type NotificationKind, type NotificationView } from '../lib/notifications';
 import { type AppNotification, type Team, roleLabel } from '../types';
 import { LogoMark } from './brand/logo';
 import FeedbackModal from './feedback-modal';
@@ -26,6 +26,15 @@ type Feedback = { type: 'error'; text: string } | null;
 
 /** A notification the bell knows how to show. */
 type ShownNotification = AppNotification & { view: NotificationView };
+
+const KIND_ICONS: Record<NotificationKind, LucideIcon> = {
+    availability: CalendarClock,
+    scheduled: CalendarPlus,
+    moved: CalendarSync,
+    cancelled: CalendarX2,
+    result: Trophy,
+    lineup: UsersRound,
+};
 
 export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onLogout, refreshKey }: TopNavigationProps) {
     const location = useLocation();
@@ -177,13 +186,13 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onLog
                     {feedback && <Alert tone={feedback.type === 'error' ? 'danger' : 'success'}>{feedback.text}</Alert>}
 
                     {isEmpty && (
-                        <EmptyState compact icon={<Bell />} title="You're all caught up" description="Availability reminders show up here." />
+                        <EmptyState compact icon={<Bell />} title="You're all caught up" description="Schedule changes, results, lineups and availability reminders show up here." />
                     )}
 
                     {shown.length > 0 && (
-                        <section aria-labelledby="bell-reminders" className="flex flex-col gap-3">
+                        <section aria-labelledby="bell-updates" className="flex flex-col gap-3">
                             <div className="flex min-h-9 items-center justify-between gap-3">
-                                <h3 id="bell-reminders" className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Reminders</h3>
+                                <h3 id="bell-updates" className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Updates</h3>
                                 {unread > 0 && <Button size="sm" variant="ghost" onClick={markAllRead}>Mark all as read</Button>}
                             </div>
                             <ul className="flex flex-col gap-2">
@@ -207,10 +216,11 @@ export default function TopNavigation({ teams, selectedTeam, onSelectTeam, onLog
 function NotificationItem({ notification, onOpen, onDismiss }: { notification: ShownNotification; onOpen: () => void; onDismiss: () => void }) {
     const messageId = useId();
     const isUnread = !notification.readAt;
+    const Icon = KIND_ICONS[notification.view.kind];
     return (
         <li className={cx('flex items-start gap-3 rounded-md border p-3', isUnread ? 'border-line-strong bg-raised' : 'border-line bg-sunken')}>
             <span aria-hidden="true" className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text">
-                <CalendarClock className="size-4" />
+                <Icon className="size-4" />
             </span>
             <button
                 type="button"

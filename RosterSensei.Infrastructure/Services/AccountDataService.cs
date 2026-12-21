@@ -143,6 +143,9 @@ public class AccountDataService : IAccountDataService
             })
             .ToList();
 
+        var settings = await _db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken)
+            ?? new Domain.Entities.NotificationSettings { UserId = userId };
+
         return Result<AccountDataExportDto>.SuccessResult(new AccountDataExportDto
         {
             ExportedAt = _time.GetUtcNow().UtcDateTime,
@@ -163,7 +166,15 @@ public class AccountDataService : IAccountDataService
             DemoStats = demoStats,
             CoachedMatches = coached,
             InviteLinksUsed = invites,
-            Notifications = notifications
+            Notifications = notifications,
+            NotificationSettings = new NotificationSettingsDto
+            {
+                AvailabilityReminders = settings.AvailabilityReminders,
+                NewSchedule = settings.NewSchedule,
+                ScheduleChanges = settings.ScheduleChanges,
+                Results = settings.Results,
+                Lineups = settings.Lineups
+            }
         });
     }
 
@@ -208,6 +219,7 @@ public class AccountDataService : IAccountDataService
             await _db.MapRatings.Where(r => r.UserId == userId).ExecuteDeleteAsync();
             await _db.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
+            await _db.NotificationSettings.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.AvailabilityOverrides.Where(o => o.UserId == userId).ExecuteDeleteAsync();
             await _db.UserAvailabilities.Where(a => a.UserId == userId).ExecuteDeleteAsync();
             await _db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();

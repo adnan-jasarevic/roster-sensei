@@ -333,7 +333,7 @@ public class MasterTesterApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Sample_reminders_arrive_in_the_testers_bell()
+    public async Task Sample_notifications_arrive_in_the_testers_bell()
     {
         var tester = await SignedInTesterAsync();
         Assert.Equal(HttpStatusCode.BadRequest, (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).StatusCode);
@@ -341,10 +341,10 @@ public class MasterTesterApiTests : IDisposable
 
         (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).EnsureSuccessStatusCode();
         (await tester.PostAsJsonAsync("/api/master-tester/notifications", Add)).EnsureSuccessStatusCode();
-        Assert.Equal(4, (await tester.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!.Count);
+        Assert.Equal(12, (await tester.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!.Count);
 
         (await tester.PostAsJsonAsync("/api/master-tester/notifications", Replace)).EnsureSuccessStatusCode();
         var bell = (await tester.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!;
-        Assert.Equal(["AvailabilityNudge", "AvailabilityReminder"], bell.Select(n => n.Type));
+        Assert.Equal(["AvailabilityNudge", "MatchScheduled", "LineupAdded", "EventMoved", "MatchResult", "AvailabilityReminder"], bell.Select(n => n.Type));
     }
 }

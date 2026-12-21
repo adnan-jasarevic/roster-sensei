@@ -27,11 +27,13 @@ public class TeamEventService : ITeamEventService
 
     private readonly ITeamEventRepository _eventRepository;
     private readonly ITeamRepository _teamRepository;
+    private readonly ITeamNotifier _notifier;
 
-    public TeamEventService(ITeamEventRepository eventRepository, ITeamRepository teamRepository)
+    public TeamEventService(ITeamEventRepository eventRepository, ITeamRepository teamRepository, ITeamNotifier notifier)
     {
         _eventRepository = eventRepository;
         _teamRepository = teamRepository;
+        _notifier = notifier;
     }
 
     public async Task<Result<List<TeamEventDto>>> GetEventsAsync(string userId, int teamId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
@@ -66,9 +68,14 @@ public class TeamEventService : ITeamEventService
 
         // Counted inside the manager write, so one person's adds run one at a time and can't overshoot the limit.
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
-            await _eventRepository.CountAsync(teamId) >= TeamLimits.MaxEvents
-                ? (Full: true, Saved: null)
-                : (Full: false, Saved: await _eventRepository.AddAsync(teamEvent)));
+        {
+            if (await _eventRepository.CountAsync(teamId) >= TeamLimits.MaxEvents)
+                return (Full: true, Saved: null);
+            var added = await _eventRepository.AddAsync(teamEvent);
+            if (added != null)
+                await _notifier.EventAddedAsync(userId, added);
+            return (Full: false, Saved: added);
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<TeamEventDto>(write.Outcome, AddForbiddenMessage);
         if (write.Value.Full)
@@ -104,9 +111,16 @@ public class TeamEventService : ITeamEventService
         if (problem != null)
             return Result<TeamEventDto>.Failure(problem);
 
+        var (previousStart, previousEnd) = (teamEvent.StartTime, teamEvent.EndTime);
         Apply(teamEvent, dto);
         var version = dto.Version.Value;
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.UpdateAsync(teamEvent, version));
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            if (!await _eventRepository.UpdateAsync(teamEvent, version))
+                return false;
+            await _notifier.EventEditedAsync(userId, teamEvent, previousStart, previousEnd);
+            return true;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<TeamEventDto>(write.Outcome, EditForbiddenMessage);
         if (!write.Value)
@@ -132,7 +146,14 @@ public class TeamEventService : ITeamEventService
             return Result<string>.Failure(SyncedMessage);
 
         // One conditional delete, so two people deleting the same event at once get a 404 instead of an error.
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _eventRepository.DeleteAsync(teamId, eventId));
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            if (!await _eventRepository.DeleteAsync(teamId, eventId))
+                return false;
+            if (teamEvent != null)
+                await _notifier.EventDeletedAsync(userId, teamEvent);
+            return true;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<string>(write.Outcome, DeleteForbiddenMessage);
         if (!write.Value)

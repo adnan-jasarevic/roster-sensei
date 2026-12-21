@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("eb46cbac-cb60-4eea-ba70-07542afc516f"), entityTypeCount: 30)
+            : base(skipDetectChanges: false, modelId: new Guid("9d33161e-4c0e-45b3-b9bf-e02ad17d2437"), entityTypeCount: 31)
         {
         }
 
@@ -37,6 +37,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             var matchMap = MatchMapEntityType.Create(this);
             var matchParticipation = MatchParticipationEntityType.Create(this);
             var notification = NotificationEntityType.Create(this);
+            var notificationSettings = NotificationSettingsEntityType.Create(this);
             var team = TeamEntityType.Create(this);
             var teamCalendarFeed = TeamCalendarFeedEntityType.Create(this);
             var teamEvent = TeamEventEntityType.Create(this);
@@ -69,6 +70,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             MatchParticipationEntityType.CreateForeignKey2(matchParticipation, appUser);
             NotificationEntityType.CreateForeignKey1(notification, team);
             NotificationEntityType.CreateForeignKey2(notification, appUser);
+            NotificationSettingsEntityType.CreateForeignKey1(notificationSettings, appUser);
             TeamEntityType.CreateForeignKey1(team, appUser);
             TeamCalendarFeedEntityType.CreateForeignKey1(teamCalendarFeed, teamEventType);
             TeamCalendarFeedEntityType.CreateForeignKey2(teamCalendarFeed, team);
@@ -103,6 +105,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             MatchMapEntityType.CreateAnnotations(matchMap);
             MatchParticipationEntityType.CreateAnnotations(matchParticipation);
             NotificationEntityType.CreateAnnotations(notification);
+            NotificationSettingsEntityType.CreateAnnotations(notificationSettings);
             TeamEntityType.CreateAnnotations(team);
             TeamCalendarFeedEntityType.CreateAnnotations(teamCalendarFeed);
             TeamEventEntityType.CreateAnnotations(teamEvent);

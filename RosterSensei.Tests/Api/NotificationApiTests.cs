@@ -115,4 +115,42 @@ public class NotificationApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(path)).StatusCode);
     }
+
+    [Fact]
+    public async Task Notification_settings_can_be_read_and_saved_but_not_half_sent()
+    {
+        var alice = await _api.SignedInClientAsync("alice");
+
+        var defaults = await alice.GetFromJsonAsync<NotificationSettingsDto>("/api/notifications/settings");
+        Assert.True(defaults is { AvailabilityReminders: true, NewSchedule: true, ScheduleChanges: true, Results: true, Lineups: true });
+
+        var saved = await alice.PutAsJsonAsync("/api/notifications/settings",
+            new { availabilityReminders = false, newSchedule = true, scheduleChanges = true, results = false, lineups = true });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var read = await alice.GetFromJsonAsync<NotificationSettingsDto>("/api/notifications/settings");
+        Assert.False(read!.AvailabilityReminders);
+        Assert.False(read.Results);
+        Assert.True(read.Lineups);
+
+        var partial = await alice.PutAsJsonAsync("/api/notifications/settings", new { results = true });
+        Assert.Equal(HttpStatusCode.BadRequest, partial.StatusCode);
+        Assert.False((await alice.GetFromJsonAsync<NotificationSettingsDto>("/api/notifications/settings"))!.Results);
+    }
+
+    [Fact]
+    public async Task A_new_event_reaches_the_other_member_through_the_api()
+    {
+        var (alice, bob, teamId) = await TeamOfTwoAsync();
+        var typeId = (await alice.GetFromJsonAsync<TeamEventTypesDto>($"/api/teams/{teamId}/event-types"))!.Types.First().Id;
+        var start = DateTime.UtcNow.Date.AddDays(3).AddHours(18);
+
+        var created = await alice.PostAsJsonAsync($"/api/teams/{teamId}/events",
+            new SaveTeamEventDto { Title = "Practice", StartTime = start, EndTime = start.AddHours(2), EventTypeId = typeId });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+
+        var notification = Assert.Single((await bob.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!);
+        Assert.Equal("EventScheduled", notification.Type);
+        Assert.Equal("alice", notification.Data["by"]);
+        Assert.Empty((await alice.GetFromJsonAsync<List<NotificationDto>>("/api/notifications"))!);
+    }
 }

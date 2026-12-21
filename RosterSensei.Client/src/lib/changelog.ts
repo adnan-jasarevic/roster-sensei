@@ -21,7 +21,17 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Notifications',
+        items: [
+            'The bell now tells you when an event or match is scheduled, moved or cancelled, when a result is added, and when you are put in a lineup.',
+            'Click one to go straight to the match or to that day on the calendar.',
+            'You are never told about your own changes, and changes that come in from a linked calendar stay quiet.',
+            'Choose which notifications you get on the Account page. Everything is on to start with, and availability reminders can be turned off too.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

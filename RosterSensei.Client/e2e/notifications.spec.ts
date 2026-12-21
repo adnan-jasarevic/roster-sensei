@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { ME, freeDay, member, team, type MockApi } from './support/mock-api';
+import { ME, finishedMatch, freeDay, member, team, type MockApi } from './support/mock-api';
 import type { AppNotification } from '../src/types';
 
 // Wednesday 11 November 2026, 10:00 in Sarajevo. That week runs Monday 9 to Sunday 15.
@@ -45,7 +45,7 @@ test.describe('notification bell', () => {
         const dialog = await openBell(page);
 
         await expect(dialog.getByRole('heading', { name: 'Team invites' })).toHaveCount(0);
-        const reminders = dialog.getByRole('region', { name: 'Reminders' });
+        const reminders = dialog.getByRole('region', { name: 'Updates' });
         await expect(reminders.getByRole('listitem')).toHaveCount(2);
         await expect(reminders.getByRole('button', { name: /oni-captain asked you to fill in when you can play in the week of 16 November\..*Unread/ })).toBeVisible();
         await expect(reminders.getByRole('button', { name: /^Fill in when you can play in the week of 9 November\./ })).toBeVisible();
@@ -97,6 +97,109 @@ test.describe('notification bell', () => {
 
         await expect(dialog.getByText("You're all caught up")).toBeVisible();
         await expect.poll(() => api.requestsTo('DELETE', /^\/notifications\/5$/).length).toBe(1);
+    });
+});
+
+test.describe('schedule notifications', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(NOW);
+    });
+
+    function notice(id: number, type: string, data: Record<string, string>): AppNotification {
+        return { id, type, teamId: 1, teamName: 'Tokyo Ronin', data: { by: 'mika', ...data }, createdAt: '2026-11-11T08:00:00Z', readAt: null };
+    }
+
+    const scrim = { matchId: '7', opponent: 'Osaka Oni', matchType: 'Scrim', date: '2026-11-13T18:00:00Z' };
+
+    test('words each kind and leaves out ones it cannot read', async ({ page, api }) => {
+        api.notifications = [
+            notice(1, 'MatchScheduled', scrim),
+            notice(2, 'MatchMoved', { ...scrim, matchType: 'Official', previousDate: '2026-11-12T18:00:00Z' }),
+            notice(3, 'MatchCancelled', scrim),
+            notice(4, 'MatchResult', { ...scrim, score: '2 - 1', outcome: 'Win' }),
+            notice(5, 'LineupAdded', scrim),
+            notice(6, 'EventScheduled', { eventId: '3', title: 'Practice', start: '2026-11-14T17:00:00Z', end: '2026-11-14T19:00:00Z' }),
+            notice(7, 'EventMoved', { eventId: '3', title: 'Practice', start: '2026-11-15T17:00:00Z', end: '2026-11-15T19:00:00Z' }),
+            notice(8, 'EventCancelled', { eventId: '3', title: 'Practice', start: '2026-11-15T17:00:00Z', end: '2026-11-15T19:00:00Z' }),
+            // Missing the match it is about.
+            notice(9, 'MatchScheduled', { opponent: 'Broken', date: '2026-11-13T18:00:00Z' }),
+        ];
+        await api.install(page);
+        await page.goto('/dashboard');
+
+        await expect(page.getByRole('button', { name: 'Notifications, 8 new' })).toBeVisible();
+        const dialog = await openBell(page);
+        const updates = dialog.getByRole('region', { name: 'Updates' });
+        await expect(updates.getByRole('listitem')).toHaveCount(8);
+        for (const text of [
+            'mika scheduled a scrim against Osaka Oni for Fri 13 Nov, 19:00.',
+            'mika moved the official match against Osaka Oni to Fri 13 Nov, 19:00.',
+            'mika cancelled the scrim against Osaka Oni on Fri 13 Nov, 19:00.',
+            'You won the scrim against Osaka Oni, 2 - 1.',
+            'mika put you in the lineup for the scrim against Osaka Oni on Fri 13 Nov, 19:00.',
+            'mika planned Practice for Sat 14 Nov, 18:00.',
+            'mika moved Practice to Sun 15 Nov, 18:00.',
+            'mika cancelled Practice on Sun 15 Nov, 18:00.',
+        ]) {
+            await expect(updates.getByText(text, { exact: true })).toBeVisible();
+        }
+        await expect(updates.getByText(/Broken/)).toHaveCount(0);
+    });
+
+    test('a match notification opens that match', async ({ page, api }) => {
+        api.teams[0].matches = [finishedMatch(7, 'Osaka Oni', 2, 1, '2026-11-10T18:00:00Z')];
+        api.notifications = [notice(1, 'MatchResult', { ...scrim, date: '2026-11-10T18:00:00Z', score: '2 - 1', outcome: 'Win' })];
+        await api.install(page);
+        await page.goto('/dashboard');
+
+        const dialog = await openBell(page);
+        await dialog.getByRole('button', { name: /You won the scrim/ }).click();
+
+        await expect(page).toHaveURL(/\/matches\?match=7$/);
+        await expect(page.getByRole('dialog', { name: 'vs Osaka Oni' })).toBeVisible();
+    });
+
+    test('an event notification opens the calendar on its day', async ({ page, api }) => {
+        api.notifications = [notice(1, 'EventMoved', { eventId: '3', title: 'Practice', start: '2026-12-15T17:00:00Z', end: '2026-12-15T19:00:00Z' })];
+        await api.install(page);
+        await page.goto('/dashboard');
+
+        const dialog = await openBell(page);
+        await dialog.getByRole('button', { name: /moved Practice/ }).click();
+
+        await expect(page).toHaveURL(/\/calendar\?date=2026-12-15$/);
+        await expect(page.getByText('December 2026')).toBeVisible();
+    });
+});
+
+test.describe('notification settings', () => {
+    test('everything starts on and each switch saves on its own', async ({ page, api }) => {
+        await api.install(page);
+        await page.goto('/account');
+
+        const card = page.getByRole('group', { name: 'Notifications you get' });
+        const results = card.getByRole('switch', { name: /^Results/ });
+        await expect(card.getByRole('switch')).toHaveCount(5);
+        for (const toggle of await card.getByRole('switch').all()) await expect(toggle).toBeChecked();
+
+        await results.uncheck({ force: true });
+
+        await expect(page.getByText('Notifications turned off.')).toBeVisible();
+        await expect(results).not.toBeChecked();
+        await expect.poll(() => api.requestsTo('PUT', /^\/notifications\/settings$/).length).toBe(1);
+        expect(api.notificationSettings).toEqual({ availabilityReminders: true, newSchedule: true, scheduleChanges: true, results: false, lineups: true });
+    });
+
+    test('a failed save puts the switch back and says why', async ({ page, api }) => {
+        api.fail('PUT', /^\/notifications\/settings$/, 500, 'Something went wrong.');
+        await api.install(page);
+        await page.goto('/account');
+
+        const reminders = page.getByRole('switch', { name: /^Availability reminders/ });
+        await reminders.uncheck({ force: true });
+
+        await expect(page.getByRole('group', { name: 'Notifications you get' }).getByRole('alert')).toBeVisible();
+        await expect(reminders).toBeChecked();
     });
 });
 

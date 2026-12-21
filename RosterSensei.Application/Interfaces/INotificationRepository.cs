@@ -1,4 +1,5 @@
 using RosterSensei.Domain.Entities;
+using RosterSensei.Domain.Enums;
 
 namespace RosterSensei.Application.Interfaces;
 
@@ -27,7 +28,26 @@ public interface INotificationRepository
     // Deletes read or dismissed notifications created before readBefore, and any created before anyBefore.
     Task<int> DeleteOldAsync(DateTime readBefore, DateTime anyBefore, CancellationToken cancellationToken = default);
 
-    // Every player membership (not coaches) on every team.
+    // Adds the notification for each of these users. With a Key, a user who already has one with that key gets
+    // it back as new and unread instead of a second one. Meant to run inside the write it is about.
+    Task AddForUsersAsync(IReadOnlyCollection<string> userIds, Notification notification);
+
+    // Members of the team who haven't turned this kind of notification off.
+    Task<List<string>> GetRecipientsAsync(int teamId, NotificationCategory category);
+
+    // The user's display name, or null when there is no such user.
+    Task<string?> GetUsernameAsync(string userId);
+
+    // The name of one of the team's event types, or null when it's gone.
+    Task<string?> GetEventTypeNameAsync(int teamId, int eventTypeId);
+
+    // Null when the user never changed their settings, which means everything is on.
+    Task<NotificationSettings?> GetSettingsAsync(string userId, CancellationToken cancellationToken = default);
+
+    // Saves the user's settings, adding their row the first time.
+    Task SaveSettingsAsync(NotificationSettings settings);
+
+    // Every player membership (not coaches) on every team, leaving out players who turned availability reminders off.
     Task<List<(int TeamId, string UserId)>> GetAllPlayersAsync(CancellationToken cancellationToken = default);
 
     Task<AvailabilityNudge?> GetNudgeAsync(int teamId, DateOnly weekStart, CancellationToken cancellationToken = default);
