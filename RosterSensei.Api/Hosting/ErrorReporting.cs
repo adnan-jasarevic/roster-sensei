@@ -34,15 +34,21 @@ public static class ErrorReporting
             options.MinimumEventLevel = LogLevel.Error;
             // Information-level request logs carry user IDs; only warnings and up go along as breadcrumbs.
             options.MinimumBreadcrumbLevel = LogLevel.Warning;
-            // EF Core logs its own error for a failed query or connection, which then reaches GlobalExceptionHandler
-            // too, so it would show up twice. Retried connection failures would also be reported while nothing broke.
-            options.AddLogEntryFilter((category, _, _, _) =>
-                category.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
+            options.AddLogEntryFilter((category, _, _, exception) => IsIgnoredLogEntry(category, exception));
             options.ServerName = string.Empty;
             options.SetBeforeSend(Scrub);
             options.SetBeforeBreadcrumb(Scrub);
         });
     }
+
+    public static bool IsIgnoredLogEntry(string category, Exception? exception) =>
+        // EF Core logs its own error for a failed query or connection, which then reaches GlobalExceptionHandler
+        // too, so it would show up twice. Retried connection failures would also be reported while nothing broke.
+        category.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
+        // The sign-in check on each request (does the account still exist?) is cancelled when the browser gives
+        // up on the request. The handler logs that as an error before GlobalExceptionHandler answers it as a 499.
+        || (category.StartsWith("Microsoft.AspNetCore.Authentication", StringComparison.Ordinal)
+            && exception is OperationCanceledException);
 
     public static SentryEvent Scrub(SentryEvent sentryEvent)
     {
