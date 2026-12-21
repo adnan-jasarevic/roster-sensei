@@ -210,11 +210,57 @@ public class MasterTesterService : IMasterTesterService
                 CreatedAt = now
             });
         }
+
+        // One of each schedule notification, about the first team's real matches and events where it has them.
+        var firstTeam = teamIds[0];
+        var match = await _db.Matches.Where(m => m.TeamId == firstTeam).OrderByDescending(m => m.ScheduledDate).FirstOrDefaultAsync();
+        var teamEvent = await _db.TeamEvents.Where(e => e.TeamId == firstTeam).OrderByDescending(e => e.StartTime).FirstOrDefaultAsync();
+        var by = SeedPlayers[0].Name;
+        var soon = now.Date.AddDays(2).AddHours(18);
+        string Utc(DateTime value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+        Dictionary<string, string> MatchData() => new()
+        {
+            ["matchId"] = (match?.Id ?? 0).ToString(),
+            ["opponent"] = match?.OpponentName ?? "Tokyo Ronin",
+            ["matchType"] = (match?.Type ?? MatchKind.Scrim).ToString(),
+            ["date"] = Utc(match?.ScheduledDate ?? soon),
+            ["by"] = by
+        };
+        var eventData = new Dictionary<string, string>
+        {
+            ["eventId"] = (teamEvent?.Id ?? 0).ToString(),
+            ["title"] = string.IsNullOrWhiteSpace(teamEvent?.Title) ? "Practice" : teamEvent.Title,
+            ["start"] = Utc(teamEvent?.StartTime ?? soon.AddDays(1)),
+            ["end"] = Utc(teamEvent?.EndTime ?? soon.AddDays(1).AddHours(2)),
+            ["previousStart"] = Utc((teamEvent?.StartTime ?? soon.AddDays(1)).AddHours(-1)),
+            ["by"] = by
+        };
+        var result = MatchData();
+        result["score"] = "2 - 1";
+        result["outcome"] = "Win";
+        var samples = new (NotificationType Type, Dictionary<string, string> Data)[]
+        {
+            (NotificationType.MatchScheduled, MatchData()),
+            (NotificationType.LineupAdded, MatchData()),
+            (NotificationType.EventMoved, eventData),
+            (NotificationType.MatchResult, result)
+        };
+        for (var i = 0; i < samples.Length; i++)
+        {
+            _db.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                TeamId = firstTeam,
+                Type = samples[i].Type,
+                Data = NotificationData.Write(samples[i].Data),
+                CreatedAt = now.AddMinutes(-10 * (i + 1))
+            });
+        }
         await _db.SaveChangesAsync();
 
         return Result<SeedResultDto>.SuccessResult(new SeedResultDto
         {
-            Message = replace ? "Replaced your notifications with availability reminders. Check the bell." : "Sent you availability reminders. Check the bell."
+            Message = replace ? "Replaced your notifications with test ones. Check the bell." : "Sent you test notifications. Check the bell."
         });
     }
 

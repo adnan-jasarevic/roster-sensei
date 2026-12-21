@@ -4,13 +4,14 @@ public class NotificationDto
 {
     public int Id { get; set; }
 
-    // "AvailabilityReminder" or "AvailabilityNudge". The client words each type itself.
+    // A NotificationType name, like "AvailabilityReminder" or "MatchScheduled". The client words each type itself.
     public string Type { get; set; } = string.Empty;
 
     public int? TeamId { get; set; }
     public string? TeamName { get; set; }
 
-    // Details for the wording, like "weekStart" ("2026-11-30") and "sentBy" (a username).
+    // Details for the wording, like "weekStart" ("2026-11-30") and "sentBy" (a username) on reminders, or
+    // "matchId", "opponent", "date" and "by" (who made the change) on match notifications. Times are UTC.
     public Dictionary<string, string> Data { get; set; } = new();
 
     public DateTime CreatedAt { get; set; }
@@ -60,4 +61,20 @@ public class AvailabilityRemindersSentDto
     // How many players were reminded.
     public int Reminded { get; set; }
     public AvailabilityReminderStatusDto Status { get; set; } = new();
+}
+
+// Which kinds of notifications the user gets. Everything is on until they turn something off.
+// Nullable only so a request that leaves one out is refused instead of quietly turning it off.
+public class NotificationSettingsDto
+{
+    // The weekly reminder and the ones managers send.
+    public bool? AvailabilityReminders { get; set; }
+    // A new event or match.
+    public bool? NewSchedule { get; set; }
+    // An event or match moved or cancelled.
+    public bool? ScheduleChanges { get; set; }
+    // A match's result.
+    public bool? Results { get; set; }
+    // Being put in a match's lineup.
+    public bool? Lineups { get; set; }
 }

@@ -11,6 +11,9 @@ public interface INotificationService
     Task<Result<string>> MarkAllReadAsync(string userId);
     Task<Result<string>> DismissAsync(string userId, int notificationId);
 
+    Task<NotificationSettingsDto> GetSettingsAsync(string userId, CancellationToken cancellationToken = default);
+    Task<Result<NotificationSettingsDto>> SaveSettingsAsync(string userId, NotificationSettingsDto dto);
+
     // Deletes old notifications (see AvailabilityReminders.KeepRead and KeepAny). Returns how many.
     Task<int> DeleteOldAsync(CancellationToken cancellationToken = default);
 }

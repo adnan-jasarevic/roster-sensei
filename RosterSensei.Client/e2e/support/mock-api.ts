@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit } from '../../src/types';
+import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit, NotificationSettings } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -192,6 +192,8 @@ export class MockApi {
     rounds: RoundStats = emptyRounds();
     /** The bell's notifications, as GET /notifications returns them. */
     notifications: AppNotification[] = [];
+    /** GET and PUT /notifications/settings. */
+    notificationSettings: NotificationSettings = { availabilityReminders: true, newSchedule: true, scheduleChanges: true, results: true, lineups: true };
     /** The last manager reminder per team and week ("1:2026-11-09"). */
     availabilityNudges = new Map<string, { sentAt: string; sentBy: string }>();
     readonly requests: RecordedRequest[] = [];
@@ -842,6 +844,11 @@ export class MockApi {
         }
 
         if (path === '/notifications' && method === 'GET') return { json: this.notifications };
+        if (path === '/notifications/settings' && method === 'GET') return { json: this.notificationSettings };
+        if (path === '/notifications/settings' && method === 'PUT') {
+            this.notificationSettings = { ...(body as NotificationSettings) };
+            return { json: this.notificationSettings };
+        }
         if (path === '/notifications/unread-count' && method === 'GET') return { json: { count: this.notifications.filter(n => !n.readAt).length } };
         if (path === '/notifications/read-all' && method === 'POST') {
             this.notifications = this.notifications.map(n => ({ ...n, readAt: n.readAt ?? new Date().toISOString() }));

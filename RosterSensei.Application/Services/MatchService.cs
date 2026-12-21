@@ -11,12 +11,14 @@ public class MatchService : IMatchService
     private readonly IMatchRepository _matchRepository;
     private readonly ITeamRepository _teamRepository;
     private readonly IIdentityService _identityService;
+    private readonly ITeamNotifier _notifier;
 
-    public MatchService(IMatchRepository matchRepository, ITeamRepository teamRepository, IIdentityService identityService)
+    public MatchService(IMatchRepository matchRepository, ITeamRepository teamRepository, IIdentityService identityService, ITeamNotifier notifier)
     {
         _matchRepository = matchRepository;
         _teamRepository = teamRepository;
         _identityService = identityService;
+        _notifier = notifier;
     }
 
     public async Task<Result<MatchDto>> AddMatchAsync(string userId, int teamId, CreateMatchDto dto)
@@ -64,7 +66,13 @@ public class MatchService : IMatchService
 
         // Counted inside the manager write, so one person's adds run one at a time and can't overshoot the limit.
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
-            await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches ? null : await _matchRepository.AddAsync(newMatch));
+        {
+            if (await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches)
+                return null;
+            var added = await _matchRepository.AddAsync(newMatch);
+            await _notifier.MatchSavedAsync(userId, null, added);
+            return added;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<MatchDto>(write.Outcome, AddForbiddenMessage);
         if (write.Value == null)
@@ -125,6 +133,7 @@ public class MatchService : IMatchService
         var maps = ToMaps(dto.Maps);
         var (ourScore, opponentScore) = MatchScores.FromMaps(maps, dto.BestOf) ?? (dto.OurScore, dto.OpponentScore);
 
+        var before = MatchBefore.Of(match);
         match.OpponentName = dto.OpponentName;
         match.Tournament = dto.Tournament;
         match.ScheduledDate = dto.ScheduledDate;
@@ -171,7 +180,13 @@ public class MatchService : IMatchService
                 match.DemoImports.Remove(import);
         }
 
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, dto.Version));
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            if (!await _matchRepository.UpdateAsync(match, dto.Version))
+                return false;
+            await _notifier.MatchSavedAsync(userId, before, match);
+            return true;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<MatchDto>(write.Outcome, EditForbiddenMessage);
         if (!write.Value)
@@ -349,8 +364,19 @@ public class MatchService : IMatchService
 
         // The requester's rights, the match and the players' membership are all checked in the same transaction as the write.
         var requireFinished = lineup.Any(p => p.HasStats);
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId,
-            () => _matchRepository.ReplaceLineupAsync(teamId, matchId, lineup, requireFinished));
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            // Read first, to tell who is new in the lineup.
+            var match = await _matchRepository.GetWithLineupAsync(teamId, matchId);
+            var outcome = await _matchRepository.ReplaceLineupAsync(teamId, matchId, lineup, requireFinished);
+            if (outcome == LineupWriteOutcome.Done && match != null)
+            {
+                var before = MatchBefore.Of(match);
+                match.Participations = lineup;
+                await _notifier.MatchSavedAsync(userId, before, match);
+            }
+            return outcome;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<List<MatchLineupEntryDto>>(write.Outcome, LineupForbiddenMessage);
 

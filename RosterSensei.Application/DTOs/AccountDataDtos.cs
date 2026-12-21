@@ -14,6 +14,8 @@ public class AccountDataExportDto
     // Invite links this user joined a team with.
     public List<AccountDataInviteDto> InviteLinksUsed { get; set; } = new();
     public List<AccountDataNotificationDto> Notifications { get; set; } = new();
+    // Which notifications the user gets. All on when they never changed them.
+    public NotificationSettingsDto NotificationSettings { get; set; } = new();
 }
 
 public class AccountDataProfileDto

@@ -104,7 +104,7 @@ public sealed class TestDatabase : IDisposable
     public DemoImportService DemoImportService()
     {
         var context = CreateContext();
-        return new DemoImportService(new MatchRepository(context), Teams(context), new DemoImportRepository(context), new FakeIdentityService(context), DemoImportSwitch, Time);
+        return new DemoImportService(new MatchRepository(context), Teams(context), new DemoImportRepository(context), new FakeIdentityService(context), DemoImportSwitch, Time, Notifier(context));
     }
 
     public void SetSteamId(string userId, string steamId, bool verified = true)
@@ -119,13 +119,13 @@ public sealed class TestDatabase : IDisposable
     public MatchService MatchService()
     {
         var context = CreateContext();
-        return new MatchService(new MatchRepository(context), Teams(context), new FakeIdentityService(context));
+        return new MatchService(new MatchRepository(context), Teams(context), new FakeIdentityService(context), Notifier(context));
     }
 
     public TeamEventService EventService()
     {
         var context = CreateContext();
-        return new TeamEventService(new TeamEventRepository(context), Teams(context));
+        return new TeamEventService(new TeamEventRepository(context), Teams(context), Notifier(context));
     }
 
     public TeamEventTypeService EventTypeService()
@@ -162,6 +162,8 @@ public sealed class TestDatabase : IDisposable
         var context = CreateContext();
         return new AvailabilityService(new AvailabilityRepository(context), Teams(context), Time);
     }
+
+    private TeamNotifier Notifier(AppDbContext context) => new(new NotificationRepository(context), Time);
 
     public NotificationService NotificationService() => new(new NotificationRepository(CreateContext()), Time);
 

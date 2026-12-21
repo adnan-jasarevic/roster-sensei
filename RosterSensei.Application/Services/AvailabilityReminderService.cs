@@ -122,9 +122,12 @@ public class AvailabilityReminderService : IAvailabilityReminderService
         var write = await _teams.WriteAsManagerAsync(teamId, userId, async () =>
         {
             if (!await _notifications.TryClaimNudgeAsync(teamId, weekStart, userId, now, now - AvailabilityReminders.NudgeCooldown))
-                return false;
+                return (int?)null;
 
-            foreach (var player in targets)
+            // Players who turned availability reminders off don't get this one either.
+            var allowed = (await _notifications.GetRecipientsAsync(teamId, NotificationCategory.AvailabilityReminders)).ToHashSet();
+            var reminded = 0;
+            foreach (var player in targets.Where(p => allowed.Contains(p.UserId)))
             {
                 // One per player, team and week: a second reminder brings the first back as new instead of adding another.
                 await _notifications.AddOrRenewAsync(new Notification
@@ -136,16 +139,17 @@ public class AvailabilityReminderService : IAvailabilityReminderService
                     Data = NotificationData.Write(new() { ["weekStart"] = WeekText(weekStart), ["sentBy"] = sentBy }),
                     CreatedAt = now
                 });
+                reminded++;
             }
-            return true;
+            return reminded;
         });
         if (!write.Done)
             return ManagerWriteResults.Failure<AvailabilityRemindersSentDto>(write.Outcome, RemindForbiddenMessage);
-        if (!write.Value)
+        if (write.Value is not { } remindedCount)
             return Result<AvailabilityRemindersSentDto>.Failure(CooldownMessage);
 
         var (after, _) = await StatusAsync(userId, teamId, weekStart);
-        return Result<AvailabilityRemindersSentDto>.SuccessResult(new AvailabilityRemindersSentDto { Reminded = targets.Count, Status = after });
+        return Result<AvailabilityRemindersSentDto>.SuccessResult(new AvailabilityRemindersSentDto { Reminded = remindedCount, Status = after });
     }
 
     // Managers only, and only for a week that hasn't ended and isn't too far ahead.

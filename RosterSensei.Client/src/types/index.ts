@@ -333,7 +333,17 @@ export interface JoinedTeam {
 export const inviteLink = (token: string) => `${window.location.origin}/join/${token}`;
 
 /** Matches NotificationType in RosterSensei.Domain. */
-export type NotificationType = 'AvailabilityReminder' | 'AvailabilityNudge';
+export type NotificationType =
+    | 'AvailabilityReminder'
+    | 'AvailabilityNudge'
+    | 'EventScheduled'
+    | 'EventMoved'
+    | 'EventCancelled'
+    | 'MatchScheduled'
+    | 'MatchMoved'
+    | 'MatchCancelled'
+    | 'MatchResult'
+    | 'LineupAdded';
 
 /** A notification in the bell, from GET /notifications. */
 export interface AppNotification {
@@ -342,11 +352,25 @@ export interface AppNotification {
     type: NotificationType | (string & {});
     teamId: number | null;
     teamName: string | null;
-    /** Details for the wording: `weekStart` ("2026-11-30") and, for a manager's reminder, `sentBy`. */
+    /**
+     * Details for the wording. Reminders: `weekStart` ("2026-11-30") and, for a manager's, `sentBy`.
+     * Events: `eventId`, `title`, `start`, `end`, `previousStart` when moved. Matches: `matchId`, `opponent`,
+     * `matchType`, `date`, `previousDate` when moved, `score` and `outcome` for a result. Times are UTC.
+     * `by` is whoever made the change.
+     */
     data: Record<string, string>;
     createdAt: string;
     /** Null while unread. */
     readAt: string | null;
+}
+
+/** GET and PUT /notifications/settings: which kinds of notifications the user gets. All on by default. */
+export interface NotificationSettings {
+    availabilityReminders: boolean;
+    newSchedule: boolean;
+    scheduleChanges: boolean;
+    results: boolean;
+    lineups: boolean;
 }
 
 /** GET /teams/{id}/availability/reminders, for managers. */

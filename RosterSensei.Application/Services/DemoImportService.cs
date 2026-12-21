@@ -26,6 +26,7 @@ public class DemoImportService : IDemoImportService
     private readonly IIdentityService _identityService;
     private readonly IDemoImportSwitch _switch;
     private readonly TimeProvider _time;
+    private readonly ITeamNotifier _notifier;
 
     public DemoImportService(
         IMatchRepository matchRepository,
@@ -33,7 +34,8 @@ public class DemoImportService : IDemoImportService
         IDemoImportRepository demoImportRepository,
         IIdentityService identityService,
         IDemoImportSwitch importSwitch,
-        TimeProvider time)
+        TimeProvider time,
+        ITeamNotifier notifier)
     {
         _matchRepository = matchRepository;
         _teamRepository = teamRepository;
@@ -41,6 +43,7 @@ public class DemoImportService : IDemoImportService
         _identityService = identityService;
         _switch = importSwitch;
         _time = time;
+        _notifier = notifier;
     }
 
     // Only the server's own switch pauses imports. A demo the browser can't read just shows that
@@ -160,13 +163,14 @@ public class DemoImportService : IDemoImportService
                 .ToList();
         }
 
+        var before = MatchBefore.Of(match);
         var problem = FillMap(match, team!, links, demo, dto.OurSide, dto.MapOrder, dto.Players, userId);
         if (problem != null)
             return Result<MatchDto>.Failure(problem);
         SetCoaches(match, coaches);
         Finish(match);
 
-        return await SaveEditAsync(userId, teamId, match, dto.Version, new[] { demo.Fingerprint });
+        return await SaveEditAsync(userId, teamId, match, before, dto.Version, new[] { demo.Fingerprint });
     }
 
     // Adds a match with the stats of its demos, or fills a scheduled match that was waiting for its result.
@@ -201,6 +205,7 @@ public class DemoImportService : IDemoImportService
                 Type = dto.Type
             };
         }
+        var before = dto.MatchId != null ? MatchBefore.Of(match) : null;
         match.BestOf = dto.BestOf;
 
         foreach (var map in dto.Maps)
@@ -244,13 +249,18 @@ public class DemoImportService : IDemoImportService
 
         var fingerprints = dto.Maps.Select(m => m.Demo.Fingerprint).ToList();
         if (dto.MatchId != null)
-            return await SaveEditAsync(userId, teamId, match, dto.Version, fingerprints);
+            return await SaveEditAsync(userId, teamId, match, before, dto.Version, fingerprints);
 
         // Counted inside the manager write, like adding a match by hand.
         var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
-            await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches ? AddOutcome.Full
-            : await _matchRepository.TryAddAsync(match) ? AddOutcome.Added
-            : AddOutcome.Refused);
+        {
+            if (await _matchRepository.CountAsync(teamId) >= TeamLimits.MaxMatches)
+                return AddOutcome.Full;
+            if (!await _matchRepository.TryAddAsync(match))
+                return AddOutcome.Refused;
+            await _notifier.MatchSavedAsync(userId, null, match);
+            return AddOutcome.Added;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
         if (write.Value == AddOutcome.Full)
@@ -264,9 +274,15 @@ public class DemoImportService : IDemoImportService
 
     private enum AddOutcome { Added, Full, Refused }
 
-    private async Task<Result<MatchDto>> SaveEditAsync(string userId, int teamId, Match match, int version, IReadOnlyCollection<string> fingerprints)
+    private async Task<Result<MatchDto>> SaveEditAsync(string userId, int teamId, Match match, MatchBefore? before, int version, IReadOnlyCollection<string> fingerprints)
     {
-        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, () => _matchRepository.UpdateAsync(match, version));
+        var write = await _teamRepository.WriteAsManagerAsync(teamId, userId, async () =>
+        {
+            if (!await _matchRepository.UpdateAsync(match, version))
+                return false;
+            await _notifier.MatchSavedAsync(userId, before, match);
+            return true;
+        });
         if (!write.Done)
             return ManagerWriteResults.Failure<MatchDto>(write.Outcome, ImportForbiddenMessage);
         if (!write.Value)

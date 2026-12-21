@@ -11,6 +11,7 @@ import {
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
     type LoginResponse,
+    type NotificationSettings,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
     type SteamSignInStarted,
@@ -18,6 +19,7 @@ import {
 import PageHeader, { PageContainer } from '../components/page-header';
 import FeedbackModal from '../components/feedback-modal';
 import { VERSION_LABEL } from '../lib/changelog';
+import { cx } from '../lib/cx';
 import { Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, ErrorState, Field, Input, LoadingRegion, PasswordInput, Skeleton, useToast } from '../components/ui';
 
 const loadAccount: ResourceLoader<AccountData> = signal =>
@@ -76,6 +78,7 @@ export default function Account() {
                     <DisplayNameCard key={account.displayName} account={account} onSaved={setSaved} />
                     <SteamAccountCard account={account} linking={link.isRunning} linkError={link.error} />
                     {account.hasPassword && <PasswordCard account={account} />}
+                    <NotificationSettingsCard />
                     <SessionsCard account={account} />
                     <YourDataCard />
                     <FeedbackCard />
@@ -225,6 +228,80 @@ function SteamAccountCard({ account, linking, linkError }: { account: AccountDat
     );
 }
 
+const loadNotificationSettings: ResourceLoader<NotificationSettings> = signal =>
+    api.get<NotificationSettings>('/notifications/settings', { signal }).then(response => response.data);
+
+const NOTIFICATION_OPTIONS: { key: keyof NotificationSettings; label: string; hint: string }[] = [
+    { key: 'newSchedule', label: 'New events and matches', hint: 'Something is added to the calendar or a match is scheduled.' },
+    { key: 'scheduleChanges', label: 'Moved or cancelled', hint: 'An upcoming event or match changes time or is called off.' },
+    { key: 'lineups', label: 'Lineups', hint: "You're put in the lineup for an upcoming match." },
+    { key: 'results', label: 'Results', hint: 'A match you play in or coach gets its score.' },
+    { key: 'availabilityReminders', label: 'Availability reminders', hint: 'The weekly reminder, and reminders your managers send, to fill in when you can play.' },
+];
+
+// Each switch saves on its own. Only the bell is affected: nothing is sent by email or anywhere else.
+function NotificationSettingsCard() {
+    const { data, error, isLoading, isFetching, reload } = useResource(loadNotificationSettings, 'Failed to load your notification settings.');
+    const save = useAction();
+    const toast = useToast();
+    // The last saved settings win over the loaded ones, like the display name.
+    const [saved, setSaved] = useState<NotificationSettings | null>(null);
+    const settings = saved ?? data;
+
+    const toggle = async (key: keyof NotificationSettings, on: boolean) => {
+        if (!settings) return;
+        const next = { ...settings, [key]: on };
+        setSaved(next);
+        const result = await save.run(
+            () => api.put<NotificationSettings>('/notifications/settings', next),
+            'Failed to save your notification settings.',
+        );
+        if (result.ok) {
+            setSaved(result.data.data);
+            toast.success(on ? 'Notifications turned on.' : 'Notifications turned off.');
+        } else if (!result.ignored) {
+            setSaved(settings);
+        }
+    };
+
+    return (
+        <Card>
+            <CardHeader
+                title="Notifications"
+                description="Choose what shows up in your bell. It applies in every team you're in, and you're never told about your own changes."
+            />
+            <div className="border-t border-line">
+                {isLoading ? (
+                    <LoadingRegion label="Loading your notification settings" className="space-y-3 px-5 py-4">
+                        <Skeleton className="h-4 w-1/2" />
+                        <Skeleton className="h-4 w-2/3" />
+                        <Skeleton className="h-4 w-1/2" />
+                    </LoadingRegion>
+                ) : error && !settings ? (
+                    <ErrorState compact title="Couldn't load your notification settings" message={error} onRetry={reload} retrying={isFetching} />
+                ) : settings ? (
+                    <fieldset disabled={save.isRunning} aria-busy={save.isRunning} className="min-w-0">
+                        <legend className="sr-only">Notifications you get</legend>
+                        <ul className="divide-y divide-line">
+                            {NOTIFICATION_OPTIONS.map(option => (
+                                <li key={option.key}>
+                                    <NotificationSwitch
+                                        label={option.label}
+                                        hint={option.hint}
+                                        checked={settings[option.key]}
+                                        onChange={on => toggle(option.key, on)}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                        {save.error && <div className="px-5 pb-4"><Alert tone="danger">{save.error}</Alert></div>}
+                    </fieldset>
+                ) : null}
+            </div>
+        </Card>
+    );
+}
+
 // For accounts that sign in with a password. A new password ends every other session, so this device gets a new token.
 function PasswordCard({ account }: { account: AccountData }) {
     const toast = useToast();
@@ -299,6 +376,39 @@ function PasswordCard({ account }: { account: AccountData }) {
                 </div>
             </form>
         </Card>
+    );
+}
+
+function NotificationSwitch({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <label className="relative flex cursor-pointer items-center justify-between gap-4 px-5 py-3 hover:bg-hover has-disabled:cursor-wait">
+            <span className="min-w-0">
+                <span className="block text-sm font-semibold text-fg">{label}</span>
+                <span className="block text-sm text-fg-muted">{hint}</span>
+            </span>
+            <input
+                type="checkbox"
+                role="switch"
+                className="peer sr-only"
+                checked={checked}
+                onChange={e => onChange(e.target.checked)}
+            />
+            <span
+                aria-hidden="true"
+                className={cx(
+                    'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 motion-reduce:transition-none',
+                    'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--rs-focus)',
+                    checked ? 'bg-accent' : 'bg-line-strong',
+                )}
+            >
+                <span
+                    className={cx(
+                        'size-5 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none',
+                        checked ? 'translate-x-5.5' : 'translate-x-0.5',
+                    )}
+                />
+            </span>
+        </label>
     );
 }
 

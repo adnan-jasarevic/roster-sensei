@@ -685,6 +685,35 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("RosterSensei.Domain.Entities.NotificationSettings", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<bool>("AvailabilityReminders")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Lineups")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NewSchedule")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Results")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ScheduleChanges")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationSettings");
+                });
+
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>
                 {
                     b.Property<int>("Id")
@@ -1370,6 +1399,15 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.NotificationSettings", b =>
+                {
+                    b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("RosterSensei.Domain.Entities.NotificationSettings", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>

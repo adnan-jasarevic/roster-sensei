@@ -228,6 +228,7 @@ builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityReminderService, AvailabilityReminderService>();
+builder.Services.AddScoped<ITeamNotifier, TeamNotifier>();
 // Sends the weekly availability reminders and deletes old notifications.
 builder.Services.AddHostedService<RosterSensei.Infrastructure.Services.AvailabilityReminderJob>();
 // Anyone signed in can send feedback; only the Steam account in Feedback:AdminSteamId can read it.

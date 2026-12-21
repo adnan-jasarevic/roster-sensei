@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<AvailabilityOverride> AvailabilityOverrides { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<AvailabilityNudge> AvailabilityNudges { get; set; }
+    public DbSet<NotificationSettings> NotificationSettings { get; set; }
     public DbSet<Feedback> Feedback { get; set; }
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
@@ -380,6 +381,17 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
             // For the cleanup of old ones.
             notification.HasIndex(n => n.CreatedAt);
+        });
+
+        // One row per user who changed their notification settings. Goes with the user.
+        builder.Entity<NotificationSettings>(settings =>
+        {
+            settings.HasKey(s => s.UserId);
+            settings.Property(s => s.UserId).HasMaxLength(450);
+            settings.HasOne<AppUser>()
+                .WithOne()
+                .HasForeignKey<NotificationSettings>(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Goes with the user when their account is deleted.

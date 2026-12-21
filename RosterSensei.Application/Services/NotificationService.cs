@@ -2,6 +2,7 @@ using System.Text.Json;
 using RosterSensei.Application.Common;
 using RosterSensei.Application.DTOs;
 using RosterSensei.Application.Interfaces;
+using RosterSensei.Domain.Entities;
 
 namespace RosterSensei.Application.Services;
 
@@ -58,6 +59,35 @@ public class NotificationService : INotificationService
             return Result<string>.NotFound("Notification not found.");
         return Result<string>.SuccessResult("Notification dismissed.");
     }
+
+    public async Task<NotificationSettingsDto> GetSettingsAsync(string userId, CancellationToken cancellationToken = default) =>
+        ToDto(await _notifications.GetSettingsAsync(userId, cancellationToken) ?? new NotificationSettings { UserId = userId });
+
+    public async Task<Result<NotificationSettingsDto>> SaveSettingsAsync(string userId, NotificationSettingsDto dto)
+    {
+        // The validator already refused a request that leaves one out.
+        var settings = new NotificationSettings
+        {
+            UserId = userId,
+            AvailabilityReminders = dto.AvailabilityReminders ?? true,
+            NewSchedule = dto.NewSchedule ?? true,
+            ScheduleChanges = dto.ScheduleChanges ?? true,
+            Results = dto.Results ?? true,
+            Lineups = dto.Lineups ?? true,
+            UpdatedAt = Now
+        };
+        await _notifications.SaveSettingsAsync(settings);
+        return Result<NotificationSettingsDto>.SuccessResult(ToDto(settings));
+    }
+
+    private static NotificationSettingsDto ToDto(NotificationSettings settings) => new()
+    {
+        AvailabilityReminders = settings.AvailabilityReminders,
+        NewSchedule = settings.NewSchedule,
+        ScheduleChanges = settings.ScheduleChanges,
+        Results = settings.Results,
+        Lineups = settings.Lineups
+    };
 
     public Task<int> DeleteOldAsync(CancellationToken cancellationToken = default) =>
         _notifications.DeleteOldAsync(Now - AvailabilityReminders.KeepRead, Now - AvailabilityReminders.KeepAny, cancellationToken);
