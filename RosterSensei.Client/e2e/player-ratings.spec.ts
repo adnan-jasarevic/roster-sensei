@@ -160,6 +160,32 @@ test.describe('Player statistics', () => {
         await expect(players(page)).toHaveText(['kenji', 'sensei', 'mika']);
     });
 
+    test('with a map picked, the win rate counts wins on that map, not the series result', async ({ page, api }) => {
+        // Lost the Bo3 1-2, but won Mirage.
+        const lost = finishedMatch(1, 'Kyoto Kitsune', 1, 2, daysAgo(5));
+        api.teams = [team(1, 'Tokyo Ronin', 'Captain', true, {
+            matches: [{
+                ...lost,
+                bestOf: 3,
+                maps: [
+                    { mapName: 'Mirage', ourScore: 13, opponentScore: 9 },
+                    { mapName: 'Nuke', ourScore: 7, opponentScore: 13 },
+                    { mapName: 'Inferno', ourScore: 10, opponentScore: 13 },
+                ],
+                lineup: [played('kenji', 1.2)],
+            }],
+        })];
+        await api.install(page);
+        await page.goto('/statistics');
+
+        const winRate = () => section(page).getByRole('row', { name: /^kenji/ }).getByRole('cell').nth(1);
+        await expect(winRate()).toHaveText('0%');
+        await chooseOption(page, section(page).getByRole('combobox', { name: 'Map' }), 'Mirage');
+        await expect(winRate()).toHaveText('100%');
+        await chooseOption(page, section(page).getByRole('combobox', { name: 'Map' }), 'Nuke');
+        await expect(winRate()).toHaveText('0%');
+    });
+
     test('follows the match type switch at the top of the tab', async ({ page, api }) => {
         withRatedMatches(api);
         await api.install(page);
