@@ -21,7 +21,17 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Speed',
+        items: [
+            'The site comes back much faster after it has been idle for a while.',
+            'After an update, the first page you open loads as quickly as the rest instead of hanging on a loading screen.',
+            'While the server starts, a progress bar shows how it is going, instead of an empty page.',
+            'A tab left open during an update reloads by itself instead of going blank when you open another page.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

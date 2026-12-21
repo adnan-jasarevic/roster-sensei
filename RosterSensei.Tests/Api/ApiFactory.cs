@@ -61,6 +61,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment(_environment);
         builder.UseSetting("RateLimiting:Enabled", "false");
+        // Production apps warm up before /health turns healthy; tests switch it on with StartupWarmUp:Enabled.
+        builder.UseSetting("StartupWarmUp:Enabled", "false");
         // The test client's own origin, so Steam sign-in may return to it. A high index, so a test's own
         // Cors:AllowedOrigins:0 is kept next to it.
         builder.UseSetting("Cors:AllowedOrigins:99", Origin);

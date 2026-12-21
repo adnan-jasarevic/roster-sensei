@@ -20,7 +20,7 @@ test.describe('server waking up', () => {
         await start.requested;
 
         await expect(page.getByText(WAKING)).toBeVisible();
-        await expect(page.getByRole('status').filter({ hasText: 'Loading Roster Sensei' })).toBeAttached();
+        await expect(page.getByRole('progressbar', { name: WAKING })).toBeVisible();
 
         start.release();
         await expect(page.getByText(WAKING)).toHaveCount(0);
