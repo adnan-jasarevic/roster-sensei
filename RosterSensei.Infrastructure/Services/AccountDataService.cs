@@ -222,6 +222,7 @@ public class AccountDataService : IAccountDataService
             await _db.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.NotificationSettings.Where(n => n.UserId == userId).ExecuteDeleteAsync();
+            await _db.CalendarSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync();
             await _db.AvailabilityOverrides.Where(o => o.UserId == userId).ExecuteDeleteAsync();
             await _db.UserAvailabilities.Where(a => a.UserId == userId).ExecuteDeleteAsync();
             await _db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();

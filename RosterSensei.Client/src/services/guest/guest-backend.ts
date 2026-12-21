@@ -700,6 +700,9 @@ route('PUT', '/account/display-name', ({ db, body }) => {
 });
 
 route('GET', '/account/data', () => needsAccount('Downloading your data'));
+route('GET', '/account/calendar-link', () => ({ token: null, createdAt: null }));
+route('POST', '/account/calendar-link', () => needsAccount('A calendar link for your phone'));
+route('DELETE', '/account/calendar-link', () => ({ message: 'Your calendar link is turned off.' }));
 route('DELETE', '/account', () => fail(400, "A guest has no account to delete. Use Exit in the guest banner to leave, and everything you changed is forgotten."));
 
 route('GET', '/notifications', ({ db }) => [...db.notifications].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));

@@ -50,9 +50,18 @@ export const UNRELEASED: ChangelogGroup[] = [
         ],
     },
     {
+        title: 'Calendar',
+        items: [
+            "See your team's events and matches in Google Calendar, Apple Calendar or Outlook on your phone. Make your own private calendar link on the Account page and subscribe to it.",
+            "One link covers every team you're in. Leave a team and its events go away from your calendar.",
+            'Calendar apps check for changes on their own schedule, often every few hours, so a new or moved event can take a while to show up.',
+            'If your link gets into the wrong hands, make a new one on the Account page and the old one stops working. You can also turn it off.',
+        ],
+    },
+    {
         title: 'Privacy',
         items: [
-            'The privacy page now explains what is stored when you sign up with a password.',
+            'The privacy page now explains what is stored when you sign up with a password, and what your calendar link shows.',
         ],
     },
     {

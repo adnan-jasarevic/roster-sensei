@@ -226,6 +226,33 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("AvailabilityOverrides");
                 });
 
+            modelBuilder.Entity("RosterSensei.Domain.Entities.CalendarSubscription", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("CalendarSubscriptions");
+                });
+
             modelBuilder.Entity("RosterSensei.Domain.Entities.DemoPlayerStats", b =>
                 {
                     b.Property<int>("Id")
@@ -1281,6 +1308,15 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Availability");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.CalendarSubscription", b =>
+                {
+                    b.HasOne("RosterSensei.Infrastructure.Identity.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("RosterSensei.Domain.Entities.CalendarSubscription", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.DemoPlayerStats", b =>

@@ -202,6 +202,9 @@ builder.Services.AddScoped<ICalendarFeedService, CalendarFeedService>();
 builder.Services.AddScoped<ICalendarFeedRepository, CalendarFeedRepository>();
 builder.Services.AddSingleton<ICalendarReader, IcsCalendarReader>();
 builder.Services.AddSingleton<ICalendarLinkProtector, CalendarLinkProtector>();
+builder.Services.AddScoped<ICalendarSubscriptionService, CalendarSubscriptionService>();
+builder.Services.AddScoped<ICalendarSubscriptionRepository, CalendarSubscriptionRepository>();
+builder.Services.AddSingleton<ICalendarTokenProtector, CalendarTokenProtector>();
 builder.Services.AddSingleton<ICalendarFetcher, CalendarFetcher>();
 builder.Services.AddSingleton<CalendarReadGate>();
 // Pooled through the factory, so connections are reused and released instead of piling up. No request

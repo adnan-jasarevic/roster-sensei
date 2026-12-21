@@ -366,6 +366,12 @@ export interface AppNotification {
     readAt: string | null;
 }
 
+/** GET and POST /account/calendar-link: the user's private calendar link. Token is null when there is none. */
+export interface CalendarSubscription {
+    token: string | null;
+    createdAt: string | null;
+}
+
 /** GET and PUT /notifications/settings: which kinds of notifications the user gets. All on by default. */
 export interface NotificationSettings {
     availabilityReminders: boolean;
