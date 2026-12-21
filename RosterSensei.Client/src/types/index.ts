@@ -278,6 +278,8 @@ export interface TeamDashboardData {
     winRatePercentage: number;
     totalMembers: number;
     upcomingMatchesCount: number;
+    /** True once the team has any match, in any status, or any calendar event. */
+    hasMatchesOrEvents: boolean;
     recentMatches: MatchResponse[];
     upcomingMatches: MatchResponse[];
 }

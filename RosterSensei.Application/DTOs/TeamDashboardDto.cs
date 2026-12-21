@@ -7,6 +7,9 @@ public class TeamDashboardDto
     public int TotalMembers { get; set; }
     public int UpcomingMatchesCount { get; set; }
 
+    // Any match, in any status, or any calendar event. Ticks off the "first steps" card for new teams.
+    public bool HasMatchesOrEvents { get; set; }
+
     public List<MatchResponseDto> RecentMatches { get; set; } = new();
     public List<MatchResponseDto> UpcomingMatches { get; set; } = new();
 }

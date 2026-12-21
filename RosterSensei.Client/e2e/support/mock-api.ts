@@ -435,7 +435,10 @@ export class MockApi {
         if (method === 'GET' && path === '/Teams/my-teams') return { json: this.teams.map(t => this.teamDto(t)) };
 
         if (method === 'POST' && path === '/Teams') {
-            const created = team(this.nextId++, String(body?.name ?? ''), 'Captain', true);
+            // Like the API, a new team starts with only the person who made it.
+            const created = team(this.nextId++, String(body?.name ?? ''), 'Captain', true, {
+                members: [member(ME.id, 'Captain', { username: ME.username, isOwner: true })],
+            });
             this.teams.push(created);
             return { json: this.teamDto(created) };
         }
@@ -451,6 +454,7 @@ export class MockApi {
                 winRatePercentage: finished.length ? Math.round((wins / finished.length) * 100) : 0,
                 totalMembers: t.members.length,
                 upcomingMatchesCount: upcoming.length,
+                hasMatchesOrEvents: t.matches.length > 0 || t.events.length > 0,
                 recentMatches: finished,
                 upcomingMatches: upcoming,
             };
