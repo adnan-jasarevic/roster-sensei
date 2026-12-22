@@ -23,6 +23,15 @@ export interface ChangelogEntry {
 
 export const UNRELEASED: ChangelogGroup[] = [
     {
+        title: 'Opponents',
+        items: [
+            'Every team you play now has its own page: your record against them, the last results, and how each map went. Find them under Matches, in the new Opponents tab.',
+            'Write scouting notes about an opponent, like their favourite maps, players and habits, for the whole team to read before the match.',
+            'Your existing matches are already sorted by opponent. If one team shows up under two names, like "NAVI" and "Natus Vincere", merge them and both names count as the same team from then on, also in linked calendars and demos.',
+            'The opponent field suggests teams you have played before.',
+        ],
+    },
+    {
         title: 'Statistics',
         items: [
             "Picking a map in player statistics now shows each player's win rate on that map. Before, a series you lost still counted as a loss on the map you won.",

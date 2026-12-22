@@ -8,7 +8,7 @@ test.describe('Add Match by hand', () => {
         const dialog = await addMatchByHand(page, 'result');
 
         await dialog.getByRole('radio', { name: 'Scrim' }).check({ force: true });
-        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('  Kyoto Kitsune ');
+        await dialog.getByRole('combobox', { name: 'Opponent' }).fill('  Kyoto Kitsune ');
         await dialog.getByLabel('Tournament').fill('Local LAN Cup');
         // The test browser runs in Europe/Sarajevo (UTC+1 in November).
         await dialog.getByLabel('Date and time').fill('2026-11-20T19:00');
@@ -63,7 +63,7 @@ test.describe('Add Match by hand', () => {
         await page.goto('/matches');
 
         const dialog = await addMatchByHand(page, 'upcoming');
-        await dialog.getByLabel('Opponent').fill('Sapporo Snow');
+        await dialog.getByRole('combobox', { name: 'Opponent' }).fill('Sapporo Snow');
         await dialog.getByLabel('Date and time').fill('2026-12-01T20:30');
         await dialog.getByRole('button', { name: 'Dust2' }).click();
         await dialog.getByRole('button', { name: 'Add match' }).click();
@@ -100,7 +100,7 @@ test.describe('Add Match by hand', () => {
 
         await expect(dialog.getByText("Enter the opponent's name.")).toBeVisible();
         await expect(dialog.getByText('Pick a date and time.')).toBeVisible();
-        await expect(dialog.getByLabel('Opponent')).toHaveAttribute('aria-invalid', 'true');
+        await expect(dialog.getByRole('combobox', { name: 'Opponent' })).toHaveAttribute('aria-invalid', 'true');
         expect(api.requestsTo('POST', /^\/Matches\/1$/)).toHaveLength(0);
     });
 
@@ -110,11 +110,11 @@ test.describe('Add Match by hand', () => {
         await page.goto('/matches');
 
         const dialog = await addMatchByHand(page, 'upcoming');
-        await dialog.getByLabel('Opponent').fill('Kobe Kaiju');
+        await dialog.getByRole('combobox', { name: 'Opponent' }).fill('Kobe Kaiju');
         await dialog.getByLabel('Date and time').fill('2026-12-01T20:30');
         await dialog.getByRole('button', { name: 'Add match' }).click();
 
         await expect(dialog.getByText('Bo1 matches can have only one map.')).toBeVisible();
-        await expect(dialog.getByLabel('Opponent')).toHaveValue('Kobe Kaiju');
+        await expect(dialog.getByRole('combobox', { name: 'Opponent' })).toHaveValue('Kobe Kaiju');
     });
 });

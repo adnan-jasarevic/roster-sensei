@@ -10,6 +10,10 @@ public class Match
     [Required]
     public string OpponentName { get; set; } = string.Empty;
 
+    // The opponent that name belongs to. Set when the match is saved; null while the name is a placeholder like "TBD".
+    public int? OpponentId { get; set; }
+    public Opponent? Opponent { get; set; }
+
     [MaxLength(100)]
     public string? Tournament { get; set; }
 

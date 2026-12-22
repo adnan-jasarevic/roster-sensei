@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("9b748791-52fa-4791-b9c8-d6e650f3450e"), entityTypeCount: 32)
+            : base(skipDetectChanges: false, modelId: new Guid("e418a9af-6992-408f-b60f-511b10591b8b"), entityTypeCount: 34)
         {
         }
 
@@ -39,6 +39,8 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             var matchParticipation = MatchParticipationEntityType.Create(this);
             var notification = NotificationEntityType.Create(this);
             var notificationSettings = NotificationSettingsEntityType.Create(this);
+            var opponent = OpponentEntityType.Create(this);
+            var opponentName = OpponentNameEntityType.Create(this);
             var team = TeamEntityType.Create(this);
             var teamCalendarFeed = TeamCalendarFeedEntityType.Create(this);
             var teamEvent = TeamEventEntityType.Create(this);
@@ -64,7 +66,8 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             DemoRoundEntityType.CreateForeignKey1(demoRound, matchDemoImport);
             FeedbackEntityType.CreateForeignKey1(feedback, appUser);
             MapRatingEntityType.CreateForeignKey1(mapRating, teamMember);
-            MatchEntityType.CreateForeignKey1(match, team);
+            MatchEntityType.CreateForeignKey1(match, opponent);
+            MatchEntityType.CreateForeignKey2(match, team);
             MatchCoachEntityType.CreateForeignKey1(matchCoach, match);
             MatchDemoImportEntityType.CreateForeignKey1(matchDemoImport, match);
             MatchMapEntityType.CreateForeignKey1(matchMap, match);
@@ -73,6 +76,8 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             NotificationEntityType.CreateForeignKey1(notification, team);
             NotificationEntityType.CreateForeignKey2(notification, appUser);
             NotificationSettingsEntityType.CreateForeignKey1(notificationSettings, appUser);
+            OpponentEntityType.CreateForeignKey1(opponent, team);
+            OpponentNameEntityType.CreateForeignKey1(opponentName, opponent);
             TeamEntityType.CreateForeignKey1(team, appUser);
             TeamCalendarFeedEntityType.CreateForeignKey1(teamCalendarFeed, teamEventType);
             TeamCalendarFeedEntityType.CreateForeignKey2(teamCalendarFeed, team);
@@ -109,6 +114,8 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             MatchParticipationEntityType.CreateAnnotations(matchParticipation);
             NotificationEntityType.CreateAnnotations(notification);
             NotificationSettingsEntityType.CreateAnnotations(notificationSettings);
+            OpponentEntityType.CreateAnnotations(opponent);
+            OpponentNameEntityType.CreateAnnotations(opponentName);
             TeamEntityType.CreateAnnotations(team);
             TeamCalendarFeedEntityType.CreateAnnotations(teamCalendarFeed);
             TeamEventEntityType.CreateAnnotations(teamEvent);

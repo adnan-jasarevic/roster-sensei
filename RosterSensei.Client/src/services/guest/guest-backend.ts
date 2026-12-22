@@ -22,10 +22,13 @@ import type {
     TeamEvent,
     TeamEventTypes,
     TeamRole,
+    Opponent,
     UpdateMatchRequest,
+    UpdateOpponentRequest,
 } from '../../types';
-import { createSampleData, type GuestData, type GuestMatch, type GuestTeam } from './sample-data';
-import { teamStats } from './guest-stats';
+import { isPlaceholderOpponent, opponentKey } from '../../lib/opponents';
+import { createSampleData, type GuestData, type GuestMatch, type GuestOpponent, type GuestTeam } from './sample-data';
+import { opponentRecord, teamStats } from './guest-stats';
 
 // The API, played in the browser for guest mode. api.ts hands every request here instead of sending it,
 // so the pages work unchanged. Reads and changes use the in-memory sample team; features that only work
@@ -138,6 +141,7 @@ route('POST', '/teams', ({ db, body }) => {
         team: { id, name, createdAt: now },
         members: [{ id: db.userId, username: db.account.displayName, role: 'Captain', isOwner: true, joinedAt: now, steamId: null, steamProfileUrl: null, steamVerified: false }],
         matches: [],
+        opponents: [],
         events: [],
         eventTypes: DEFAULT_PRESETS.map(preset => newEventType(db, preset)),
         offDays: [],
@@ -272,7 +276,28 @@ function toLineup(team: GuestTeam, players: LineupPlayer[], previous: LineupEntr
 const sameMap = (a: MatchMap | undefined, b: MatchMap | undefined) =>
     !!a && !!b && a.mapName === b.mapName && a.ourScore === b.ourScore && a.opponentScore === b.opponentScore;
 
-function applyMatch(team: GuestTeam, match: GuestMatch, request: CreateMatchRequest) {
+const namesOf = (opponent: GuestOpponent) => [opponent.name, ...opponent.otherNames.map(n => n.name)];
+
+/** The opponent a name means, ignoring case and spaces. */
+const opponentNamed = (team: GuestTeam, name: string) =>
+    team.opponents.find(o => namesOf(o).some(n => opponentKey(n) === opponentKey(name)));
+
+/** Links a match to the opponent its name means, added when it's new. "TBD" and the like mean nobody. */
+function linkOpponent(db: GuestData, team: GuestTeam, match: GuestMatch) {
+    if (isPlaceholderOpponent(match.opponentName)) {
+        match.opponentId = null;
+        return;
+    }
+    let opponent = opponentNamed(team, match.opponentName);
+    if (!opponent) {
+        opponent = { id: nextId(db), name: match.opponentName, otherNames: [], notes: null, version: 0 };
+        team.opponents.push(opponent);
+    }
+    match.opponentId = opponent.id;
+    match.opponentName = opponent.name;
+}
+
+function applyMatch(db: GuestData, team: GuestTeam, match: GuestMatch, request: CreateMatchRequest) {
     const opponentName = text(request.opponentName);
     if (!opponentName) fail(400, "Enter the opponent's name.");
     const status = MATCH_STATUS_NAMES[request.status] ?? fail(400, 'Unknown match status.');
@@ -285,6 +310,7 @@ function applyMatch(team: GuestTeam, match: GuestMatch, request: CreateMatchRequ
     match.importedMapOrders = (match.importedMapOrders ?? []).filter(order => keptOrders.includes(order));
 
     match.opponentName = opponentName;
+    linkOpponent(db, team, match);
     match.tournament = text(request.tournament) || undefined;
     match.scheduledDate = request.scheduledDate;
     match.playedDate = finished ? request.playedDate ?? request.scheduledDate : undefined;
@@ -313,7 +339,7 @@ route('POST', '/matches/:team', ({ db, args, body }) => {
         id: nextId(db), opponentName: '', scheduledDate: '', status: 'Scheduled', type: 'Scrim', finalScore: null, maps: [], matchOutcome: null,
         lineup: [], coaches: [], importedMapOrders: [], version: 1, ourScore: 0, opponentScore: 0, rounds: {},
     };
-    applyMatch(team, match, body as CreateMatchRequest);
+    applyMatch(db, team, match, body as CreateMatchRequest);
     team.matches.push(match);
     return matchDto(match);
 });
@@ -324,7 +350,7 @@ route('PUT', '/matches/:team/:match', ({ db, args, body }) => {
     const match = findMatch(team, args[1]);
     const request = body as UpdateMatchRequest;
     if (request.version !== match.version) fail(409, 'Someone else changed this match in the meantime. Open it again to see their changes.');
-    applyMatch(team, match, request);
+    applyMatch(db, team, match, request);
     match.version++;
     return matchDto(match);
 });
@@ -336,6 +362,76 @@ route('PUT', '/matches/:team/:match/lineup', ({ db, args, body }) => {
     match.lineup = toLineup(team, (body as { players: LineupPlayer[] }).players ?? [], match.lineup, match.status === 'Finished');
     match.version++;
     return match.lineup;
+});
+
+// ---- Opponents ---------------------------------------------------------------------------------------
+
+const matchesAgainst = (team: GuestTeam, opponent: GuestOpponent) => team.matches.filter(m => m.opponentId === opponent.id);
+
+const findOpponent = (team: GuestTeam, id: string | number) =>
+    team.opponents.find(o => o.id === Number(id)) ?? fail(404, 'Opponent was not found. It may have been merged with another one.');
+
+route('GET', '/opponents/:team', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    const now = new Date();
+    return team.opponents
+        .filter(o => o.notes !== null || matchesAgainst(team, o).length > 0)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((o): Opponent => ({ ...o, ...opponentRecord(matchesAgainst(team, o), now) }));
+});
+
+route('PUT', '/opponents/:team/:opponent', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const opponent = findOpponent(team, args[1]);
+    const request = body as UpdateOpponentRequest;
+    if (request.version !== opponent.version) fail(409, 'Someone else changed this opponent while you were editing it. Cancel and edit again to see their changes.');
+    const name = text(request.name);
+    if (isPlaceholderOpponent(name)) fail(400, "Enter the opponent's name.");
+    const taken = opponentNamed(team, name);
+    if (taken && taken !== opponent) {
+        if (taken.notes !== null || matchesAgainst(team, taken).length > 0) fail(400, 'Another opponent already has this name. Merge the two instead.');
+        team.opponents = team.opponents.filter(o => o !== taken);
+    }
+    if (opponentKey(name) !== opponentKey(opponent.name)) {
+        opponent.otherNames = [...opponent.otherNames.filter(n => opponentKey(n.name) !== opponentKey(name)), { id: nextId(db), name: opponent.name }];
+    }
+    if (name !== opponent.name) {
+        for (const match of matchesAgainst(team, opponent)) {
+            match.opponentName = name;
+            match.version++;
+        }
+    }
+    opponent.name = name;
+    opponent.notes = text(request.notes) || null;
+    opponent.version++;
+    return { message: 'Opponent saved.' };
+});
+
+route('POST', '/opponents/:team/:opponent/merge', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const from = findOpponent(team, args[1]);
+    const into = findOpponent(team, (body as { intoOpponentId: number }).intoOpponentId);
+    if (from === into) fail(400, 'Pick another opponent to merge with.');
+    for (const match of matchesAgainst(team, from)) {
+        match.opponentId = into.id;
+        match.opponentName = into.name;
+        match.version++;
+    }
+    into.otherNames = [...into.otherNames, { id: nextId(db), name: from.name }, ...from.otherNames];
+    into.notes = [into.notes, from.notes].filter(Boolean).join('\n\n') || null;
+    into.version++;
+    team.opponents = team.opponents.filter(o => o !== from);
+    return { message: 'Opponents merged.' };
+});
+
+route('DELETE', '/opponents/:team/:opponent/names/:name', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const opponent = findOpponent(team, args[1]);
+    opponent.otherNames = opponent.otherNames.filter(n => n.id !== Number(args[2]));
+    return { message: 'Name removed.' };
 });
 
 // Demos are read in the browser, but matching players and saving them happens on the server.

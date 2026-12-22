@@ -43,7 +43,7 @@ test.describe('Editing matches', () => {
         await dialog.getByRole('button', { name: /^Enter the result by hand/ }).click();
 
         // Starts from the match as it is, with the status already on Finished.
-        await expect(dialog.getByRole('textbox', { name: /^Opponent/ })).toHaveValue('Kyoto Kitsune');
+        await expect(dialog.getByRole('combobox', { name: 'Opponent' })).toHaveValue('Kyoto Kitsune');
         await expect(dialog.getByRole('combobox', { name: 'Status' })).toHaveText('Finished');
         await expect(dialog.getByRole('checkbox', { name: 'kenji played' })).toBeChecked();
         await expect(dialog.getByRole('checkbox', { name: 'ren played' })).not.toBeChecked();

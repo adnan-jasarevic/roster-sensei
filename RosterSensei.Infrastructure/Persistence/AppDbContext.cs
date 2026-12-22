@@ -13,6 +13,8 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
     public DbSet<Team> Teams { get; set; }
     public DbSet<Match> Matches { get; set; }
+    public DbSet<Opponent> Opponents { get; set; }
+    public DbSet<OpponentName> OpponentNames { get; set; }
     public DbSet<MatchMap> MatchMaps { get; set; }
     public DbSet<MatchCoach> MatchCoaches { get; set; }
     public DbSet<MatchDemoImport> MatchDemoImports { get; set; }
@@ -187,6 +189,39 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
             .WithMany(t => t.Matches)
             .HasForeignKey(m => m.TeamId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<Match>()
+            .HasOne(m => m.Opponent)
+            .WithMany(o => o.Matches)
+            .HasForeignKey(m => m.OpponentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<Opponent>(opponent =>
+        {
+            opponent.HasOne(o => o.Team)
+                .WithMany()
+                .HasForeignKey(o => o.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            opponent.Property(o => o.Name).IsRequired().HasMaxLength(OpponentLimits.MaxNameLength);
+            opponent.Property(o => o.Notes).HasMaxLength(OpponentLimits.MaxNotesLength);
+            opponent.Property(o => o.Version).IsConcurrencyToken();
+        });
+
+        builder.Entity<OpponentName>(name =>
+        {
+            name.HasOne(n => n.Opponent)
+                .WithMany(o => o.Names)
+                .HasForeignKey(n => n.OpponentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            name.Property(n => n.Name).IsRequired().HasMaxLength(OpponentLimits.MaxNameLength);
+            name.Property(n => n.Key).IsRequired().HasMaxLength(OpponentLimits.MaxNameLength);
+
+            // A name means one opponent, even when two matches against a new one are saved at the same time.
+            name.HasIndex(n => new { n.TeamId, n.Key })
+                .IsUnique();
+        });
 
         // EF adds "AND Version = @original" to every UPDATE, so a concurrent edit makes the save fail.
         builder.Entity<Match>()

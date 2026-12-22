@@ -5,10 +5,12 @@ import api from '../services/api';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { cx } from '../lib/cx';
 import { formatDateTime } from '../lib/format';
+import { knownOpponents } from '../lib/opponents';
 import { formatPlayerRating } from '../lib/player-ratings';
 import { type LineupEntry, type Match, type Team, canManageTeam, hasResult, isUpcoming, needsResult } from '../types';
 import AddMatchModal from '../components/add-match-modal';
 import MatchModal from '../components/match-modal';
+import MatchesTabs from '../components/matches-tabs';
 import LineupModal from '../components/lineup-modal';
 import MatchDetailsModal from '../components/match-details-modal';
 import DemoImportModal from '../components/demo-import-modal';
@@ -117,6 +119,8 @@ function MatchesContent({ team, linkedMatchId }: { team: Team; linkedMatchId: nu
                 )}
             />
 
+            <MatchesTabs />
+
             <SegmentedControl label="Show" hideLabel value={filter} options={FILTERS} onChange={setFilter} className="mb-4" />
 
             {error && matches && <Alert tone="danger" className="mb-4">{error}</Alert>}
@@ -162,6 +166,7 @@ function MatchesContent({ team, linkedMatchId }: { team: Team; linkedMatchId: nu
                     key={editedMatch.id}
                     teamId={team.id}
                     match={editedMatch}
+                    opponentNames={knownOpponents(matches ?? [])}
                     onClose={closeDialog}
                     onSaved={handleSaved}
                     onStale={reload}

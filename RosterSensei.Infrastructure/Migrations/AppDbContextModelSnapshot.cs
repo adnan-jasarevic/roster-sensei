@@ -426,6 +426,9 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
+                    b.Property<int?>("OpponentId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("OpponentName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -460,6 +463,8 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OpponentId");
 
                     b.HasIndex("TeamId");
 
@@ -739,6 +744,71 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("NotificationSettings");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.Opponent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
+
+                    b.ToTable("Opponents");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.OpponentName", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("OpponentId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpponentId");
+
+                    b.HasIndex("TeamId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("OpponentNames");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>
@@ -1363,10 +1433,17 @@ namespace RosterSensei.Infrastructure.Migrations
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Match", b =>
                 {
+                    b.HasOne("RosterSensei.Domain.Entities.Opponent", "Opponent")
+                        .WithMany("Matches")
+                        .HasForeignKey("OpponentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("RosterSensei.Domain.Entities.Team", "Team")
                         .WithMany("Matches")
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Opponent");
 
                     b.Navigation("Team");
                 });
@@ -1444,6 +1521,28 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasForeignKey("RosterSensei.Domain.Entities.NotificationSettings", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.Opponent", b =>
+                {
+                    b.HasOne("RosterSensei.Domain.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.OpponentName", b =>
+                {
+                    b.HasOne("RosterSensei.Domain.Entities.Opponent", "Opponent")
+                        .WithMany("Names")
+                        .HasForeignKey("OpponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Opponent");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>
@@ -1591,6 +1690,13 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Navigation("Players");
 
                     b.Navigation("RoundLog");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.Opponent", b =>
+                {
+                    b.Navigation("Matches");
+
+                    b.Navigation("Names");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.Team", b =>

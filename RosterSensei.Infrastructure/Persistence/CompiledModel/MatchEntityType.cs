@@ -22,10 +22,10 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 "RosterSensei.Domain.Entities.Match",
                 typeof(Match),
                 baseEntityType,
-                propertyCount: 14,
-                navigationCount: 5,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 1,
+                propertyCount: 15,
+                navigationCount: 6,
+                foreignKeyCount: 2,
+                unnamedIndexCount: 2,
                 keyCount: 1);
 
             var id = runtimeEntityType.AddProperty(
@@ -62,6 +62,14 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 fieldInfo: typeof(Match).GetField("<Notes>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true);
             notes.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var opponentId = runtimeEntityType.AddProperty(
+                "OpponentId",
+                typeof(int?),
+                propertyInfo: typeof(Match).GetProperty("OpponentId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(Match).GetField("<OpponentId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            opponentId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var opponentName = runtimeEntityType.AddProperty(
                 "OpponentName",
@@ -151,12 +159,39 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             runtimeEntityType.SetPrimaryKey(key);
 
             var index = runtimeEntityType.AddIndex(
+                new[] { opponentId });
+
+            var index0 = runtimeEntityType.AddIndex(
                 new[] { teamId });
 
             return runtimeEntityType;
         }
 
         public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+        {
+            var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("OpponentId") },
+                principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
+                principalEntityType,
+                deleteBehavior: DeleteBehavior.SetNull);
+
+            var opponent = declaringEntityType.AddNavigation("Opponent",
+                runtimeForeignKey,
+                onDependent: true,
+                typeof(Opponent),
+                propertyInfo: typeof(Match).GetProperty("Opponent", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(Match).GetField("<Opponent>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+            var matches = principalEntityType.AddNavigation("Matches",
+                runtimeForeignKey,
+                onDependent: false,
+                typeof(ICollection<Match>),
+                propertyInfo: typeof(Opponent).GetProperty("Matches", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(Opponent).GetField("<Matches>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+            return runtimeForeignKey;
+        }
+
+        public static RuntimeForeignKey CreateForeignKey2(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
         {
             var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("TeamId") },
                 principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),

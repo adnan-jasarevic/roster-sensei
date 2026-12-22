@@ -40,10 +40,20 @@ export interface GuestMatch extends Match {
     rounds: Record<number, SampleRound[]>;
 }
 
+/** An opponent as the guest backend keeps it. Its record is worked out from the matches. */
+export interface GuestOpponent {
+    id: number;
+    name: string;
+    otherNames: { id: number; name: string }[];
+    notes: string | null;
+    version: number;
+}
+
 export interface GuestTeam {
     team: Pick<Team, 'id' | 'name' | 'createdAt'>;
     members: TeamMember[];
     matches: GuestMatch[];
+    opponents: GuestOpponent[];
     events: TeamEvent[];
     eventTypes: TeamEventType[];
     offDays: TeamOffDay[];
@@ -416,6 +426,19 @@ function sampleNotifications(teamId: number, teamName: string, today: Date, matc
 }
 
 /** A fresh sample team, as of `now`. */
+const SCOUTING_NOTES: Record<string, string> = {
+    'Blue Lantern': 'They ban Nuke first and always pick Ancient.\nT side on Mirage: slow default, then a late split to A.\nTheir AWP holds connector on CT. Smoke it early.',
+    'Iron Owls': 'Strong on Nuke, weak on anti-ecos. Expect an outside rush after a lost pistol.',
+};
+
+/** One opponent per name on the matches, which get linked to it. */
+function sampleOpponents(matches: GuestMatch[], firstId: number): GuestOpponent[] {
+    const names = [...new Set(matches.map(m => m.opponentName))];
+    const opponents = names.map((name, index) => ({ id: firstId + index, name, otherNames: [], notes: SCOUTING_NOTES[name] ?? null, version: 0 }));
+    for (const match of matches) match.opponentId = opponents.find(o => o.name === match.opponentName)!.id;
+    return opponents;
+}
+
 export function createSampleData(now = new Date()): GuestData {
     const random = seededRandom(2026);
     const today = startOfDay(now);
@@ -441,6 +464,7 @@ export function createSampleData(now = new Date()): GuestData {
     // An off day next Wednesday: its pracc shows as cancelled on the calendar.
     const offDay = addDays(startOfWeek(today, { weekStartsOn: 1 }), 9);
     const events = sampleEvents(teamId, today, offDay, nextId);
+    const opponents = sampleOpponents(matches, nextId + events.length + 1);
 
     return {
         userId: GUEST_USER_ID,
@@ -454,6 +478,7 @@ export function createSampleData(now = new Date()): GuestData {
             team: { id: teamId, name: teamName, createdAt },
             members,
             matches,
+            opponents,
             events,
             eventTypes: sampleEventTypes(),
             offDays: [{ date: format(offDay, 'yyyy-MM-dd'), startTime: offDay.toISOString(), endTime: addDays(offDay, 1).toISOString() }],
@@ -463,6 +488,6 @@ export function createSampleData(now = new Date()): GuestData {
         availability: sampleAvailability(today),
         notifications: sampleNotifications(teamId, teamName, now, matches),
         notificationSettings: { availabilityReminders: true, newSchedule: true, scheduleChanges: true, results: true, lineups: true },
-        nextId: nextId + events.length + 1,
+        nextId: nextId + events.length + opponents.length + 1,
     };
 }

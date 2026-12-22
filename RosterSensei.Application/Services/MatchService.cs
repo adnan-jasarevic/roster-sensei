@@ -463,6 +463,7 @@ public class MatchService : IMatchService
         {
             Id = match.Id,
             OpponentName = match.OpponentName,
+            OpponentId = match.OpponentId,
             Tournament = match.Tournament,
             ScheduledDate = match.ScheduledDate,
             PlayedDate = match.PlayedDate,

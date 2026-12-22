@@ -4,6 +4,8 @@ public class MatchDto
 {
     public int Id { get; set; }
     public string OpponentName { get; set; } = string.Empty;
+    // Null while the opponent isn't known yet ("TBD").
+    public int? OpponentId { get; set; }
     public string? Tournament { get; set; }
     public DateTime ScheduledDate { get; set; }
     public DateTime? PlayedDate { get; set; }

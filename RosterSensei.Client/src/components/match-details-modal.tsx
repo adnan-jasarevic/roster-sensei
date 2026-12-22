@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FileUp, UsersRound } from 'lucide-react';
 import { cx } from '../lib/cx';
 import { formatDateTime } from '../lib/format';
+import { opponentLink } from '../lib/opponents';
 import { formatPlayerRating } from '../lib/player-ratings';
 import {
     formatDifference,
@@ -91,6 +93,12 @@ export default function MatchDetailsModal({ match, onClose, onEditLineup, onImpo
                         </ul>
                     )}
                 </div>
+
+                {match.opponentId != null && (
+                    <Link to={opponentLink(match.opponentId)} className="self-start text-sm font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
+                        Record and scouting notes for {match.opponentName}
+                    </Link>
+                )}
 
                 <section aria-labelledby={`scoreboard-${match.id}`} className="flex flex-col gap-2">
                     <h3 id={`scoreboard-${match.id}`} className="text-sm font-semibold text-fg">

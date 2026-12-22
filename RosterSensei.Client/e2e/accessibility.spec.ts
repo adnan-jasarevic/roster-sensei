@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, hasHorizontalScroll } from './support/fixtures';
 import { DEMO, PREVIEW, fakeReader, pickDemo } from './support/demo';
-import { adminStats, finishedMatch, freeDay, freeSlots, team, type MockApi } from './support/mock-api';
+import { adminStats, finishedMatch, freeDay, freeSlots, opponent, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
     { path: '/login', heading: 'Sign in', signedIn: false },
@@ -11,6 +11,8 @@ const PAGES = [
     { path: '/calendar', heading: 'Calendar', signedIn: true },
     { path: '/availability', heading: 'Availability (When2Play)', signedIn: true },
     { path: '/matches', heading: 'Matches', signedIn: true },
+    { path: '/matches/opponents', heading: 'Opponents', signedIn: true },
+    { path: '/matches/opponents/1', heading: 'Kyoto Kitsune', signedIn: true },
     { path: '/map-pool', heading: 'Map Pool', signedIn: true },
     { path: '/statistics', heading: 'Statistics', signedIn: true },
     { path: '/account', heading: 'Account', signedIn: true },
@@ -27,6 +29,18 @@ function withData(api: MockApi) {
         { userId: 'mika', username: 'mika', role: null, played: false, rating: null },
     ];
     const tokyo = team(1, 'Tokyo Ronin', 'Captain', true, {
+        opponents: [
+            opponent(1, 'Kyoto Kitsune', {
+                otherNames: [{ id: 10, name: 'KK' }], notes: 'Always ban Nuke.', played: 2, wins: 1, losses: 1,
+                recentResults: [
+                    { matchId: 1, date: '2026-10-20T18:00:00Z', type: 'Official', tournament: 'Kanto League', finalScore: '13 - 9', matchOutcome: 'Win' },
+                    { matchId: 3, date: '2026-10-10T18:00:00Z', type: 'Scrim', finalScore: '5 - 13', matchOutcome: 'Loss' },
+                ],
+                upcoming: [{ matchId: 4, date: '2099-01-01T18:00:00Z', type: 'Scrim' }],
+                maps: [{ mapName: 'Mirage', played: 2, wins: 1, losses: 1, draws: 0, roundsWon: 18, roundsLost: 22, winRatePercentage: 50 }],
+            }),
+            opponent(2, 'Osaka Oni'),
+        ],
         matches: [withLineup, finishedMatch(2, 'Osaka Oni', 7, 13, '2026-10-27T18:00:00Z')],
         mapRatings: [
             { userId: 'kenji', side: 'T', mapName: 'Mirage', rating: 6.5 },

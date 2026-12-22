@@ -33,7 +33,7 @@ test.describe('Entering player ratings', () => {
         await page.goto('/matches');
 
         const dialog = await addMatchByHand(page, 'result');
-        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('Kyoto Kitsune');
+        await dialog.getByRole('combobox', { name: 'Opponent' }).fill('Kyoto Kitsune');
         await dialog.getByLabel('Date and time').fill('2026-11-10T19:00');
 
         await dialog.getByRole('checkbox', { name: 'kenji played' }).check();
@@ -54,7 +54,7 @@ test.describe('Entering player ratings', () => {
         await page.goto('/matches');
 
         const dialog = await addMatchByHand(page, 'result');
-        await dialog.getByRole('textbox', { name: 'Opponent' }).fill('Kyoto Kitsune');
+        await dialog.getByRole('combobox', { name: 'Opponent' }).fill('Kyoto Kitsune');
         await dialog.getByLabel('Date and time').fill('2026-11-10T19:00');
         await dialog.getByRole('checkbox', { name: 'kenji played' }).check();
         await dialog.getByLabel('Rating of kenji').fill('100');
