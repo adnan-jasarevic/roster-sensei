@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronRight, Trash2 } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
@@ -19,12 +19,14 @@ import {
     type DemoMap,
 } from '../lib/demo-map';
 import { demoMapName } from '../lib/demo-reader';
+import { knownOpponents } from '../lib/opponents';
 import { formatDateTime } from '../lib/format';
 import { BEST_OF_OPTIONS, MATCH_TYPE_OPTIONS, toLocalInput } from '../lib/match-form';
 import { MatchKind, MatchStatus, needsResult, type AddMatchFromDemosRequest, type Match, type MatchKindValue, type Team, type TeamMember } from '../types';
 import { DemoCoaches, DemoMapCheck, DemoScoreLine } from './demo-check';
 import { DemoDropZone, DemoFileButton, DemoReadingProgress } from './demo-file-picker';
 import MatchModal from './match-modal';
+import OpponentSuggestions from './opponent-suggestions';
 import { Alert, Button, Field, Input, Modal, SegmentedControl, Select } from './ui';
 
 interface AddMatchModalProps {
@@ -79,6 +81,8 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
         [team.id],
     );
     const { data: matches, error: matchesError, reload: reloadMatches } = useResource(isResult ? null : loadMatches, "Couldn't check for matches waiting for a result.");
+    const opponentNames = knownOpponents(matches ?? []);
+    const opponentListId = useId();
     const [now] = useState(() => new Date());
     const waiting = match ? [match] : (matches ?? []).filter(m => needsResult(m, now));
     // Reading a demo takes a while, and the list can load meanwhile: this is always the latest one.
@@ -229,6 +233,7 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
                 match={match}
                 recordResult={isResult}
                 newStatus={step.status}
+                opponentNames={opponentNames}
                 onBack={() => setStep({ kind: 'start' })}
                 onClose={onClose}
                 onSaved={onSaved}
@@ -299,7 +304,8 @@ export default function AddMatchModal({ team, match, onClose, onSaved, onStale }
                         {...score}
                         opponent={target ? target.opponentName : (
                             <Field label="Opponent" hideLabel required error={showFieldErrors && !opponentName.trim() ? "Enter the opponent's name." : undefined}>
-                                <Input ref={opponentRef} value={opponentName} onChange={e => setOpponentName(e.target.value)} placeholder="Who did you play?" maxLength={100} autoComplete="off" />
+                                <Input ref={opponentRef} value={opponentName} onChange={e => setOpponentName(e.target.value)} placeholder="Who did you play?" maxLength={100} autoComplete="off" list={opponentListId} />
+                                <OpponentSuggestions id={opponentListId} names={opponentNames} />
                             </Field>
                         )}
                     />

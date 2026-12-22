@@ -20,6 +20,7 @@ public class MatchRepository : IMatchRepository
 
     public async Task<Match> AddAsync(Match match)
     {
+        await new OpponentLinker(_context, match.TeamId).LinkAsync(match);
         _context.Matches.Add(match);
         await _context.SaveChangesAsync();
         return match;
@@ -59,15 +60,18 @@ public class MatchRepository : IMatchRepository
             .Include(m => m.Participations)
             .SingleOrDefaultAsync(m => m.Id == matchId && m.TeamId == teamId);
 
-    public Task<bool> UpdateAsync(Match match, int expectedVersion)
+    public async Task<bool> UpdateAsync(Match match, int expectedVersion)
     {
+        if (match.OpponentId == null || _context.Entry(match).Property(m => m.OpponentName).IsModified)
+            await new OpponentLinker(_context, match.TeamId).LinkAsync(match);
+
         // Demos whose map got another place in the series.
         var moved = _context.ChangeTracker.Entries<MatchDemoImport>()
             .Where(e => e.State == EntityState.Modified && e.Property(i => i.MapOrder).IsModified)
             .ToDictionary(e => e.Entity.Id, e => e.Property(i => i.MapOrder));
         return moved.Count == 0
-            ? SaveEditAsync(match, expectedVersion)
-            : _context.RunWithRetriesAsync(() => SaveEditWithMovedDemosAsync(match, expectedVersion, moved));
+            ? await SaveEditAsync(match, expectedVersion)
+            : await _context.RunWithRetriesAsync(() => SaveEditWithMovedDemosAsync(match, expectedVersion, moved));
     }
 
     private async Task<bool> SaveEditAsync(Match match, int expectedVersion)

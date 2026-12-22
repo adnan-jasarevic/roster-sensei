@@ -1,4 +1,4 @@
-import { test, expect, addMatchByHand } from './support/fixtures';
+import { test, expect, addMatchByHand, chooseOption } from './support/fixtures';
 import type { MockApi } from './support/mock-api';
 import type { Page } from '@playwright/test';
 
@@ -78,6 +78,19 @@ test.describe('guest mode', () => {
         await dialog.getByRole('button', { name: 'Add match' }).click();
         await expect(dialog).toBeHidden();
         await expect(page.getByText('vs Sapporo Snow', { exact: true })).toBeVisible();
+
+        // The new match added its opponent, and two of the sample ones can be merged.
+        await page.getByRole('navigation', { name: 'Matches and opponents' }).getByRole('link', { name: 'Opponents' }).click();
+        await expect(page.getByRole('link', { name: /^Sapporo Snow.*Not played yet/ })).toBeVisible();
+        await page.getByRole('link', { name: /^Northwind/ }).click();
+        await expect(page.getByRole('heading', { name: 'Northwind', level: 1 })).toBeVisible();
+        await expect(page.getByText('2 wins, 0 losses')).toBeVisible();
+        await page.getByRole('button', { name: 'Merge' }).click();
+        const merge = page.getByRole('dialog', { name: 'Merge Northwind' });
+        await chooseOption(page, merge.getByRole('combobox', { name: 'Same team as' }), 'Blue Lantern');
+        await merge.getByRole('button', { name: 'Merge' }).click();
+        await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 1 })).toBeVisible();
+        await expect(page.getByText('4 wins, 0 losses')).toBeVisible();
 
         await page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Dashboard' }).click();
         await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();

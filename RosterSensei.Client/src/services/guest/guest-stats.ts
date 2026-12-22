@@ -2,9 +2,11 @@ import type {
     HalfSplit,
     HalfStats,
     MapStats,
+    MatchOutcome,
     OpeningSides,
     OpeningSplit,
     OpeningStats,
+    Opponent,
     PistolSplit,
     PistolStats,
     PlayerOpeningStats,
@@ -137,13 +139,9 @@ function roundStats(maps: MapRounds[]): RoundStats {
 }
 
 /** GET /Matches/{teamId}/stats, optionally for one match type. */
-export function teamStats(matches: GuestMatch[], type?: string): TeamStats {
-    const finished = matches
-        .filter(m => m.status === 'Finished' && (!type || m.type === type))
-        .sort((a, b) => (a.playedDate ?? a.scheduledDate).localeCompare(b.playedDate ?? b.scheduledDate));
-
+function mapStats(matches: GuestMatch[]): MapStats[] {
     const maps = new Map<string, MapStats>();
-    for (const map of finished.flatMap(m => m.maps)) {
+    for (const map of matches.flatMap(m => m.maps)) {
         if (map.ourScore == null || map.opponentScore == null) continue;
         const stats = maps.get(map.mapName) ?? { mapName: map.mapName, played: 0, wins: 0, losses: 0, draws: 0, roundsWon: 0, roundsLost: 0, winRatePercentage: 0 };
         stats.played++;
@@ -155,6 +153,13 @@ export function teamStats(matches: GuestMatch[], type?: string): TeamStats {
         maps.set(map.mapName, stats);
     }
     for (const stats of maps.values()) stats.winRatePercentage = percentage(stats.wins, stats.played);
+    return [...maps.values()];
+}
+
+export function teamStats(matches: GuestMatch[], type?: string): TeamStats {
+    const finished = matches
+        .filter(m => m.status === 'Finished' && (!type || m.type === type))
+        .sort((a, b) => (a.playedDate ?? a.scheduledDate).localeCompare(b.playedDate ?? b.scheduledDate));
 
     let wins = 0;
     const form = finished.map((match, index) => {
@@ -174,7 +179,7 @@ export function teamStats(matches: GuestMatch[], type?: string): TeamStats {
             .map(([order, rounds]) => ({ match, mapName: match.maps[Number(order) - 1].mapName, rounds })),
     );
 
-    const mapList = [...maps.values()];
+    const mapList = mapStats(finished);
     return {
         matchesPlayed: finished.length,
         mapsPlayed: mapList.reduce((sum, m) => sum + m.played, 0),
@@ -182,5 +187,28 @@ export function teamStats(matches: GuestMatch[], type?: string): TeamStats {
         form,
         openings: openingStats(withRounds),
         rounds: roundStats(withRounds),
+    };
+}
+
+const RECENT_RESULTS = 5;
+
+/** The team's record against one opponent, like OpponentService on the server. */
+export function opponentRecord(matches: GuestMatch[], now: Date): Omit<Opponent, 'id' | 'name' | 'otherNames' | 'notes' | 'version'> {
+    const dateOf = (m: GuestMatch) => m.playedDate ?? m.scheduledDate;
+    const finished = matches.filter(m => m.status === 'Finished').sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+    const count = (outcome: MatchOutcome) => finished.filter(m => m.matchOutcome === outcome).length;
+    return {
+        played: finished.length,
+        wins: count('Win'),
+        losses: count('Loss'),
+        draws: count('Draw'),
+        recentResults: finished.slice(0, RECENT_RESULTS).map(m => ({
+            matchId: m.id, date: dateOf(m), type: m.type, tournament: m.tournament, finalScore: m.finalScore ?? '', matchOutcome: m.matchOutcome ?? 'Draw',
+        })),
+        upcoming: matches
+            .filter(m => m.status === 'Scheduled' && new Date(m.scheduledDate) > now)
+            .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
+            .map(m => ({ matchId: m.id, date: m.scheduledDate, type: m.type, tournament: m.tournament })),
+        maps: mapStats(finished).sort((a, b) => b.played - a.played || a.mapName.localeCompare(b.mapName)),
     };
 }

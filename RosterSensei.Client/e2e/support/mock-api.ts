@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit, NotificationSettings } from '../../src/types';
+import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, Opponent, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit, NotificationSettings } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
@@ -12,6 +12,7 @@ export interface MockTeam {
     isOwner: boolean;
     members: TeamMember[];
     matches: Match[];
+    opponents: Opponent[];
     events: TeamEvent[];
     eventTypes: TeamEventType[];
     offDays: TeamOffDay[];
@@ -109,6 +110,7 @@ export function team(id: number, name: string, role: Role = 'Captain', isOwner =
             member('mika', 'Officer'),
         ],
         matches: [],
+        opponents: [],
         events: [],
         eventTypes: defaultEventTypes(),
         offDays: [],
@@ -116,6 +118,10 @@ export function team(id: number, name: string, role: Role = 'Captain', isOwner =
         availability: [],
         ...extra,
     };
+}
+
+export function opponent(id: number, name: string, extra: Partial<Opponent> = {}): Opponent {
+    return { id, name, otherNames: [], notes: null, played: 0, wins: 0, losses: 0, draws: 0, recentResults: [], upcoming: [], maps: [], version: 0, ...extra };
 }
 
 export function finishedMatch(id: number, opponentName: string, ourScore: number, opponentScore: number, date: string): Match {
@@ -538,6 +544,35 @@ export class MockApi {
         if ((m = path.match(/^\/Teams\/(\d+)$/)) && method === 'DELETE') {
             this.teams = this.teams.filter(t => t.id !== Number(m![1]));
             return { json: { message: 'Team deleted.' } };
+        }
+
+        if ((m = path.match(/^\/Opponents\/(\d+)$/)) && method === 'GET') return { json: this.findTeam(m[1])?.opponents ?? [] };
+
+        if ((m = path.match(/^\/Opponents\/(\d+)\/(\d+)(\/merge|\/names\/(\d+))?$/))) {
+            const t = this.findTeam(m[1]);
+            const target = t?.opponents.find(o => o.id === Number(m![2]));
+            if (!t || !target) return { status: 404, json: { message: 'Opponent was not found. It may have been merged with another one.' } };
+            if (method === 'PUT') {
+                if (body?.version !== target.version) {
+                    return { status: 409, json: { message: 'Someone else changed this opponent while you were editing it. Cancel and edit again to see their changes.' } };
+                }
+                if (body.name !== target.name) target.otherNames.push({ id: this.nextId++, name: target.name });
+                Object.assign(target, { name: body.name, notes: body.notes, version: target.version + 1 });
+                return { json: { message: 'Opponent saved.' } };
+            }
+            if (method === 'POST') {
+                const into = t.opponents.find(o => o.id === body?.intoOpponentId)!;
+                into.otherNames.push({ id: this.nextId++, name: target.name }, ...target.otherNames);
+                into.played += target.played;
+                into.wins += target.wins;
+                into.losses += target.losses;
+                t.opponents = t.opponents.filter(o => o !== target);
+                return { json: { message: 'Opponents merged.' } };
+            }
+            if (method === 'DELETE') {
+                target.otherNames = target.otherNames.filter(n => n.id !== Number(m![4]));
+                return { json: { message: 'Name removed.' } };
+            }
         }
 
         if ((m = path.match(/^\/Matches\/(\d+)\/stats$/)) && method === 'GET') {

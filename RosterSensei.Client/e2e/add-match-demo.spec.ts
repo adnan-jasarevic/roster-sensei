@@ -49,8 +49,8 @@ test.describe('Add match from a demo', () => {
         await expect(dialog.getByText('Mirage', { exact: true })).toBeVisible();
         await expect(dialog.getByText('17 - 7', { exact: true })).toBeVisible();
         await expect(dialog.getByRole('row', { name: /^kenji/ })).toContainText('Maze in the demo');
-        // Nothing waits for a result, so there's no question about which match it is.
-        await expect(dialog.getByRole('combobox')).toHaveCount(0);
+        // Nothing waits for a result, so there's no question about which match it is: only the opponent can be picked.
+        await expect(dialog.getByRole('combobox')).toHaveCount(1);
 
         // The opponent is the one thing a demo can't tell.
         await dialog.getByRole('button', { name: 'Looks right, add match' }).click();

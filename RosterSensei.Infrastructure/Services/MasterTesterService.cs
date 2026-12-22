@@ -7,6 +7,7 @@ using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
 using RosterSensei.Infrastructure.Identity;
 using RosterSensei.Infrastructure.Persistence;
+using RosterSensei.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -336,6 +337,9 @@ public class MasterTesterService : IMasterTesterService
         foreach (var daysAhead in Enumerable.Range(0, 4).Select(_ => _random.Next(1, 22)).Order())
             matches.Add(ScheduledMatch(teamId, ToUtc(today.AddDays(daysAhead), new TimeOnly(19 + _random.Next(0, 3), 0), timeZone)));
 
+        var opponents = new OpponentLinker(_db, teamId);
+        foreach (var match in matches)
+            await opponents.LinkAsync(match);
         _db.Matches.AddRange(matches);
         await _db.SaveChangesAsync();
 

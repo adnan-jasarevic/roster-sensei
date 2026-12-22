@@ -49,6 +49,8 @@ export type MatchKindName = 'Official' | 'Scrim';
 
 export interface Match {
     id: number;
+    /** The opponent's record on the Opponents page. Null for a name like "TBD". */
+    opponentId?: number | null;
     opponentName: string;
     tournament?: string;
     scheduledDate: string;
@@ -587,6 +589,45 @@ export interface MapStats {
     roundsWon: number;
     roundsLost: number;
     winRatePercentage: number;
+}
+
+/** A team we play against, with our record against them. */
+export interface Opponent {
+    id: number;
+    name: string;
+    /** Other names that mean this opponent, e.g. "NAVI" for "Natus Vincere". */
+    otherNames: { id: number; name: string }[];
+    notes: string | null;
+    /** Finished matches against them. */
+    played: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    /** The last few results, newest first. */
+    recentResults: OpponentResult[];
+    /** Scheduled matches still ahead, soonest first. */
+    upcoming: OpponentUpcomingMatch[];
+    maps: MapStats[];
+    /** Sent back with an edit, so a save over someone else's newer changes is refused (409). */
+    version: number;
+}
+
+export interface OpponentUpcomingMatch {
+    matchId: number;
+    date: string;
+    type: MatchKindName;
+    tournament?: string | null;
+}
+
+export interface OpponentResult extends OpponentUpcomingMatch {
+    finalScore: string;
+    matchOutcome: MatchOutcome;
+}
+
+export interface UpdateOpponentRequest {
+    name: string;
+    notes: string | null;
+    version: number;
 }
 
 export interface FormPoint {

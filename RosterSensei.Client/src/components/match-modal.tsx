@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { MAP_POOL } from '../constants/maps';
@@ -18,6 +18,7 @@ import {
     type UpdateMatchRequest,
 } from '../types';
 import { Alert, Button, Field, Input, Modal, SegmentedControl, Select, Textarea, ToggleChip } from './ui';
+import OpponentSuggestions from './opponent-suggestions';
 import MatchPlayersField, { type PlayerPick } from './match-players-field';
 
 interface MatchModalProps {
@@ -30,6 +31,8 @@ interface MatchModalProps {
     newStatus?: typeof MatchStatus.Scheduled | typeof MatchStatus.Finished;
     /** Returns to the step before this one, in place of Cancel. */
     onBack?: () => void;
+    /** Opponents the team already has, suggested while typing the name. */
+    opponentNames?: string[];
     onClose: () => void;
     /** Saved: closes the dialog. The message is for a toast. */
     onSaved: (message: string) => void;
@@ -95,10 +98,11 @@ function mergeLineup(match: Match, picks: PlayerPick[]): LineupPlayer[] {
     return [...played, ...substitutes];
 }
 
-export default function MatchModal({ teamId, match: currentMatch, recordResult = false, newStatus = MatchStatus.Scheduled, onBack, onClose, onSaved, onStale }: MatchModalProps) {
+export default function MatchModal({ teamId, match: currentMatch, recordResult = false, newStatus = MatchStatus.Scheduled, onBack, opponentNames = [], onClose, onSaved, onStale }: MatchModalProps) {
     // The match as it was when the dialog opened, which is what the form shows. When a save is refused, the list
     // reloads and passes in the newer match; saving with its version would overwrite that change.
     const [match] = useState(currentMatch);
+    const opponentListId = useId();
     const isEdit = match !== undefined;
     const [opponentName, setOpponentName] = useState(match?.opponentName ?? '');
     const [tournament, setTournament] = useState(match?.tournament ?? '');
@@ -265,8 +269,9 @@ export default function MatchModal({ teamId, match: currentMatch, recordResult =
                 <SegmentedControl label="Type" value={type} options={MATCH_TYPE_OPTIONS} onChange={setType} />
 
                 <Field label="Opponent" required error={showFieldErrors && !opponentName.trim() ? 'Enter the opponent\'s name.' : undefined}>
-                    <Input value={opponentName} onChange={(e) => setOpponentName(e.target.value)} placeholder="e.g. Tokyo Ronin" maxLength={100} autoComplete="off" data-autofocus />
+                    <Input value={opponentName} onChange={(e) => setOpponentName(e.target.value)} placeholder="e.g. Tokyo Ronin" maxLength={100} autoComplete="off" list={opponentListId} data-autofocus />
                 </Field>
+                <OpponentSuggestions id={opponentListId} names={opponentNames} />
 
                 <Field label="Tournament" optional>
                     <Input value={tournament} onChange={(e) => setTournament(e.target.value)} placeholder="e.g. Local LAN Cup" maxLength={100} autoComplete="off" />

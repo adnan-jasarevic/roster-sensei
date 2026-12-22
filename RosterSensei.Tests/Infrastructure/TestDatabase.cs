@@ -122,6 +122,12 @@ public sealed class TestDatabase : IDisposable
         return new MatchService(new MatchRepository(context), Teams(context), new FakeIdentityService(context), Notifier(context));
     }
 
+    public OpponentService OpponentService()
+    {
+        var context = CreateContext();
+        return new OpponentService(new OpponentRepository(context), Teams(context));
+    }
+
     public TeamEventService EventService()
     {
         var context = CreateContext();

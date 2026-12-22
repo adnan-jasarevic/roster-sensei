@@ -5,6 +5,7 @@ import Register from './pages/register';
 import Dashboard from './pages/dashboard';
 import TeamRoster from './pages/teamroster';
 import Matches from './pages/matches';
+import Opponents from './pages/opponents';
 import Account from './pages/account';
 import Join from './pages/join';
 import Privacy from './pages/privacy';
@@ -50,6 +51,7 @@ function App() {
                         <Route path="/dashboard" element={<Dashboard />} />
                         <Route path="/team" element={<TeamRoster />} />
                         <Route path="/matches" element={<Matches />} />
+                        <Route path="/matches/opponents/:opponentId?" element={<Opponents />} />
                         <Route path="/map-pool" element={<MapPool />} />
                         <Route path="/calendar" element={<CalendarPage />} />
                         <Route path="/availability" element={<AvailabilityPage />} />

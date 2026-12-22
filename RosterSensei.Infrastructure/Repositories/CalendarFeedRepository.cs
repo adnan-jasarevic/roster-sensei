@@ -153,6 +153,7 @@ public class CalendarFeedRepository : ICalendarFeedRepository
             var matchRoom = feed.CreateMatches ? maxMatches - await _context.Matches.CountAsync(m => m.TeamId == feed.TeamId) : 0;
             int added = 0, updated = 0, removed = 0, matchesAdded = 0;
             bool hitEventLimit = false, hitMatchLimit = false;
+            var opponents = new OpponentLinker(_context, feed.TeamId);
             var matchCutoff = now - MatchLookBack;
             var inFeed = new HashSet<string>(StringComparer.Ordinal);
 
@@ -181,21 +182,28 @@ public class CalendarFeedRepository : ICalendarFeedRepository
                     if (current.MatchId is { } id && matches.TryGetValue(id, out var match))
                     {
                         // Follows the event while it's still only scheduled; once played or cancelled it's left alone.
-                        // The opponent follows too, unless it's no longer the name the event gave it: then someone edited it.
-                        var opponent = match.OpponentName == opponentBefore ? item.Opponent : match.OpponentName;
-                        if (match.Status == MatchStatus.Scheduled && (match.ScheduledDate != item.StartTime || match.OpponentName != opponent))
+                        // The opponent follows too, unless it's no longer the one the event gave it: then someone edited it.
+                        if (match.Status == MatchStatus.Scheduled)
                         {
+                            var (nameBefore, dateBefore) = (match.OpponentName, match.ScheduledDate);
+                            if (nameBefore == opponentBefore || await opponents.IsAsync(match, opponentBefore))
+                            {
+                                match.OpponentName = item.Opponent;
+                                await opponents.LinkAsync(match);
+                            }
                             match.ScheduledDate = item.StartTime;
-                            match.OpponentName = opponent;
-                            match.Version++;
-                            updated++;
+                            if (match.OpponentName != nameBefore || match.ScheduledDate != dateBefore)
+                            {
+                                match.Version++;
+                                updated++;
+                            }
                         }
                     }
                     else if (current.MatchId == null && feed.CreateMatches && item.EndTime > matchCutoff)
                     {
                         if (matchRoom > 0)
                         {
-                            current.Match = NewMatch(feed.TeamId, item);
+                            current.Match = await NewMatchAsync(opponents, feed.TeamId, item);
                             matchRoom--;
                             matchesAdded++;
                         }
@@ -227,7 +235,7 @@ public class CalendarFeedRepository : ICalendarFeedRepository
                 {
                     if (matchRoom > 0)
                     {
-                        teamEvent.Match = NewMatch(feed.TeamId, item);
+                        teamEvent.Match = await NewMatchAsync(opponents, feed.TeamId, item);
                         matchRoom--;
                         matchesAdded++;
                     }
@@ -267,13 +275,18 @@ public class CalendarFeedRepository : ICalendarFeedRepository
     // Says why a scheduled match turned cancelled on its own.
     public const string CancelledNote = "Cancelled in the linked calendar.";
 
-    private static Match NewMatch(int teamId, FeedEvent item) => new()
+    private static async Task<Match> NewMatchAsync(OpponentLinker opponents, int teamId, FeedEvent item)
     {
-        TeamId = teamId,
-        OpponentName = item.Opponent,
-        ScheduledDate = item.StartTime,
-        Status = MatchStatus.Scheduled,
-        Type = MatchKind.Scrim,
-        CreatedAt = null
-    };
+        var match = new Match
+        {
+            TeamId = teamId,
+            OpponentName = item.Opponent,
+            ScheduledDate = item.StartTime,
+            Status = MatchStatus.Scheduled,
+            Type = MatchKind.Scrim,
+            CreatedAt = null
+        };
+        await opponents.LinkAsync(match);
+        return match;
+    }
 }
