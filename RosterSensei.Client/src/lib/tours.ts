@@ -13,13 +13,13 @@ export const MAIN_FEATURES: readonly TourStep[] = [
         path: '/team',
         target: '[data-tour="roster"]',
         title: 'Your roster',
-        body: 'Everyone on the team, with their role. The Owner and Captain can change roles, and invite players with a link.',
+        body: 'Everyone on the team, with their role. The Owner changes roles, and the Owner, Captain, Officers and Coaches invite players with a link.',
     },
     {
         path: '/matches',
         target: '[data-tour="matches"]',
         title: 'Matches',
-        body: 'Every scrim and official match, with the score per map, who played and how they rated. Open one to see the details, or add a result.',
+        body: 'Every scrim and official match, with the score per map, who played and how they rated. Open one to see the details, or add a result. The Opponents tab shows your record against each team.',
     },
     {
         path: '/calendar',
@@ -44,6 +44,12 @@ export const MAIN_FEATURES: readonly TourStep[] = [
         target: '[data-tour="map-pool"]',
         title: 'Map pool',
         body: 'Each player rates how strong they feel on every map, for T and CT. Handy when picking and banning.',
+    },
+    {
+        path: '/stratbook',
+        target: '[data-tour="stratbook"]',
+        title: 'Stratbook',
+        body: "Your team's strats for every map and side, written straight into the table. During a match, the Cheat sheet tab shows only your own job.",
     },
 ];
 

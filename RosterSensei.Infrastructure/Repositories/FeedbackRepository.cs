@@ -23,9 +23,9 @@ public class FeedbackRepository : IFeedbackRepository
         await using var transaction = await _context.Database.BeginOrJoinTransactionAsync();
 
         // Locks the user's row (a write that changes nothing) so a second send from the same user waits here
-        // until this one commits, and then counts it.
+        // until this one commits, and then counts it. A deleted account's row is still there, but can't send.
         var locked = await _context.Users
-            .Where(u => u.Id == feedback.UserId)
+            .Where(u => u.Id == feedback.UserId && u.DeletedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.UserName, u => u.UserName));
         if (locked == 0)
             return false;

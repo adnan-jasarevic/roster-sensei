@@ -21,6 +21,7 @@ test.describe('stratbook', () => {
         withStrats(api, 'Player');
         await api.install(page);
         await page.goto('/stratbook');
+        await pick(page, 'Ancient');
         await expect(page.getByText('No T strats on Ancient yet')).toBeVisible();
 
         await pick(page, 'Mirage');
@@ -382,6 +383,18 @@ test.describe('stratbook', () => {
         await expect(positions).toBeHidden();
         expect(api.teams[0].stratbook.sides.T.names[1]).toBe('Rifler');
         expect(api.teams[0].stratbook.sides.CT.names[0]).toBe('Theirs');
+    });
+
+    test('opens on the first map with strats, and after that on the last one picked', async ({ page, api }) => {
+        withStrats(api);
+        const { strats } = api.teams[0].stratbook;
+        for (const s of strats) s.mapName = 'Nuke';
+        await api.install(page);
+        await page.goto('/stratbook');
+        await expect(page.getByRole('region', { name: 'Nuke T side strats' })).toBeVisible();
+        await pick(page, 'Mirage');
+        await page.reload();
+        await expect(page.getByRole('region', { name: 'Mirage T side strats' })).toBeVisible();
     });
 
     test('another side starts at the top left of the table', async ({ page, api }) => {

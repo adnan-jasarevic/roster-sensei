@@ -18,7 +18,7 @@ POST {{RosterSensei.Api_HostAddress}}/api/Auth/login
 Content-Type: application/json
 
 {
-  "email": "niko@cs2.com",
+  "login": "niko@cs2.com",
   "password": "Password123!"
 }
 
@@ -45,14 +45,9 @@ Content-Type: application/json
   "password": "Password123!"
 }
 
-### INVITE A PLAYER TO TEAM 1
-POST {{RosterSensei.Api_HostAddress}}/api/Teams/1/members
-Content-Type: application/json
+### MAKE AN INVITE LINK FOR TEAM 1
+POST {{RosterSensei.Api_HostAddress}}/api/Teams/1/invites
 Authorization: Bearer {{login.response.body.$.token}}
-
-{
-  "userEmail": "s1mple@cs2.com"
-}
 
 ### ADD A NEW MATCH (FOR TEAM 1)
 POST {{RosterSensei.Api_HostAddress}}/api/Matches/1

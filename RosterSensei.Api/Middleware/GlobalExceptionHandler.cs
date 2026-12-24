@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Diagnostics;
+using RosterSensei.Api.Hosting;
 
 namespace RosterSensei.Api.Middleware;
 
@@ -11,16 +12,6 @@ public class GlobalExceptionHandler : IExceptionHandler
         _logger = logger;
     }
 
-    private static string SanitizeForLog(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-
-        return value.Replace("\r", string.Empty).Replace("\n", string.Empty);
-    }
-
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -30,7 +21,7 @@ public class GlobalExceptionHandler : IExceptionHandler
         // waiting for an answer, so don't log it as a server error or try to write a response.
         if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
         {
-            _logger.LogDebug("Request {Path} was cancelled by the client.", SanitizeForLog(httpContext.Request.Path.Value));
+            _logger.LogDebug("Request {Path} was cancelled by the client.", LogPath.Of(httpContext.Request));
             httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
             return true;
         }
@@ -39,7 +30,7 @@ public class GlobalExceptionHandler : IExceptionHandler
         if (exception is BadHttpRequestException badRequest)
         {
             _logger.LogInformation("Request {Path} was refused: {Message}",
-                SanitizeForLog(httpContext.Request.Path.Value), badRequest.Message);
+                LogPath.Of(httpContext.Request), badRequest.Message);
 
             httpContext.Response.StatusCode = badRequest.StatusCode;
             await httpContext.Response.WriteAsJsonAsync(badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge

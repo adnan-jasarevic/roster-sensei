@@ -369,6 +369,17 @@ public class CalendarFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_calendar_with_a_rule_that_never_matches_is_not_linked_and_says_why()
+    {
+        Serve(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z", "RRULE:FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30\r\n"));
+
+        var result = await _db.CalendarFeedService().CreateAsync(_owner, _teamId, Feed());
+
+        Assert.False(result.Success);
+        Assert.StartsWith("That calendar's repeating events take too long to work out.", result.ErrorMessage);
+    }
+
+    [Fact]
     public async Task A_team_can_link_at_most_five_calendars()
     {
         Serve(Event("a@pracc", "Scrim", "20261120T180000Z", "20261120T200000Z"));

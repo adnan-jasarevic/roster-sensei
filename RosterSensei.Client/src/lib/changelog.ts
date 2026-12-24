@@ -21,7 +21,31 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [];
+export const UNRELEASED: ChangelogGroup[] = [
+    {
+        title: 'Bug fixes',
+        items: [
+            'If a page breaks or can\'t load, you now see a message with a reload button instead of a blank screen, and the menu keeps working.',
+            'A linked calendar with a broken or extreme repeating event can no longer slow the site down for everyone. You get a message saying what to look for.',
+            'The menu on the left scrolls on short screens, so "Log out" is no longer cut off.',
+            'A map or series score can\'t be higher than 200, so a typo no longer ruins your statistics.',
+        ],
+    },
+    {
+        title: 'Stratbook',
+        items: [
+            'The stratbook opens on a map that has strats if you haven\'t picked one before.',
+            'The tour now shows the stratbook and mentions the Opponents tab.',
+        ],
+    },
+    {
+        title: 'Privacy',
+        items: [
+            'Deleting your account now also deletes the feedback you sent, and "Download my data" includes it.',
+            'The privacy page now covers feedback, the round results read from demos, and how long your name stays in notifications your teammates already got.',
+        ],
+    },
+];
 
 export const CHANGELOG: ChangelogEntry[] = [
     {

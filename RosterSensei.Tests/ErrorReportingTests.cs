@@ -60,6 +60,18 @@ public class ErrorReportingTests
         Assert.Empty(scrubbed.Request.Env);
     }
 
+    [Theory]
+    [InlineData("https://api.example.com/api/calendar/s3cret.ics", "https://api.example.com/api/calendar/***")]
+    [InlineData("https://api.example.com/api/Teams/join/s3cret?x=1", "https://api.example.com/api/Teams/join/***")]
+    [InlineData("https://api.example.com/api/teams/4/calendar-feeds/7", "https://api.example.com/api/teams/4/calendar-feeds/7")]
+    public void Reports_hide_the_secret_of_a_link(string url, string expected)
+    {
+        var sentryEvent = new SentryEvent();
+        sentryEvent.Request.Url = url;
+
+        Assert.Equal(expected, ErrorReporting.Scrub(sentryEvent).Request.Url);
+    }
+
     [Fact]
     public void Breadcrumb_urls_lose_their_query()
     {

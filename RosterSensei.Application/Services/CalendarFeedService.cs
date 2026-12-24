@@ -293,7 +293,7 @@ public partial class CalendarFeedService : ICalendarFeedService
         {
             using var timeout = new CancellationTokenSource(SyncTimeout);
             var text = await _fetcher.FetchAsync(url, timeout.Token);
-            return (_reader.Read(text, timeZone, Now), null);
+            return (_reader.Read(text, timeZone, Now, timeout.Token), null);
         }
         catch (CalendarReadException ex)
         {

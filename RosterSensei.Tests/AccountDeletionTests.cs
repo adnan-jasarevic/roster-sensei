@@ -4,6 +4,7 @@ using RosterSensei.Application.DTOs;
 using RosterSensei.Domain.Entities;
 using RosterSensei.Domain.Enums;
 using RosterSensei.Infrastructure.Persistence;
+using RosterSensei.Infrastructure.Repositories;
 using RosterSensei.Infrastructure.Services;
 using RosterSensei.Tests.Infrastructure;
 
@@ -94,6 +95,40 @@ public class AccountDeletionTests : IDisposable
         Assert.False(check.MapRatings.Any(r => r.UserId == _player));
         Assert.False(check.RefreshTokens.Any(t => t.UserId == _player));
         Assert.Contains(_player, _db.ActiveUsers.Forgotten);
+    }
+
+    [Fact]
+    public async Task Deleting_removes_only_that_users_feedback_and_the_export_has_it()
+    {
+        var sentAt = new DateTime(2026, 12, 20, 18, 30, 0, DateTimeKind.Utc);
+        using (var context = _db.CreateContext())
+        {
+            context.Feedback.Add(new Feedback { UserId = _player, Message = "The calendar is great", Page = "/calendar", CreatedAt = sentAt });
+            context.Feedback.Add(new Feedback { UserId = _officer, Message = "Add a dark mode" });
+            context.SaveChanges();
+        }
+
+        var export = await _db.AccountDataService().ExportAsync(_player);
+        var exported = Assert.Single(export.Data!.Feedback);
+        Assert.Equal(("The calendar is great", "/calendar", sentAt), (exported.Message, exported.Page, exported.CreatedAt));
+
+        var result = await _db.AccountDataService().DeleteAccountAsync(_player);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        using var check = _db.CreateContext();
+        Assert.Equal(_officer, check.Feedback.Single().UserId);
+    }
+
+    [Fact]
+    public async Task A_deleted_account_cannot_send_feedback()
+    {
+        await _db.AccountDataService().DeleteAccountAsync(_player);
+
+        using var context = _db.CreateContext();
+        var feedback = new Feedback { UserId = _player, Message = "Too late" };
+        Assert.False(await new FeedbackRepository(context).AddWithinLimitAsync(feedback, DateTime.UtcNow.AddDays(-1), FeedbackLimits.MaxPerDay));
+
+        Assert.False(context.Feedback.Any());
     }
 
     [Fact]

@@ -11,8 +11,9 @@ public class CalendarReadException(string message) : Exception(message);
 public interface ICalendarReader
 {
     // Every event in an .ics text, repeating ones expanded up to a year after now. All-day events and times
-    // without a zone are read in timeZone (IANA). Throws CalendarReadException.
-    IReadOnlyList<CalendarFileEvent> Read(string ics, string timeZone, DateTime now);
+    // without a zone are read in timeZone (IANA). Throws CalendarReadException,
+    // also when its repeating events take too long to work out.
+    IReadOnlyList<CalendarFileEvent> Read(string ics, string timeZone, DateTime now, CancellationToken cancellationToken = default);
 }
 
 public interface ICalendarFetcher

@@ -177,6 +177,17 @@ public class AccountDataService : IAccountDataService
             })
             .ToListAsync(cancellationToken);
 
+        var feedback = await _db.Feedback.AsNoTracking()
+            .Where(f => f.UserId == userId)
+            .OrderBy(f => f.CreatedAt)
+            .Select(f => new AccountDataFeedbackDto
+            {
+                Message = f.Message,
+                Page = f.Page,
+                CreatedAt = f.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
         var settings = await _db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken)
             ?? new Domain.Entities.NotificationSettings { UserId = userId };
 
@@ -204,6 +215,7 @@ public class AccountDataService : IAccountDataService
             InviteLinksUsed = invites,
             Notifications = notifications,
             StratNotes = stratNotes,
+            Feedback = feedback,
             NotificationSettings = new NotificationSettingsDto
             {
                 AvailabilityReminders = settings.AvailabilityReminders,
@@ -255,6 +267,7 @@ public class AccountDataService : IAccountDataService
                     .SetProperty(i => i.RespondedAt, now.UtcDateTime));
             await _db.MapRatings.Where(r => r.UserId == userId).ExecuteDeleteAsync();
             await _db.StratNotes.Where(n => n.AuthorId == userId).ExecuteDeleteAsync();
+            await _db.Feedback.Where(f => f.UserId == userId).ExecuteDeleteAsync();
             await _db.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.NotificationSettings.Where(n => n.UserId == userId).ExecuteDeleteAsync();
