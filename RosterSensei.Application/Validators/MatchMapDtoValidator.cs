@@ -8,6 +8,9 @@ public class MatchMapDtoValidator : AbstractValidator<MatchMapDto>
     // CS2 regulation is MR12: 12 rounds per half, 24 in total. Anything past that is overtime.
     public const int RoundsPerHalf = 12;
 
+    // Far above any real score, overtime included, and as many rounds as a demo may have.
+    public const int MaxScore = DemoSummaryDtoValidator.MaxRounds;
+
     public MatchMapDtoValidator()
     {
         RuleFor(m => m.MapName)
@@ -23,6 +26,11 @@ public class MatchMapDtoValidator : AbstractValidator<MatchMapDto>
             .Must(m => AllNonNegative(m.OurScore, m.OpponentScore, m.OurFirstHalf, m.OpponentFirstHalf, m.OurSecondHalf, m.OpponentSecondHalf))
             .OverridePropertyName("Score")
             .WithMessage("Scores cannot be negative.");
+
+        RuleFor(m => m)
+            .Must(m => m.OurScore is null or <= MaxScore && m.OpponentScore is null or <= MaxScore)
+            .OverridePropertyName("Score")
+            .WithMessage($"Scores cannot be higher than {MaxScore}.");
 
         RuleFor(m => m)
             .Must(m => HalfCount(m) == 0 || HalfCount(m) == 4)

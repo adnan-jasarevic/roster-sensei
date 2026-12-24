@@ -24,8 +24,11 @@ export function useStratbook(teamId: number) {
         if (place) savePlace(place);
     }, [place]);
 
-    // The last map and side are only known once the map list has loaded.
-    const current = place ?? (book ? loadPlace(book.maps) : null);
+    // Where to start is only known once the stratbook has loaded. Kept from then on, so a strat someone adds
+    // on another map doesn't change what's on screen.
+    const [start, setStart] = useState<StratPlace | null>(null);
+    if (book && !start) setStart(loadPlace(book));
+    const current = place ?? start;
 
     return { ...resource, book, current, setPlace };
 }

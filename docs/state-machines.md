@@ -18,8 +18,6 @@ requests at the same moment can't both win.
 
 `InviteStatus` in `RosterSensei.Domain/Entities/Enums/InviteStatus.cs`.
 
-| From | To | When | Enforced in |
-|---|---|---|---|
 An invite is a link (`/join/<token>`). Only the SHA-256 hash of the token is stored, so the link is shown
 once, when it's made.
 
@@ -69,7 +67,7 @@ rules as adding a match (`UpdateMatchDtoValidator` includes `CreateMatchDtoValid
 | Status | Scores | Ratings and player stats | Counts in statistics | Shown as |
 |---|---|---|---|---|
 | Scheduled | None allowed | None allowed | No | "Upcoming" while its time is ahead, "Needs result" once it has passed |
-| Finished | Series score, or worked out from map scores (`MatchService.SeriesScore`) | Optional, players who played | Yes | Result with outcome |
+| Finished | Series score, or worked out from map scores (`MatchScores.FromMaps`) | Optional, players who played | Yes | Result with outcome |
 | Cancelled | None allowed | None allowed | No | Struck through; hidden on the calendar |
 
 | Transition | How | What changes |
@@ -165,13 +163,14 @@ account at once end with one account (unique index on `SteamId`). Tests: `SteamS
 
 ### Notification
 
-`Notification` in `RosterSensei.Domain/Entities/Notification.cs`, typed by `NotificationType`
-(AvailabilityReminder, AvailabilityNudge). Read and dismissed are two timestamps, `ReadAt` and
+`Notification` in `RosterSensei.Domain/Entities/Notification.cs`, typed by `NotificationType`:
+availability reminders (weekly, or from a manager), an event or match scheduled, moved or cancelled, a match
+result, and being put in a lineup. The user can turn each kind off. Read and dismissed are two timestamps, `ReadAt` and
 `DismissedAt`, not a status column.
 
 | From | To | When | Enforced in |
 |---|---|---|---|
-| (none) | Unread | The weekly job or a manager's reminder sends it. | `AvailabilityReminderService` |
+| (none) | Unread | The weekly job, a manager's reminder, or a change to the team's events and matches sends it. | `AvailabilityReminderService`, `TeamNotifier` |
 | Unread | Read | The user opens it or marks all as read. Marking a read one again is not an error. | `NotificationRepository.MarkReadAsync`, `MarkAllReadAsync` |
 | Unread or Read | Dismissed | The user dismisses it. It is hidden but kept, so its key still stops a resend. | `NotificationRepository.DismissAsync` |
 | Read or Dismissed | Deleted | 30 days after it was sent. Any notification is deleted after 90 days. | `NotificationService.DeleteOldAsync`, run by `AvailabilityReminderJob` |
@@ -226,7 +225,7 @@ server refuses the refresh, or the retried request gets 401 again, the session e
 page loads. A refresh that can't reach the server leaves the user signed in and the request fails as
 usual. The sign-in, refresh and logout requests themselves are never refreshed. Logging out forgets the
 token and asks the server to revoke the refresh cookie (`POST /Auth/logout`) without waiting.
-Tests: `e2e/auth.spec.ts`, `e2e/steam-account.spec.ts`.
+Tests: `e2e/auth.spec.ts`, `e2e/password-sign-in.spec.ts`.
 
 ### Loading data: `useResource`
 
@@ -274,7 +273,9 @@ dialog carries its own data:
 |---|---|---|
 | Calendar | `ModalState` | closed, create, open, offDay, types |
 | Team roster | `Dialog` | none, invite, role, transfer, kick, leave, delete |
-| Matches | `Dialog` | none, addMatch, editMatch, lineup, details |
+| Matches | `Dialog` | none, addMatch, addResult, editMatch, lineup, details, importDemo |
+| Opponents | `Dialog` | none, rename, merge, removeName |
+| Stratbook | `Dialog` | none, view, edit, delete, positions, roundTypes |
 
 A dialog is mounted only while it is the open one, so it starts clean every time. Two flags that
 are independent stay two flags: on the Account page the unlink confirmation opens over the change
@@ -304,5 +305,6 @@ content with `key={team.id}`, so switching teams starts every machine on the pag
 | Add match and Add result (`add-match-modal.tsx`) | start (choose a demo, or by hand) → reading → check (look at it, or fixing) → saving, saved or failed. Another map's demo goes back to reading and returns to the check. By hand opens the match form, and Back returns to start. |
 | Reading a demo (`useDemoFile`) | idle, reading (with progress), failed. Cancelling or closing the dialog stops the worker. |
 | Match form (`match-modal.tsx`) | A new match is either upcoming or played, picked in the step before. On an edit the status picks the fields: Finished shows a series score, or map scores once maps are picked. Best-of caps the maps. |
+| Stratbook row (`lib/strat-sheet.ts`) | saved, has edits, saving, or a problem: failed, conflict (someone else changed the same cell) or gone (deleted by someone else). Rows with edits are kept while other pages are open. |
 | Toast (`ui/toast.tsx`) | counting down, paused while hovered or focused; errors never count down |
 | Modal (`ui/modal.tsx`) | closed, open, busy (every way of closing is blocked) |

@@ -85,14 +85,16 @@ export interface StratPlace {
 /** The map and side picked last, so coming back to the tab opens where the user left off. */
 const PLACE_KEY = 'rs-stratbook-place';
 
-export function loadPlace(maps: string[]): StratPlace {
+/** Without one, the first map that has strats, so a new visitor doesn't start on an empty table. */
+export function loadPlace({ maps, strats }: Pick<Stratbook, 'maps' | 'strats'>): StratPlace {
+    const firstMap = (side: MapSide) => maps.find(map => strats.some(s => s.mapName === map && s.side === side)) ?? maps[0];
     try {
         const stored = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as { map?: unknown; side?: unknown } | null;
-        const map = typeof stored?.map === 'string' && maps.includes(stored.map) ? stored.map : maps[0];
         const side: MapSide = stored?.side === 'CT' ? 'CT' : 'T';
+        const map = typeof stored?.map === 'string' && maps.includes(stored.map) ? stored.map : firstMap(side);
         return { map, side };
     } catch {
-        return { map: maps[0], side: 'T' };
+        return { map: firstMap('T'), side: 'T' };
     }
 }
 

@@ -1,10 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.Security.Claims;
+using RosterSensei.Api.Hosting;
 
 namespace RosterSensei.Api.Middleware;
 
-// One structured log line per request: method, path (without the query string), status, time taken and
+// One structured log line per request: method, path (without the query string or a link's secret), status, time taken and
 // the user. Health probes are logged at Debug so they don't drown everything else.
 public sealed class RequestLoggingMiddleware
 {
@@ -33,7 +34,7 @@ public sealed class RequestLoggingMiddleware
                 : LogLevel.Information;
 
             var method = SanitizeForLog(context.Request.Method);
-            var path = SanitizeForLog(context.Request.Path.Value);
+            var path = LogPath.Of(context.Request);
 
             _logger.Log(level, "HTTP {Method} {Path} responded {StatusCode} in {ElapsedMs:0.0} ms (user {UserId})",
                 method,

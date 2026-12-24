@@ -143,6 +143,13 @@ public class MatchValidatorTests
     public void Map_scores_cannot_be_negative() =>
         AssertInvalidMap(new MatchMapDto { MapName = "Mirage", OurScore = -1, OpponentScore = 13 }, "Score");
 
+    [Fact]
+    public void Impossibly_high_scores_are_refused()
+    {
+        AssertInvalidMap(new MatchMapDto { MapName = "Mirage", OurScore = 201, OpponentScore = 13 }, "Score");
+        AssertInvalid(Finished(int.MaxValue, 0, bestOf: 1), nameof(CreateMatchDto.OurScore));
+    }
+
     [Theory]
     [InlineData(7, 5, 6, 6, 13, 11)] // regulation win, second half cut short at 13
     [InlineData(2, 10, 4, 3, 6, 13)] // regulation loss

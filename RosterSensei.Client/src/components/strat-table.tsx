@@ -38,7 +38,7 @@ const CELL_LABELS: Partial<Record<SheetCell, string>> = { name: 'Name', descript
 /** Every strat of one map and side, one row each. Managers type straight into the cells. */
 export function StratTable({ sheet, rows, side, roundTypes, canManage, label, scrollRef, onOpen, onDelete }: StratTableProps) {
     return (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="stratbook">
             {/* Scrolls on its own in both directions, so the players' names stay above their columns.
                 `relative` keeps the sr-only caption inside it, so it can't widen the page. */}
             <div

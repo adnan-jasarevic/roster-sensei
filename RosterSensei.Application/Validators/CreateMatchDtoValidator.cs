@@ -32,10 +32,12 @@ public class CreateMatchDtoValidator : AbstractValidator<CreateMatchDto>
             .IsInEnum().WithMessage("Invalid match type.");
 
         RuleFor(m => m.OurScore)
-            .GreaterThanOrEqualTo(0).WithMessage("Scores cannot be negative.");
+            .GreaterThanOrEqualTo(0).WithMessage("Scores cannot be negative.")
+            .LessThanOrEqualTo(MatchMapDtoValidator.MaxScore).WithMessage($"Scores cannot be higher than {MatchMapDtoValidator.MaxScore}.");
 
         RuleFor(m => m.OpponentScore)
-            .GreaterThanOrEqualTo(0).WithMessage("Scores cannot be negative.");
+            .GreaterThanOrEqualTo(0).WithMessage("Scores cannot be negative.")
+            .LessThanOrEqualTo(MatchMapDtoValidator.MaxScore).WithMessage($"Scores cannot be higher than {MatchMapDtoValidator.MaxScore}.");
 
         RuleFor(m => m)
             .Must(m => m.OurScore == 0 && m.OpponentScore == 0)

@@ -28,7 +28,7 @@ test.describe('guest mode', () => {
         // The tour starts by itself and walks through the main pages.
         const tour = page.getByRole('dialog', { name: 'Guided tour' });
         await expect(tour.getByRole('heading', { name: 'Welcome to Roster Sensei' })).toBeVisible();
-        await expect(tour.getByText('Step 1 of 8', { exact: true })).toBeVisible();
+        await expect(tour.getByText('Step 1 of 9', { exact: true })).toBeVisible();
         await expect(tour.getByRole('button', { name: 'Next' })).toBeFocused();
 
         await tour.getByRole('button', { name: 'Next' }).click();
@@ -43,7 +43,7 @@ test.describe('guest mode', () => {
         await expect(page).toHaveURL(/\/team$/);
         await expect(tour.getByRole('heading', { name: 'Your roster' })).toBeVisible();
 
-        for (const [title, path] of [['Matches', '/matches'], ['Calendar', '/calendar'], ['Availability', '/availability'], ['Statistics', '/statistics'], ['Map pool', '/map-pool']]) {
+        for (const [title, path] of [['Matches', '/matches'], ['Calendar', '/calendar'], ['Availability', '/availability'], ['Statistics', '/statistics'], ['Map pool', '/map-pool'], ['Stratbook', '/stratbook']]) {
             await tour.getByRole('button', { name: 'Next' }).click();
             await expect(page).toHaveURL(new RegExp(`${path}$`));
             await expect(tour.getByRole('heading', { name: title })).toBeVisible();

@@ -79,12 +79,13 @@ public static class ErrorReporting
             breadcrumb.Category, breadcrumb.Level);
     }
 
+    // Without the secret of a calendar or invite link either.
     public static string? WithoutQuery(string? url)
     {
         if (string.IsNullOrEmpty(url))
             return url;
 
         var end = url.IndexOfAny(['?', '#']);
-        return end < 0 ? url : url[..end];
+        return LogPath.HideSecrets(end < 0 ? url : url[..end]);
     }
 }

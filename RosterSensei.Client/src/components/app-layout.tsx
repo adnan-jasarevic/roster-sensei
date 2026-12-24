@@ -122,7 +122,7 @@ export default function AppLayout() {
                 Skip to content
             </a>
 
-            <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+            <aside className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface lg:flex">
                 <div className="px-5 py-5">
                     <Logo />
                 </div>
