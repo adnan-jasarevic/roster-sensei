@@ -21,33 +21,45 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [
-    {
-        title: 'Bug fixes',
-        items: [
-            'If a page breaks or can\'t load, you now see a message with a reload button instead of a blank screen, and the menu keeps working.',
-            'A linked calendar with a broken or extreme repeating event can no longer slow the site down for everyone. You get a message saying what to look for.',
-            'The menu on the left scrolls on short screens, so "Log out" is no longer cut off.',
-            'A map or series score can\'t be higher than 200, so a typo no longer ruins your statistics.',
-        ],
-    },
-    {
-        title: 'Stratbook',
-        items: [
-            'The stratbook opens on a map that has strats if you haven\'t picked one before.',
-            'The tour now shows the stratbook and mentions the Opponents tab.',
-        ],
-    },
-    {
-        title: 'Privacy',
-        items: [
-            'Deleting your account now also deletes the feedback you sent, and "Download my data" includes it.',
-            'The privacy page now covers feedback, the round results read from demos, and how long your name stays in notifications your teammates already got.',
-        ],
-    },
-];
+export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '0.12.1',
+        date: '2026-12-25',
+        summary: 'A page that breaks no longer leaves you with a blank screen, a broken linked calendar no longer slows the site down, and deleting your account also deletes your feedback.',
+        groups: [
+            {
+                title: 'Bug fixes',
+                items: [
+                    'If a page breaks or can\'t load, you now see a message with a reload button instead of a blank screen, and the menu keeps working.',
+                    'A linked calendar with a broken or extreme repeating event can no longer slow the site down for everyone. You get a message saying what to look for.',
+                    'The menu on the left scrolls on short screens, so "Log out" is no longer cut off.',
+                    'A map or series score can\'t be higher than 200, so a typo no longer ruins your statistics.',
+                ],
+            },
+            {
+                title: 'Stratbook',
+                items: [
+                    'The stratbook opens on a map that has strats if you haven\'t picked one before.',
+                    'The tour now shows the stratbook and mentions the Opponents tab.',
+                ],
+            },
+            {
+                title: 'Privacy',
+                items: [
+                    'Deleting your account now also deletes the feedback you sent, and "Download my data" includes it.',
+                    'The privacy page now covers feedback, the round results read from demos, and how long your name stays in notifications your teammates already got.',
+                ],
+            },
+            {
+                title: 'Open source',
+                items: [
+                    'Roster Sensei now has an open source license. The privacy page links to the source code and to the licenses of the software and fonts it uses.',
+                ],
+            },
+        ],
+    },
     {
         version: '0.12.0',
         date: '2026-12-24',
