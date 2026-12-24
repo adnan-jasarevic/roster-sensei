@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { thirdPartyNotices, workerNotices } from './third-party-notices.ts'
 
 // Link previews need an absolute image URL, so these tags are only added once the site's
 // address is known (VITE_SITE_URL, e.g. https://rostersensei.example).
@@ -28,5 +29,7 @@ export default defineConfig(({ mode }) => ({
         react(),
         tailwindcss(),
         socialImageTags(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL),
+        thirdPartyNotices(),
     ],
+    worker: { plugins: () => [workerNotices()] },
 }))

@@ -5,6 +5,8 @@ import { Logo } from '../components/brand/logo';
 import { hasSession } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
+/** Whoever runs a changed version has to link to its own source code here: the license asks for it. */
+const SOURCE_URL = 'https://github.com/adnan-jasarevic/roster-sensei';
 const LAST_UPDATED = '24 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -16,7 +18,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     );
 }
 
-const mail = <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-accent-text underline-offset-4 hover:underline">{CONTACT_EMAIL}</a>;
+const link = (href: string, text: string) => <a href={href} className="font-semibold text-accent-text underline-offset-4 hover:underline">{text}</a>;
+const mail = link(`mailto:${CONTACT_EMAIL}`, CONTACT_EMAIL);
 
 // Reachable signed in or out, so it can be read before creating an account.
 export default function Privacy() {
@@ -105,6 +108,13 @@ export default function Privacy() {
                         You can get a copy of your data at any time with <strong className="text-fg">Download my data</strong>, and delete your account with <strong className="text-fg">Delete my account</strong>, both on the Account page.
                         You can also ask for your data to be corrected, ask for its use to be limited, or object to it, by emailing {mail}.
                         If you think your data is handled wrongly, you can complain to your local data protection authority.
+                    </p>
+                </Section>
+
+                <Section title="Open source">
+                    <p>
+                        Roster Sensei is open source under the {link(`${SOURCE_URL}/blob/master/LICENSE`, 'AGPL-3.0 license')}.
+                        You can read {link(SOURCE_URL, 'its source code')} on GitHub, and see {link('/third-party-notices.txt', 'the licenses of the software and fonts it uses')}.
                     </p>
                 </Section>
 

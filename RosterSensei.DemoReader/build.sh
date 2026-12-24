@@ -7,3 +7,4 @@ out=../RosterSensei.Client/public/demo-reader
 mkdir -p "$out"
 GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/demo-reader.wasm" ./cmd/wasm
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/wasm_exec.js"
+./licenses.sh

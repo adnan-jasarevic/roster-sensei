@@ -22,4 +22,8 @@
     <ProjectReference Include="..\RosterSensei.Infrastructure\RosterSensei.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
