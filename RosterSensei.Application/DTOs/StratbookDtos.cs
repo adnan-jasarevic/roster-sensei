@@ -6,11 +6,8 @@ public class StratbookDto
     // The maps strats can be made for, in the pool's order.
     public List<string> Maps { get; set; } = new();
 
-    // The five positions' names, in order.
-    public List<string> Positions { get; set; } = new();
-
-    // Who plays each position, in the same order. Null where nobody is assigned.
-    public List<StratPlayerDto?> Players { get; set; } = new();
+    // The positions and who plays them, by side: always both "T" and "CT".
+    public Dictionary<string, StratSideDto> Sides { get; set; } = new();
 
     // The premade types first, then the team's own ones.
     public List<StratRoundTypeDto> RoundTypes { get; set; } = new();
@@ -19,6 +16,15 @@ public class StratbookDto
 
     // So the page knows which notes the caller wrote.
     public string CurrentUserId { get; set; } = string.Empty;
+}
+
+public class StratSideDto
+{
+    // The five positions' names, in order.
+    public List<string> Positions { get; set; } = new();
+
+    // Who plays each position, in the same order. Null where nobody is assigned.
+    public List<StratPlayerDto?> Players { get; set; } = new();
 }
 
 public class StratPlayerDto
@@ -86,7 +92,14 @@ public class AddStratNoteDto
     public string Text { get; set; } = string.Empty;
 }
 
+// Body of PUT /api/teams/{teamId}/stratbook/positions.
 public class SaveStratPositionsDto
+{
+    // By side, "T" and "CT". A side that is left out stays as it is.
+    public Dictionary<string, SaveStratSideDto> Sides { get; set; } = new();
+}
+
+public class SaveStratSideDto
 {
     // Five names, in order.
     public List<string> Names { get; set; } = new();

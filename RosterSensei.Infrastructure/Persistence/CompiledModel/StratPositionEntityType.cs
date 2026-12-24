@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using RosterSensei.Domain.Entities;
+using RosterSensei.Domain.Enums;
 
 #pragma warning disable 219, 612, 618
 #nullable disable
@@ -21,7 +22,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 "RosterSensei.Domain.Entities.StratPosition",
                 typeof(StratPosition),
                 baseEntityType,
-                propertyCount: 3,
+                propertyCount: 4,
                 navigationCount: 1,
                 foreignKeyCount: 1,
                 keyCount: 1);
@@ -34,6 +35,15 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 afterSaveBehavior: PropertySaveBehavior.Throw,
                 sentinel: 0);
             teamId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var side = runtimeEntityType.AddProperty(
+                "Side",
+                typeof(MapSide),
+                propertyInfo: typeof(StratPosition).GetProperty("Side", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(StratPosition).GetField("<Side>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                afterSaveBehavior: PropertySaveBehavior.Throw);
+            side.SetSentinelFromProviderValue(0);
+            side.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var slot = runtimeEntityType.AddProperty(
                 "Slot",
@@ -53,7 +63,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             name.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var key = runtimeEntityType.AddKey(
-                new[] { teamId, slot });
+                new[] { teamId, side, slot });
             runtimeEntityType.SetPrimaryKey(key);
 
             return runtimeEntityType;

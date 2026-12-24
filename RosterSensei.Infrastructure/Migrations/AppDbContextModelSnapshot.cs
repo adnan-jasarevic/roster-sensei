@@ -841,24 +841,24 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("Position1")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Position2")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Position3")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Position4")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Position5")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("RoundType")
                         .IsRequired()
@@ -893,6 +893,9 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("TeamId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Side")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Slot")
                         .HasColumnType("integer");
 
@@ -901,9 +904,9 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("character varying(450)");
 
-                    b.HasKey("TeamId", "Slot");
+                    b.HasKey("TeamId", "Side", "Slot");
 
-                    b.HasIndex("UserId", "TeamId")
+                    b.HasIndex("UserId", "TeamId", "Side")
                         .IsUnique();
 
                     b.ToTable("StratAssignments");
@@ -947,6 +950,9 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.Property<int>("TeamId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Side")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Slot")
                         .HasColumnType("integer");
 
@@ -955,7 +961,7 @@ namespace RosterSensei.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
-                    b.HasKey("TeamId", "Slot");
+                    b.HasKey("TeamId", "Side", "Slot");
 
                     b.ToTable("StratPositions");
                 });

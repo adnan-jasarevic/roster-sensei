@@ -87,7 +87,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 propertyInfo: typeof(Strat).GetProperty("Position1", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(Strat).GetField("<Position1>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true,
-                maxLength: 500);
+                maxLength: 1000);
             position1.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var position2 = runtimeEntityType.AddProperty(
@@ -96,7 +96,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 propertyInfo: typeof(Strat).GetProperty("Position2", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(Strat).GetField("<Position2>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true,
-                maxLength: 500);
+                maxLength: 1000);
             position2.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var position3 = runtimeEntityType.AddProperty(
@@ -105,7 +105,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 propertyInfo: typeof(Strat).GetProperty("Position3", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(Strat).GetField("<Position3>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true,
-                maxLength: 500);
+                maxLength: 1000);
             position3.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var position4 = runtimeEntityType.AddProperty(
@@ -114,7 +114,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 propertyInfo: typeof(Strat).GetProperty("Position4", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(Strat).GetField("<Position4>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true,
-                maxLength: 500);
+                maxLength: 1000);
             position4.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var position5 = runtimeEntityType.AddProperty(
@@ -123,7 +123,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
                 propertyInfo: typeof(Strat).GetProperty("Position5", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 fieldInfo: typeof(Strat).GetField("<Position5>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true,
-                maxLength: 500);
+                maxLength: 1000);
             position5.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var roundType = runtimeEntityType.AddProperty(

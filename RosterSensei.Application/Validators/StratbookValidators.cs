@@ -62,6 +62,23 @@ public class SaveStratPositionsDtoValidator : AbstractValidator<SaveStratPositio
 {
     public SaveStratPositionsDtoValidator()
     {
+        RuleFor(p => p.Sides)
+            .Cascade(CascadeMode.Stop)
+            .Must(sides => sides is { Count: > 0 }).WithMessage("Positions are missing.")
+            .Must(sides => sides.Keys.All(side => side is "T" or "CT")).WithMessage("The side must be T or CT.")
+            .Must(sides => sides.Values.All(side => side != null)).WithMessage("Positions are missing.");
+
+        RuleForEach(p => p.Sides.Values)
+            .SetValidator(new SaveStratSideDtoValidator())
+            .OverridePropertyName(nameof(SaveStratPositionsDto.Sides))
+            .When(p => p.Sides != null);
+    }
+}
+
+public class SaveStratSideDtoValidator : AbstractValidator<SaveStratSideDto>
+{
+    public SaveStratSideDtoValidator()
+    {
         RuleFor(p => p.Names)
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("Position names are missing.")
@@ -74,7 +91,7 @@ public class SaveStratPositionsDtoValidator : AbstractValidator<SaveStratPositio
         RuleFor(p => p.PlayerIds)
             .Cascade(CascadeMode.Stop)
             .Must(ids => ids!.Count == StratLimits.Positions).WithMessage($"Say who plays all {StratLimits.Positions} positions, or nobody.")
-            .Must(ids => ids!.Where(id => !string.IsNullOrWhiteSpace(id)).GroupBy(id => id).All(g => g.Count() == 1)).WithMessage("A player can only have one position.")
+            .Must(ids => ids!.Where(id => !string.IsNullOrWhiteSpace(id)).GroupBy(id => id).All(g => g.Count() == 1)).WithMessage("A player can only have one position on each side.")
             .When(p => p.PlayerIds != null);
     }
 }

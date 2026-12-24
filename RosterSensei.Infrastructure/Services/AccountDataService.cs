@@ -49,15 +49,21 @@ public class AccountDataService : IAccountDataService
             .Select(a => new
             {
                 a.TeamId,
+                a.Side,
                 a.Slot,
-                Name = _db.StratPositions.Where(p => p.TeamId == a.TeamId && p.Slot == a.Slot).Select(p => p.Name).FirstOrDefault()
+                Name = _db.StratPositions.Where(p => p.TeamId == a.TeamId && p.Side == a.Side && p.Slot == a.Slot).Select(p => p.Name).FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
         foreach (var assignment in assignments)
         {
             // A position the team never renamed has no row, only its default name.
-            if (teams.FirstOrDefault(t => t.TeamId == assignment.TeamId) is { } team)
-                team.StratbookPosition = assignment.Name ?? Domain.Entities.StratRoundTypes.DefaultPositionNames[assignment.Slot - 1];
+            if (teams.FirstOrDefault(t => t.TeamId == assignment.TeamId) is not { } team)
+                continue;
+            var name = assignment.Name ?? Domain.Entities.StratPositions.DefaultNames(assignment.Side)[assignment.Slot - 1];
+            if (assignment.Side == Domain.Enums.MapSide.CT)
+                team.StratbookPositionCT = name;
+            else
+                team.StratbookPositionT = name;
         }
 
         var availability = await _db.UserAvailabilities.AsNoTracking()

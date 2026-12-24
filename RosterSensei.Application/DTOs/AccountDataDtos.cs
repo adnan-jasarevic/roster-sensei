@@ -41,8 +41,9 @@ public class AccountDataTeamDto
     public string TeamName { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public bool IsOwner { get; set; }
-    // The position this user is assigned in the team's stratbook, or null.
-    public string? StratbookPosition { get; set; }
+    // The positions this user is assigned in the team's stratbook, one for each side, or null.
+    public string? StratbookPositionT { get; set; }
+    public string? StratbookPositionCT { get; set; }
     public DateTime JoinedAt { get; set; }
 }
 

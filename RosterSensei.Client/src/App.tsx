@@ -13,6 +13,7 @@ import Changelog from './pages/changelog';
 import PrivateRoute, { SignedOutRoute } from './components/private-route';
 import MapPool from './pages/map-pool';
 import AppLayout from './components/app-layout';
+import StratSheetsProvider from './components/strat-sheets-provider';
 import ServerWakeScreen from './components/server-wake-screen';
 
 // Recharts and react-big-calendar are large, so these pages are only loaded when opened.
@@ -46,7 +47,9 @@ function App() {
                     <Route
                         element={
                             <PrivateRoute>
-                                <AppLayout />
+                                <StratSheetsProvider>
+                                    <AppLayout />
+                                </StratSheetsProvider>
                             </PrivateRoute>
                         }
                     >

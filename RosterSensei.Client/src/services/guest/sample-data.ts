@@ -5,6 +5,7 @@ import type {
     AppNotification,
     LineupEntry,
     MapRating,
+    MapSide,
     Match,
     MatchKindName,
     MatchMap,
@@ -53,9 +54,8 @@ export interface GuestOpponent {
 
 /** The stratbook as the guest backend keeps it. Note counts are worked out from the notes. */
 export interface GuestStratbook {
-    positions: string[];
-    /** The user ID of who plays each position, or null. */
-    playerIds: (string | null)[];
+    /** Position names, and the user ID of who plays each one or null, by side. */
+    sides: Record<MapSide, { names: string[]; playerIds: (string | null)[] }>;
     customRoundTypes: { id: number; name: string }[];
     strats: Omit<Strat, 'noteCount'>[];
     notes: (StratNote & { stratId: number })[];
@@ -452,7 +452,16 @@ function sampleOpponents(matches: GuestMatch[], firstId: number): GuestOpponent[
     return opponents;
 }
 
-export const DEFAULT_POSITIONS = ['Entry', 'Second', 'Support', 'Lurker', 'AWP'];
+/** A side's positions before anyone names or assigns them. */
+const DEFAULT_POSITIONS: Record<MapSide, string[]> = {
+    T: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'],
+    CT: ['A anchor', 'B anchor', 'Rotator', 'Support', 'AWP'],
+};
+
+export const defaultSides = (): GuestStratbook['sides'] => ({
+    T: { names: [...DEFAULT_POSITIONS.T], playerIds: [null, null, null, null, null] },
+    CT: { names: [...DEFAULT_POSITIONS.CT], playerIds: [null, null, null, null, null] },
+});
 
 type SampleStrat = [map: string, side: Strat['side'], roundType: string, name: string, positions: (string | null)[], description: string | null, ready: boolean];
 
@@ -460,10 +469,10 @@ const SAMPLE_STRATS: SampleStrat[] = [
     ['Mirage', 'T', 'Pistol', 'Fast B apps', ['First through apps, flash for second', 'Molly bench, follow entry', 'Smoke market window', 'Lurk A ramp for the rotate', 'Mid, watch short'], 'All five buy armour. Hit B at 1:35 with the market smoke landed.', true],
     ['Mirage', 'T', 'Setround', 'Late A split', ['Palace, wait for the smokes', 'Ramp, flash over for palace', 'Jungle smoke from T spawn', 'CT smoke, then connector', 'AWP from mid, cover connector'], 'Default for 50 seconds, take mid control, then split A from palace, ramp and connector.', false],
     ['Mirage', 'T', 'Forcebuy', 'Mid to B short', ['Short, entry with deagle', 'Flash short from window', 'Smoke short from top mid', 'Watch apps alone', 'Follow up short'], null, true],
-    ['Mirage', 'CT', 'Setup', 'Standard 2-1-2', ['B site anchor', 'B short and van', 'Connector, help both sides', 'A site, ticket booth', 'AWP window then jungle'], 'Rotate early on a mid smoke, never leave A with one.', true],
-    ['Mirage', 'CT', 'Antieco', 'Push apps', ['Push apps with the shotgun', 'Hold B site', 'Mid with the AWP', 'A site', 'A site, ramp'], 'Only when they lost the pistol round. Take apps control in the first 15 seconds.', false],
+    ['Mirage', 'CT', 'Setup', 'Standard 2-1-2', ['A site, ticket booth', 'B site anchor', 'Connector, help both sides', 'B short and van', 'AWP window then jungle'], 'Rotate early on a mid smoke, never leave A with one.', true],
+    ['Mirage', 'CT', 'Antieco', 'Push apps', ['A site', 'Hold B site', 'Push apps with the shotgun', 'A site, ramp', 'Mid with the AWP'], 'Only when they lost the pistol round. Take apps control in the first 15 seconds.', false],
     ['Inferno', 'T', 'Setround', 'Banana take into B', ['First into car', 'Second, molly dark', 'Smoke CT and coffins', 'Flash over the wall', 'Lurk apartments'], 'Win banana early, then execute B at 1:00 with the full utility.', true],
-    ['Inferno', 'CT', 'Setup', 'Stack banana', ['Banana with the incendiary', 'Banana second', 'Construction', 'A site pit', 'AWP arch'], null, false],
+    ['Inferno', 'CT', 'Setup', 'Stack banana', ['A site pit', 'Banana with the incendiary', 'Banana second', 'Construction', 'AWP arch'], null, false],
 ];
 
 const SAMPLE_STRAT_NOTES: [strat: number, author: string, text: string][] = [
@@ -496,7 +505,10 @@ function sampleStratbook(firstId: number, today: Date): GuestStratbook {
         text,
         createdAt: addMinutes(addDays(today, -2), 60 + index * 25).toISOString(),
     }));
-    return { positions: [...DEFAULT_POSITIONS], playerIds: ['kenji', GUEST_USER_ID, 'yuki', 'ren', 'mika'], customRoundTypes: [], strats, notes };
+    const sides = defaultSides();
+    sides.T.playerIds = ['kenji', GUEST_USER_ID, 'yuki', 'ren', 'mika'];
+    sides.CT.playerIds = ['yuki', GUEST_USER_ID, 'kenji', 'ren', 'mika'];
+    return { sides, customRoundTypes: [], strats, notes };
 }
 
 export function createSampleData(now = new Date()): GuestData {

@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("e473e0b0-696c-4ccc-8cfa-437e378ef428"), entityTypeCount: 39)
+            : base(skipDetectChanges: false, modelId: new Guid("07ea1abf-6595-44e5-ada6-f0da9cd9b526"), entityTypeCount: 39)
         {
         }
 

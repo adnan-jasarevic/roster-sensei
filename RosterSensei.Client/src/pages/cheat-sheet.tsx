@@ -27,17 +27,19 @@ const SIDE_OPTIONS = [
 
 function CheatSheetContent({ team }: { team: Team }) {
     const { book, current, setPlace, error, isLoading, isFetching, reload } = useStratbook(team.id);
-    const [picked, setPicked] = useState<number | null>(null);
+    const [picked, setPicked] = useState<Partial<Record<MapSide, number>>>({});
     const [openId, setOpenId] = useState<number | null>(null);
     const openStrat = book?.strats.find(s => s.id === openId);
 
     // Someone with a position always starts on it. Another one can be looked at, for example to stand in,
     // but only a pick by someone without a position is remembered.
-    const assigned = book ? assignedSlot(book) : null;
-    const slot = picked ?? assigned ?? loadPosition(team.id);
+    // Each side has its own positions, so all of this goes by the side on screen.
+    const side = current?.side ?? 'T';
+    const assigned = book ? assignedSlot(book, side) : null;
+    const slot = picked[side] ?? assigned ?? loadPosition(team.id, side);
     const pickPosition = (next: number) => {
-        setPicked(next);
-        if (assigned === null) savePosition(team.id, next);
+        setPicked(all => ({ ...all, [side]: next }));
+        if (assigned === null) savePosition(team.id, side, next);
     };
 
     return (
@@ -58,15 +60,16 @@ function CheatSheetContent({ team }: { team: Team }) {
                 </Card>
             ) : slot === null ? (
                 <Card>
+                    <SegmentedControl<MapSide> label="Side" hideLabel value={side} options={SIDE_OPTIONS} onChange={next => setPlace({ ...current, side: next })} className="px-4 pt-4 text-center" />
                     <EmptyState
                         icon={<Crosshair />}
-                        title="Which position do you play?"
+                        title={`Which position do you play on ${SIDE_LABELS[side]}?`}
                         description={canManageTeam(team)
                             ? "You aren't assigned to one yet. Pick one here, or assign everyone with Positions on the All strats tab."
                             : "Your Captain, Officers or Coach haven't assigned you to one yet. Until they do, pick one here."}
                         action={(
                             <div className="flex flex-wrap justify-center gap-2">
-                                {book.positions.map((position, i) => (
+                                {book.sides[side].positions.map((position, i) => (
                                     <Button key={i} variant="secondary" onClick={() => pickPosition(i)}>{position}</Button>
                                 ))}
                             </div>
@@ -77,9 +80,9 @@ function CheatSheetContent({ team }: { team: Team }) {
                 <>
                     <Picker
                         maps={book.maps}
-                        counts={countByMap(book, current.side)}
-                        positions={book.positions}
-                        players={book.players}
+                        counts={countByMap(book.strats, side)}
+                        positions={book.sides[side].positions}
+                        players={book.sides[side].players}
                         currentUserId={book.currentUserId}
                         map={current.map}
                         side={current.side}
@@ -90,7 +93,7 @@ function CheatSheetContent({ team }: { team: Team }) {
                     />
                     <JobList
                         strats={stratsFor(book, current.map, current.side, null)}
-                        position={book.positions[slot]}
+                        position={book.sides[side].positions[slot]}
                         slot={slot}
                         map={current.map}
                         side={current.side}
@@ -104,8 +107,8 @@ function CheatSheetContent({ team }: { team: Team }) {
                 <StratDetailsModal
                     teamId={team.id}
                     strat={openStrat}
-                    positions={book.positions}
-                    players={book.players}
+                    positions={book.sides[openStrat.side].positions}
+                    players={book.sides[openStrat.side].players}
                     currentUserId={book.currentUserId}
                     canManage={false}
                     onClose={() => setOpenId(null)}
