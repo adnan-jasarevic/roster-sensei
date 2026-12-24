@@ -15,6 +15,7 @@ const PAGES = [
     { path: '/matches/opponents/1', heading: 'Kyoto Kitsune', signedIn: true },
     { path: '/map-pool', heading: 'Map Pool', signedIn: true },
     { path: '/stratbook', heading: 'Stratbook', signedIn: true },
+    { path: '/stratbook/cheat-sheet', heading: 'Cheat sheet', signedIn: true },
     { path: '/statistics', heading: 'Statistics', signedIn: true },
     { path: '/account', heading: 'Account', signedIn: true },
     { path: '/changelog', heading: 'Changelog', signedIn: true },
@@ -45,6 +46,7 @@ function withData(api: MockApi) {
         matches: [withLineup, finishedMatch(2, 'Osaka Oni', 7, 13, '2026-10-27T18:00:00Z')],
         stratbook: {
             positions: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'],
+            playerIds: ['me', 'kenji', null, null, 'mika'],
             customRoundTypes: [],
             strats: [
                 strat(1, 'Late A split', { positions: ['Ramp', 'Main', 'Smoke CT', 'Cave', 'Mid'], description: 'Default, then split A.', link: 'https://youtu.be/abc', status: 'Ready' }),

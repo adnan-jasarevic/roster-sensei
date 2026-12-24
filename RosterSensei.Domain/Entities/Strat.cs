@@ -91,6 +91,19 @@ public class StratPosition
     public string Name { get; set; } = string.Empty;
 }
 
+// Who plays one of the five positions. A position has one player and a player one position. It belongs to
+// the membership, so it goes when the member leaves or is removed, or the team is deleted.
+public class StratAssignment
+{
+    public int TeamId { get; set; }
+
+    // 1 to 5.
+    public int Slot { get; set; }
+
+    public string UserId { get; set; } = string.Empty;
+    public TeamMember Member { get; set; } = null!;
+}
+
 public static class StratLimits
 {
     public const int MaxNameLength = 100;

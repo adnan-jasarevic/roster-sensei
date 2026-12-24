@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("70812d6b-c620-452d-80c6-740376a74971"), entityTypeCount: 38)
+            : base(skipDetectChanges: false, modelId: new Guid("e473e0b0-696c-4ccc-8cfa-437e378ef428"), entityTypeCount: 39)
         {
         }
 
@@ -42,6 +42,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             var opponent = OpponentEntityType.Create(this);
             var opponentName = OpponentNameEntityType.Create(this);
             var strat = StratEntityType.Create(this);
+            var stratAssignment = StratAssignmentEntityType.Create(this);
             var stratNote = StratNoteEntityType.Create(this);
             var stratPosition = StratPositionEntityType.Create(this);
             var stratRoundType = StratRoundTypeEntityType.Create(this);
@@ -83,6 +84,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             OpponentEntityType.CreateForeignKey1(opponent, team);
             OpponentNameEntityType.CreateForeignKey1(opponentName, opponent);
             StratEntityType.CreateForeignKey1(strat, team);
+            StratAssignmentEntityType.CreateForeignKey1(stratAssignment, teamMember);
             StratNoteEntityType.CreateForeignKey1(stratNote, strat);
             StratPositionEntityType.CreateForeignKey1(stratPosition, team);
             StratRoundTypeEntityType.CreateForeignKey1(stratRoundType, team);
@@ -125,6 +127,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             OpponentEntityType.CreateAnnotations(opponent);
             OpponentNameEntityType.CreateAnnotations(opponentName);
             StratEntityType.CreateAnnotations(strat);
+            StratAssignmentEntityType.CreateAnnotations(stratAssignment);
             StratNoteEntityType.CreateAnnotations(stratNote);
             StratPositionEntityType.CreateAnnotations(stratPosition);
             StratRoundTypeEntityType.CreateAnnotations(stratRoundType);

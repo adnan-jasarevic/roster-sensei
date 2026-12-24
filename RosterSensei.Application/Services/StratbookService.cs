@@ -35,6 +35,10 @@ public class StratbookService : IStratbookService
         {
             Maps = MapPool.Maps.ToList(),
             Positions = PositionNames(data.Positions),
+            Players = Enumerable.Range(1, StratLimits.Positions)
+                .Select(slot => data.Players.FirstOrDefault(p => p.Slot == slot))
+                .Select(p => p == null ? null : new StratPlayerDto { UserId = p.UserId, Username = p.Username })
+                .ToList(),
             RoundTypes = StratRoundTypes.Presets
                 .Select(p => new StratRoundTypeDto { Name = p, StratCount = usage.GetValueOrDefault(p) })
                 .Concat(data.CustomRoundTypes
@@ -107,7 +111,10 @@ public class StratbookService : IStratbookService
 
     public Task<Result<string>> SavePositionsAsync(string userId, int teamId, SaveStratPositionsDto dto) =>
         WriteAsync(userId, teamId, "Positions saved.",
-            () => _strats.SavePositionsAsync(teamId, dto.Names.Select(n => n.Trim()).ToList()));
+            () => _strats.SavePositionsAsync(
+                teamId,
+                dto.Names.Select(n => n.Trim()).ToList(),
+                dto.PlayerIds?.Select(id => string.IsNullOrWhiteSpace(id) ? null : id.Trim()).ToList()));
 
     public Task<Result<string>> AddRoundTypeAsync(string userId, int teamId, AddStratRoundTypeDto dto) =>
         WriteAsync(userId, teamId, "Round type added.", () => _strats.AddRoundTypeAsync(teamId, dto.Name.Trim()));
@@ -132,6 +139,7 @@ public class StratbookService : IStratbookService
         StratWriteOutcome.UnknownRoundType => Result<T>.Failure("That round type doesn't exist any more. Pick another one."),
         StratWriteOutcome.NameTaken => Result<T>.Failure("There's already a round type with this name."),
         StratWriteOutcome.InUse => Result<T>.Failure("Some strats still use this round type. Give them another type first."),
+        StratWriteOutcome.UnknownPlayer => Result<T>.Failure("One of the players isn't on the team any more. Pick someone else."),
         StratWriteOutcome.NotMember => Result<T>.Forbidden(NotMemberMessage),
         _ => Result<T>.NotFound(notFound)
     };

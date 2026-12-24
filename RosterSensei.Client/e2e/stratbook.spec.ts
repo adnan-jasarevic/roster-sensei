@@ -148,6 +148,29 @@ test.describe('stratbook', () => {
         await expect(types.getByText('None yet.')).toBeVisible();
     });
 
+    test('a manager assigns players to positions, one position each', async ({ page, api }) => {
+        withStrats(api);
+        await api.install(page);
+        await page.goto('/stratbook');
+        await pick(page, 'Mirage');
+
+        await page.getByRole('button', { name: 'Positions' }).click();
+        const positions = page.getByRole('dialog', { name: 'Positions' });
+        await chooseOption(page, positions.getByLabel('Player 1'), 'kenji');
+        await chooseOption(page, positions.getByLabel('Player 3'), 'mika');
+        // Moving kenji to another position takes them off the first one.
+        await chooseOption(page, positions.getByLabel('Player 5'), 'kenji');
+        await expect(positions.getByLabel('Player 1')).toContainText('Nobody');
+        await positions.getByRole('button', { name: 'Save positions' }).click();
+
+        await expect(page.getByRole('columnheader', { name: 'AWP' })).toContainText('kenji');
+        await expect(page.getByRole('columnheader', { name: 'Support' })).toContainText('mika');
+        expect(api.teams[0].stratbook.playerIds).toEqual([null, null, 'mika', null, 'kenji']);
+
+        await page.getByRole('button', { name: 'Late A split' }).click();
+        await expect(page.getByRole('dialog', { name: 'Late A split' }).getByText('kenji').first()).toBeVisible();
+    });
+
     test('fits a phone, with only the table scrolling sideways', async ({ page, api }) => {
         withStrats(api);
         await page.setViewportSize({ width: 360, height: 740 });

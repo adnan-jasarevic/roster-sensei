@@ -91,10 +91,15 @@ export function cleanRequest(request: SaveStratRequest): SaveStratRequest {
     };
 }
 
+export interface StratPlace {
+    map: string;
+    side: MapSide;
+}
+
 /** The map and side picked last, so coming back to the tab opens where the user left off. */
 const PLACE_KEY = 'rs-stratbook-place';
 
-export function loadPlace(maps: string[]): { map: string; side: MapSide } {
+export function loadPlace(maps: string[]): StratPlace {
     try {
         const stored = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as { map?: unknown; side?: unknown } | null;
         const map = typeof stored?.map === 'string' && maps.includes(stored.map) ? stored.map : maps[0];
@@ -105,10 +110,37 @@ export function loadPlace(maps: string[]): { map: string; side: MapSide } {
     }
 }
 
-export function savePlace(place: { map: string; side: MapSide }) {
+export function savePlace(place: StratPlace) {
     try {
         localStorage.setItem(PLACE_KEY, JSON.stringify(place));
     } catch {
         // Private mode or full storage: the tab just opens on the first map next time.
+    }
+}
+
+/** The slot the signed-in user is assigned to, or null. */
+export function assignedSlot(book: Stratbook): number | null {
+    const slot = book.players.findIndex(p => p?.userId === book.currentUserId);
+    return slot === -1 ? null : slot;
+}
+
+/** The position someone without an assignment picked for the cheat sheet, per team. */
+const positionKey = (teamId: number) => `rs-cheat-sheet-position-${teamId}`;
+
+/** The slot of the picked position, or null when none was picked on this device yet. */
+export function loadPosition(teamId: number): number | null {
+    try {
+        const stored = localStorage.getItem(positionKey(teamId));
+        return stored !== null && /^[0-4]$/.test(stored) ? Number(stored) : null;
+    } catch {
+        return null;
+    }
+}
+
+export function savePosition(teamId: number, slot: number) {
+    try {
+        localStorage.setItem(positionKey(teamId), String(slot));
+    } catch {
+        // Private mode or full storage: the cheat sheet just asks again next time.
     }
 }

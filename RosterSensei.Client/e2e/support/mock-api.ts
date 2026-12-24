@@ -6,6 +6,8 @@ type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
 export interface MockStratbook {
     positions: string[];
+    /** Who plays each position, by member id. Left out: nobody. */
+    playerIds?: (string | null)[];
     customRoundTypes: { id: number; name: string }[];
     strats: Strat[];
     /** Notes by strat id. */
@@ -385,6 +387,10 @@ export class MockApi {
             const response: Stratbook = {
                 maps: MAP_POOL_MAPS,
                 positions: book.positions,
+                players: book.positions.map((_, i) => {
+                    const player = t.members.find(x => x.id === book.playerIds?.[i]);
+                    return player ? { userId: player.id, username: player.username } : null;
+                }),
                 roundTypes: [
                     ...presets.map(name => ({ id: null, name, custom: false, stratCount: stratCount(name) })),
                     ...book.customRoundTypes.map(type => ({ ...type, custom: true, stratCount: stratCount(type.name) })),
@@ -427,6 +433,7 @@ export class MockApi {
         }
         if (method === 'PUT' && rest === '/positions') {
             book.positions = body?.names as string[];
+            book.playerIds = body?.playerIds as (string | null)[];
             return { json: { message: 'Positions saved.' } };
         }
         if (method === 'POST' && rest === '/round-types') {

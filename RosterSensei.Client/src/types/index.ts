@@ -855,11 +855,19 @@ export interface Strat {
     version: number;
 }
 
+/** Someone assigned to a position. */
+export interface StratPlayer {
+    userId: string;
+    username: string;
+}
+
 /** Response of GET /teams/{teamId}/stratbook. */
 export interface Stratbook {
     maps: string[];
     /** The five positions' names, in order. */
     positions: string[];
+    /** Who plays each position, in the same order. Null where nobody is assigned. */
+    players: (StratPlayer | null)[];
     /** Premade types first, then the team's own. */
     roundTypes: StratRoundType[];
     strats: Strat[];

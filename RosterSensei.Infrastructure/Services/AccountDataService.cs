@@ -44,6 +44,22 @@ public class AccountDataService : IAccountDataService
             })
             .ToListAsync(cancellationToken);
 
+        var assignments = await _db.StratAssignments.AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .Select(a => new
+            {
+                a.TeamId,
+                a.Slot,
+                Name = _db.StratPositions.Where(p => p.TeamId == a.TeamId && p.Slot == a.Slot).Select(p => p.Name).FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+        foreach (var assignment in assignments)
+        {
+            // A position the team never renamed has no row, only its default name.
+            if (teams.FirstOrDefault(t => t.TeamId == assignment.TeamId) is { } team)
+                team.StratbookPosition = assignment.Name ?? Domain.Entities.StratRoundTypes.DefaultPositionNames[assignment.Slot - 1];
+        }
+
         var availability = await _db.UserAvailabilities.AsNoTracking()
             .Where(a => a.UserId == userId)
             .Select(a => new AccountDataAvailabilityDto
