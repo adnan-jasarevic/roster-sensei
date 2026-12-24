@@ -888,6 +888,27 @@ namespace RosterSensei.Infrastructure.Migrations
                     b.ToTable("Strats");
                 });
 
+            modelBuilder.Entity("RosterSensei.Domain.Entities.StratAssignment", b =>
+                {
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("TeamId", "Slot");
+
+                    b.HasIndex("UserId", "TeamId")
+                        .IsUnique();
+
+                    b.ToTable("StratAssignments");
+                });
+
             modelBuilder.Entity("RosterSensei.Domain.Entities.StratNote", b =>
                 {
                     b.Property<int>("Id")
@@ -1710,6 +1731,17 @@ namespace RosterSensei.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("RosterSensei.Domain.Entities.StratAssignment", b =>
+                {
+                    b.HasOne("RosterSensei.Domain.Entities.TeamMember", "Member")
+                        .WithMany()
+                        .HasForeignKey("UserId", "TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("RosterSensei.Domain.Entities.StratNote", b =>

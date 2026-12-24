@@ -54,6 +54,8 @@ export interface GuestOpponent {
 /** The stratbook as the guest backend keeps it. Note counts are worked out from the notes. */
 export interface GuestStratbook {
     positions: string[];
+    /** The user ID of who plays each position, or null. */
+    playerIds: (string | null)[];
     customRoundTypes: { id: number; name: string }[];
     strats: Omit<Strat, 'noteCount'>[];
     notes: (StratNote & { stratId: number })[];
@@ -494,7 +496,7 @@ function sampleStratbook(firstId: number, today: Date): GuestStratbook {
         text,
         createdAt: addMinutes(addDays(today, -2), 60 + index * 25).toISOString(),
     }));
-    return { positions: [...DEFAULT_POSITIONS], customRoundTypes: [], strats, notes };
+    return { positions: [...DEFAULT_POSITIONS], playerIds: ['kenji', GUEST_USER_ID, 'yuki', 'ren', 'mika'], customRoundTypes: [], strats, notes };
 }
 
 export function createSampleData(now = new Date()): GuestData {

@@ -177,6 +177,66 @@ public class StratbookTests : IDisposable
         Assert.Empty(context.StratPositions);
     }
 
+    private static SaveStratPositionsDto Players(params string?[] ids) => new()
+    {
+        Names = [.. StratRoundTypes.DefaultPositionNames],
+        PlayerIds = [.. ids]
+    };
+
+    [Fact]
+    public async Task Managers_assign_players_to_positions_that_every_member_sees()
+    {
+        Assert.Equal(new StratPlayerDto?[5], (await GetAsync()).Players);
+
+        var saved = await _db.StratbookService().SavePositionsAsync(_coach, _teamId, Players(_owner, null, _player, " ", null));
+        Assert.True(saved.Success, saved.ErrorMessage);
+        Assert.Equal(["owner", null, "player", null, null], (await GetAsync()).Players.Select(p => p?.Username));
+
+        // Players can swap positions in one save, and saving only names keeps them where they are.
+        Assert.True((await _db.StratbookService().SavePositionsAsync(_owner, _teamId, Players(_player, null, _owner, null, null))).Success);
+        Assert.True((await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Names = ["a", "b", "c", "d", "e"] })).Success);
+        Assert.Equal([_player, null, _owner, null, null], (await GetAsync()).Players.Select(p => p?.UserId));
+    }
+
+    [Fact]
+    public async Task Only_managers_assign_and_only_people_on_the_team()
+    {
+        var service = _db.StratbookService();
+        await service.SavePositionsAsync(_owner, _teamId, Players(_owner, null, null, null, null));
+
+        Assert.Equal(ErrorType.Forbidden, (await service.SavePositionsAsync(_player, _teamId, Players(_player, null, null, null, null))).ErrorType);
+        Assert.False((await service.SavePositionsAsync(_owner, _teamId, Players(_outsider, null, null, null, null))).Success);
+
+        Assert.Equal([_owner, null, null, null, null], (await GetAsync()).Players.Select(p => p?.UserId));
+    }
+
+    [Fact]
+    public async Task An_assignment_goes_when_the_player_leaves_or_deletes_their_account()
+    {
+        await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new()
+        {
+            Names = ["Entry", "Rifler", "Support", "Lurker", "AWP"],
+            PlayerIds = [_owner, _coach, _player, null, null]
+        });
+        Assert.Equal("Rifler", (await _db.AccountDataService().ExportAsync(_coach)).Data!.Teams.Single().StratbookPosition);
+        Assert.Equal("Support", (await _db.AccountDataService().ExportAsync(_player)).Data!.Teams.Single().StratbookPosition);
+
+        _db.RemoveMember(_teamId, _player);
+        Assert.True((await _db.AccountDataService().DeleteAccountAsync(_coach)).Success);
+
+        Assert.Equal([_owner, null, null, null, null], (await GetAsync(_owner)).Players.Select(p => p?.UserId));
+    }
+
+    [Fact]
+    public void A_player_has_one_position_and_every_position_is_accounted_for()
+    {
+        var validator = new SaveStratPositionsDtoValidator();
+        Assert.True(validator.Validate(Players("a", null, null, "b", null)).IsValid);
+        Assert.True(validator.Validate(new SaveStratPositionsDto { Names = [.. StratRoundTypes.DefaultPositionNames] }).IsValid);
+        Assert.False(validator.Validate(Players("a", null, "a", null, null)).IsValid);
+        Assert.False(validator.Validate(Players("a")).IsValid);
+    }
+
     [Fact]
     public async Task Every_member_adds_notes_and_deletes_their_own()
     {
@@ -223,7 +283,7 @@ public class StratbookTests : IDisposable
         var id = await AddAsync(Strat());
         await _db.StratbookService().AddNoteAsync(_player, _teamId, id, new() { Text = "Note" });
         await _db.StratbookService().AddRoundTypeAsync(_owner, _teamId, new() { Name = "Eco" });
-        await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Names = ["a", "b", "c", "d", "e"] });
+        await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Names = ["a", "b", "c", "d", "e"], PlayerIds = [_owner, _player, null, null, null] });
 
         Assert.True((await _db.StratbookService().DeleteStratAsync(_owner, _teamId, id)).Success);
         await using (var context = _db.CreateContext())
@@ -236,6 +296,7 @@ public class StratbookTests : IDisposable
             Assert.Empty(context.Strats);
             Assert.Empty(context.StratRoundTypes);
             Assert.Empty(context.StratPositions);
+            Assert.Empty(context.StratAssignments);
         }
     }
 

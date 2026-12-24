@@ -149,7 +149,7 @@ route('POST', '/teams', ({ db, body }) => {
         eventTypes: DEFAULT_PRESETS.map(preset => newEventType(db, preset)),
         offDays: [],
         ratings: [],
-        stratbook: { positions: [...DEFAULT_POSITIONS], customRoundTypes: [], strats: [], notes: [] },
+        stratbook: { positions: [...DEFAULT_POSITIONS], playerIds: DEFAULT_POSITIONS.map(() => null), customRoundTypes: [], strats: [], notes: [] },
         reminders: {},
     };
     db.teams.push(team);
@@ -816,11 +816,16 @@ function readStrat(team: GuestTeam, body: unknown) {
 }
 
 route('GET', '/teams/:id/stratbook', ({ db, args }): Stratbook => {
-    const { stratbook } = findTeam(db, args[0]);
+    const { stratbook, members } = findTeam(db, args[0]);
     const stratCount = (name: string) => stratbook.strats.filter(s => sameName(s.roundType, name)).length;
     return {
         maps: MAP_POOL,
         positions: stratbook.positions,
+        // Someone who left the team has no position any more.
+        players: stratbook.playerIds.map(id => {
+            const member = members.find(m => m.id === id);
+            return member ? { userId: member.id, username: member.username } : null;
+        }),
         roundTypes: [
             ...ROUND_TYPE_PRESETS.map(name => ({ id: null, name, custom: false, stratCount: stratCount(name) })),
             ...stratbook.customRoundTypes.map(t => ({ ...t, custom: true, stratCount: stratCount(t.name) })),
@@ -886,9 +891,12 @@ route('DELETE', '/teams/:id/stratbook/strats/:strat/notes/:note', ({ db, args })
 route('PUT', '/teams/:id/stratbook/positions', ({ db, args, body }) => {
     const team = findTeam(db, args[0]);
     requireManager(db, team);
-    const names = (body as { names: string[] }).names.map(text);
+    const request = body as { names: string[]; playerIds: (string | null)[] };
+    const names = request.names.map(text);
     if (names.length !== 5 || names.some(n => !n)) fail(400, 'Every position needs a name.');
+    if (request.playerIds.some(id => id && !team.members.some(m => m.id === id))) fail(400, "One of the players isn't on the team any more. Pick someone else.");
     team.stratbook.positions = names;
+    team.stratbook.playerIds = request.playerIds;
     return { message: 'Positions saved.' };
 });
 

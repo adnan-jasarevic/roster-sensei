@@ -27,7 +27,9 @@ export const UNRELEASED: ChangelogGroup[] = [
         items: [
             "Your team's strats now have a home: pick a map and a side to see each one with its round type, what every position does, a description, a video link and whether it's ready.",
             'The Owner, Captain, Officers and Coaches write the strats. Everyone on the team can read them and add notes.',
-            'Name the five positions the way your team calls them, and add your own round types next to Setround, Forcebuy, Pistol, Antieco and Setup.',
+            'Name the five positions the way your team calls them and pick who plays each one.',
+            'Playing a match? The Cheat sheet tab knows your position and shows only your own job in every strat. Open a strat for everything else.',
+            'Add your own round types next to Setround, Forcebuy, Pistol, Antieco and Setup.',
         ],
     },
     {

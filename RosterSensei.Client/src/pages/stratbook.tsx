@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { BookOpen, ExternalLink, ListPlus, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
-import { useResource, type ResourceLoader } from '../hooks/use-resource';
+import { useStratbook } from '../hooks/use-stratbook';
 import { cx } from '../lib/cx';
-import { SIDE_LABELS, countByMap, emptyStrat, isWebLink, linkHost, loadPlace, savePlace, stratsFor, toRequest } from '../lib/stratbook';
+import { SIDE_LABELS, countByMap, emptyStrat, isWebLink, linkHost, stratsFor, toRequest } from '../lib/stratbook';
 import { type MapSide, type Strat, type Stratbook, type Team, canManageTeam } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import { PanelSkeleton } from '../components/page-skeletons';
 import TeamGate from '../components/team-gate';
 import { StratStatusBadge } from '../components/stratbook-badges';
+import StratbookTabs from '../components/stratbook-tabs';
 import { PositionsModal, RoundTypesModal, StratDetailsModal, StratFormModal } from '../components/stratbook-dialogs';
 import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, LoadingRegion, SegmentedControl, Select, useToast } from '../components/ui';
 
@@ -40,25 +41,14 @@ const SIDE_OPTIONS = [
 const ALL_TYPES = '';
 
 function StratbookContent({ team }: { team: Team }) {
-    const load = useCallback<ResourceLoader<Stratbook>>(
-        signal => api.get<Stratbook>(`/teams/${team.id}/stratbook`, { signal }).then(response => response.data),
-        [team.id],
-    );
-    const { data: book, error, isLoading, isFetching, reload } = useResource(load, 'Failed to load the stratbook.', { keepPrevious: true });
+    const { book, current, setPlace, error, isLoading, isFetching, reload } = useStratbook(team.id);
     const canManage = canManageTeam(team);
     const toast = useToast();
     const removal = useAction();
 
-    const [place, setPlace] = useState<{ map: string; side: MapSide } | null>(null);
     const [roundType, setRoundType] = useState(ALL_TYPES);
     const [dialog, setDialog] = useState<Dialog>(NO_DIALOG);
     const closeDialog = () => setDialog(NO_DIALOG);
-
-    // The last map and side are only known once the map list has loaded.
-    const current = place ?? (book ? loadPlace(book.maps) : null);
-    useEffect(() => {
-        if (place) savePlace(place);
-    }, [place]);
 
     const stratOf = (id: number) => book?.strats.find(s => s.id === id);
 
@@ -99,6 +89,7 @@ function StratbookContent({ team }: { team: Team }) {
                     </>
                 )}
             />
+            <StratbookTabs />
 
             {error && book && <Alert tone="danger" className="mb-4">{error}</Alert>}
 
@@ -179,6 +170,7 @@ function StratbookContent({ team }: { team: Team }) {
                     teamId={team.id}
                     strat={stratOf(dialog.id)!}
                     positions={book.positions}
+                    players={book.players}
                     currentUserId={book.currentUserId}
                     canManage={canManage}
                     onClose={closeDialog}
@@ -210,6 +202,7 @@ function StratbookContent({ team }: { team: Team }) {
                 <PositionsModal
                     teamId={team.id}
                     positions={book.positions}
+                    players={book.players}
                     onClose={closeDialog}
                     onSaved={() => {
                         closeDialog();
@@ -308,7 +301,12 @@ function StratTable({ book, strats, map, side, filtered, canManage, onOpen, onAd
                         <tr className="border-b border-line">
                             <th scope="col" className={headCell}>Type</th>
                             <th scope="col" className={headCell}>Name</th>
-                            {book.positions.map((position, i) => <th key={i} scope="col" className={headCell}>{position}</th>)}
+                            {book.positions.map((position, i) => (
+                                <th key={i} scope="col" className={headCell}>
+                                    {position}
+                                    {book.players[i] && <span className="block text-xs font-normal">{book.players[i].username}</span>}
+                                </th>
+                            ))}
                             <th scope="col" className={headCell}>Description</th>
                             <th scope="col" className={headCell}>Link</th>
                             <th scope="col" className={headCell}>Status</th>

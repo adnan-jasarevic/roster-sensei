@@ -17,13 +17,18 @@ public enum StratWriteOutcome
     // Strats still use the round type.
     InUse,
     // The writer isn't on the team (any more).
-    NotMember
+    NotMember,
+    // Someone given a position isn't on the team (any more).
+    UnknownPlayer
 }
 
 public record StratbookData(
     List<(Strat Strat, int NoteCount)> Strats,
     List<StratRoundType> CustomRoundTypes,
-    List<StratPosition> Positions);
+    List<StratPosition> Positions,
+    List<StratPlayer> Players);
+
+public record StratPlayer(int Slot, string UserId, string Username);
 
 public record StratNoteWithAuthor(StratNote Note, string AuthorName);
 
@@ -39,7 +44,8 @@ public interface IStratRepository
     Task<(StratWriteOutcome Outcome, int Id)> AddAsync(int teamId, Strat strat);
     Task<StratWriteOutcome> UpdateAsync(int teamId, int stratId, Strat values, int expectedVersion);
     Task<StratWriteOutcome> DeleteAsync(int teamId, int stratId);
-    Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names);
+    // Null player IDs leave who plays what as it is.
+    Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names, IReadOnlyList<string?>? playerIds);
     Task<StratWriteOutcome> AddRoundTypeAsync(int teamId, string name);
     Task<StratWriteOutcome> DeleteRoundTypeAsync(int teamId, int roundTypeId);
     // Any note of the strat. For managers.

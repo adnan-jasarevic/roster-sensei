@@ -31,7 +31,13 @@ public class StratRepository : IStratRepository
             .AsNoTracking()
             .Where(p => p.TeamId == teamId)
             .ToListAsync(cancellationToken);
-        return new StratbookData(strats.Select(s => (s.Strat, s.NoteCount)).ToList(), roundTypes, positions);
+        var players = await (
+            from assignment in _context.StratAssignments.AsNoTracking()
+            join user in _context.Users on assignment.UserId equals user.Id
+            where assignment.TeamId == teamId
+            select new StratPlayer(assignment.Slot, assignment.UserId, user.UserName ?? DisplayName.Deleted))
+            .ToListAsync(cancellationToken);
+        return new StratbookData(strats.Select(s => (s.Strat, s.NoteCount)).ToList(), roundTypes, positions, players);
     }
 
     public async Task<List<StratNoteWithAuthor>?> GetNotesAsync(int teamId, int stratId, CancellationToken cancellationToken = default)
@@ -98,9 +104,22 @@ public class StratRepository : IStratRepository
         return deleted == 1 ? StratWriteOutcome.Done : StratWriteOutcome.NotFound;
     }
 
-    public async Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names)
+    public async Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names, IReadOnlyList<string?>? playerIds)
     {
         await LockTeamAsync(teamId);
+        if (playerIds != null)
+        {
+            var ids = playerIds.OfType<string>().ToList();
+            if (await _context.TeamMembers.CountAsync(m => m.TeamId == teamId && ids.Contains(m.UserId)) != ids.Count)
+                return StratWriteOutcome.UnknownPlayer;
+            await _context.StratAssignments.Where(a => a.TeamId == teamId).ExecuteDeleteAsync();
+            for (var i = 0; i < playerIds.Count; i++)
+            {
+                if (playerIds[i] is { } playerId)
+                    _context.StratAssignments.Add(new StratAssignment { TeamId = teamId, Slot = i + 1, UserId = playerId });
+            }
+        }
+
         await _context.StratPositions.Where(p => p.TeamId == teamId).ExecuteDeleteAsync();
         for (var i = 0; i < names.Count; i++)
         {
@@ -108,7 +127,16 @@ public class StratRepository : IStratRepository
             if (names[i] != StratRoundTypes.DefaultPositionNames[i])
                 _context.StratPositions.Add(new StratPosition { TeamId = teamId, Slot = i + 1, Name = names[i] });
         }
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (!ex.IsConnectionFailure())
+        {
+            // A player left the team after the check above, so the database refused their assignment.
+            _context.ChangeTracker.Clear();
+            return StratWriteOutcome.UnknownPlayer;
+        }
         return StratWriteOutcome.Done;
     }
 

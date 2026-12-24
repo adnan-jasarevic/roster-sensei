@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<StratNote> StratNotes { get; set; }
     public DbSet<StratRoundType> StratRoundTypes { get; set; }
     public DbSet<StratPosition> StratPositions { get; set; }
+    public DbSet<StratAssignment> StratAssignments { get; set; }
     public DbSet<UsedSteamSignIn> UsedSteamSignIns { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<UserAvailability> UserAvailabilities { get; set; }
@@ -548,6 +549,23 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
                 .OnDelete(DeleteBehavior.Cascade);
 
             position.Property(p => p.Name).IsRequired().HasMaxLength(StratLimits.MaxPositionNameLength);
+        });
+
+        builder.Entity<StratAssignment>(assignment =>
+        {
+            assignment.HasKey(a => new { a.TeamId, a.Slot });
+
+            // Belongs to the membership, like a map rating.
+            assignment.HasOne(a => a.Member)
+                .WithMany()
+                .HasForeignKey(a => new { a.UserId, a.TeamId })
+                .OnDelete(DeleteBehavior.Cascade);
+
+            assignment.Property(a => a.UserId).HasMaxLength(450);
+
+            // One position per player.
+            assignment.HasIndex(a => new { a.UserId, a.TeamId })
+                .IsUnique();
         });
 
         builder.Entity<MapRating>(rating =>

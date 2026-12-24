@@ -70,6 +70,12 @@ public class SaveStratPositionsDtoValidator : AbstractValidator<SaveStratPositio
         RuleForEach(p => p.Names)
             .Must(name => !string.IsNullOrWhiteSpace(name)).WithMessage("Every position needs a name.")
             .MaximumLength(StratLimits.MaxPositionNameLength).WithMessage($"A position name cannot exceed {StratLimits.MaxPositionNameLength} characters.");
+
+        RuleFor(p => p.PlayerIds)
+            .Cascade(CascadeMode.Stop)
+            .Must(ids => ids!.Count == StratLimits.Positions).WithMessage($"Say who plays all {StratLimits.Positions} positions, or nobody.")
+            .Must(ids => ids!.Where(id => !string.IsNullOrWhiteSpace(id)).GroupBy(id => id).All(g => g.Count() == 1)).WithMessage("A player can only have one position.")
+            .When(p => p.PlayerIds != null);
     }
 }
 

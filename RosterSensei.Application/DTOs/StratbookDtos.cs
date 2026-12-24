@@ -9,6 +9,9 @@ public class StratbookDto
     // The five positions' names, in order.
     public List<string> Positions { get; set; } = new();
 
+    // Who plays each position, in the same order. Null where nobody is assigned.
+    public List<StratPlayerDto?> Players { get; set; } = new();
+
     // The premade types first, then the team's own ones.
     public List<StratRoundTypeDto> RoundTypes { get; set; } = new();
 
@@ -16,6 +19,12 @@ public class StratbookDto
 
     // So the page knows which notes the caller wrote.
     public string CurrentUserId { get; set; } = string.Empty;
+}
+
+public class StratPlayerDto
+{
+    public string UserId { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
 }
 
 public class StratRoundTypeDto
@@ -81,6 +90,9 @@ public class SaveStratPositionsDto
 {
     // Five names, in order.
     public List<string> Names { get; set; } = new();
+
+    // The user ID of who plays each position, in the same order, null for nobody. Left out: nothing changes.
+    public List<string?>? PlayerIds { get; set; }
 }
 
 public class AddStratRoundTypeDto

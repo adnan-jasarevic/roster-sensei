@@ -5,7 +5,7 @@ import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { formatDateTime } from '../lib/format';
 import { STATUS_LABELS, STRAT_LIMITS, SIDE_LABELS, cleanRequest, isWebLink, linkHost } from '../lib/stratbook';
-import type { MapSide, SaveStratRequest, Strat, StratNote, StratRoundType, StratStatus } from '../types';
+import type { MapSide, SaveStratRequest, Strat, StratNote, StratPlayer, StratRoundType, StratStatus, TeamMember } from '../types';
 import { StratStatusBadge } from './stratbook-badges';
 import { Alert, AnchorButton, Button, ConfirmDialog, Field, IconButton, Input, Modal, SegmentedControl, Select, Textarea, useToast } from './ui';
 
@@ -127,16 +127,18 @@ interface StratDetailsModalProps {
     teamId: number;
     strat: Strat;
     positions: string[];
+    players: (StratPlayer | null)[];
     currentUserId: string;
     canManage: boolean;
     onClose: () => void;
-    onEdit: () => void;
-    onDelete: () => void;
+    /** Only used with `canManage`. */
+    onEdit?: () => void;
+    onDelete?: () => void;
     /** A note was added or deleted, so the note count on the list is out of date. */
     onNotesChanged: () => void;
 }
 
-export function StratDetailsModal({ teamId, strat, positions, currentUserId, canManage, onClose, onEdit, onDelete, onNotesChanged }: StratDetailsModalProps) {
+export function StratDetailsModal({ teamId, strat, positions, players, currentUserId, canManage, onClose, onEdit, onDelete, onNotesChanged }: StratDetailsModalProps) {
     const notesUrl = `/teams/${teamId}/stratbook/strats/${strat.id}/notes`;
     const load = useCallback<ResourceLoader<StratNote[]>>(
         signal => api.get<StratNote[]>(notesUrl, { signal }).then(response => response.data),
@@ -206,7 +208,10 @@ export function StratDetailsModal({ teamId, strat, positions, currentUserId, can
                         <dl className="divide-y divide-line rounded-md border border-line">
                             {filled.map(p => (
                                 <div key={p.slot} className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[8rem_1fr] sm:gap-3">
-                                    <dt className="font-semibold text-fg-muted">{p.name}</dt>
+                                    <dt className="min-w-0 break-words text-fg-muted">
+                                        <span className="font-semibold">{p.name}</span>
+                                        {players[p.slot] && <span className="ml-2 text-xs sm:ml-0 sm:block">{players[p.slot]!.username}</span>}
+                                    </dt>
                                     <dd className="break-words whitespace-pre-wrap text-fg">{p.text}</dd>
                                 </div>
                             ))}
@@ -286,17 +291,26 @@ export function StratDetailsModal({ teamId, strat, positions, currentUserId, can
     );
 }
 
-// ---- Position names -----------------------------------------------------------------------------------
+// ---- Positions and who plays them ---------------------------------------------------------------------
 
 interface PositionsModalProps {
     teamId: number;
     positions: string[];
+    players: (StratPlayer | null)[];
     onClose: () => void;
     onSaved: () => void;
 }
 
-export function PositionsModal({ teamId, positions, onClose, onSaved }: PositionsModalProps) {
+const NOBODY = '';
+
+export function PositionsModal({ teamId, positions, players, onClose, onSaved }: PositionsModalProps) {
+    const load = useCallback<ResourceLoader<TeamMember[]>>(
+        signal => api.get<TeamMember[]>(`/Teams/${teamId}/members`, { signal }).then(response => response.data),
+        [teamId],
+    );
+    const roster = useResource(load, 'Failed to load the roster.', { keepPrevious: true });
     const [names, setNames] = useState(positions);
+    const [picked, setPicked] = useState(() => players.map(p => p?.userId ?? NOBODY));
     const [submitted, setSubmitted] = useState(false);
     const save = useAction();
 
@@ -304,16 +318,36 @@ export function PositionsModal({ teamId, positions, onClose, onSaved }: Position
         event.preventDefault();
         setSubmitted(true);
         if (names.some(n => !n.trim())) return;
-        const result = await save.run(() => api.put(`/teams/${teamId}/stratbook/positions`, { names: names.map(n => n.trim()) }), 'Failed to save the positions.');
+        const request = { names: names.map(n => n.trim()), playerIds: playerIds.map(id => id || null) };
+        const result = await save.run(() => api.put(`/teams/${teamId}/stratbook/positions`, request), 'Failed to save the positions.');
         if (result.ok) onSaved();
+        // Someone may have left the team since the roster loaded.
+        else roster.reload();
     };
+
+    // Until the roster is there, the players already assigned are the only names known.
+    const people = roster.data?.map(m => ({ id: m.id, name: m.username }))
+        ?? players.filter(p => p !== null).map(p => ({ id: p.userId, name: p.username }));
+    const playerIds = picked.map(id => (people.some(p => p.id === id) ? id : NOBODY));
+
+    // A player has one position, so giving them another takes them off the first.
+    const assign = (slot: number, id: string) =>
+        setPicked(playerIds.map((current, i) => (i === slot ? id : current === id ? NOBODY : current)));
+
+    const playerOptions = (slot: number) => [
+        { value: NOBODY, label: 'Nobody' },
+        ...people.map(p => {
+            const other = playerIds.indexOf(p.id);
+            return { value: p.id, label: p.name, hint: other !== -1 && other !== slot ? `Now ${names[other].trim() || `position ${other + 1}`}` : undefined };
+        }),
+    ];
 
     return (
         <Modal
             open
             onClose={onClose}
             title="Positions"
-            description="Name the five positions the way your team calls them. Every strat has a column for each."
+            description="Name the five positions the way your team calls them, and pick who plays each one. A player's cheat sheet opens on their position."
             busy={save.isRunning}
             closeOnBackdrop={false}
             footer={(
@@ -325,16 +359,22 @@ export function PositionsModal({ teamId, positions, onClose, onSaved }: Position
         >
             <form id="positions-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
                 {save.error && <Alert tone="danger">{save.error}</Alert>}
+                {roster.error && <Alert tone="danger">{roster.error}</Alert>}
                 {names.map((name, index) => (
-                    <Field key={index} label={`Position ${index + 1}`} error={submitted && !name.trim() ? 'Give this position a name.' : undefined}>
-                        <Input
-                            value={name}
-                            onChange={e => setNames(current => current.map((n, i) => (i === index ? e.target.value : n)))}
-                            maxLength={STRAT_LIMITS.positionName}
-                            autoComplete="off"
-                            {...(index === 0 ? { 'data-autofocus': true } : {})}
-                        />
-                    </Field>
+                    <div key={index} className="grid grid-cols-2 gap-3">
+                        <Field label={`Position ${index + 1}`} error={submitted && !name.trim() ? 'Give this position a name.' : undefined}>
+                            <Input
+                                value={name}
+                                onChange={e => setNames(current => current.map((n, i) => (i === index ? e.target.value : n)))}
+                                maxLength={STRAT_LIMITS.positionName}
+                                autoComplete="off"
+                                {...(index === 0 ? { 'data-autofocus': true } : {})}
+                            />
+                        </Field>
+                        <Field label={`Player ${index + 1}`}>
+                            <Select value={playerIds[index]} options={playerOptions(index)} onChange={id => assign(index, id)} />
+                        </Field>
+                    </div>
                 ))}
             </form>
         </Modal>
