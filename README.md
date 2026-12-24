@@ -291,3 +291,13 @@ A demo the browser can't read only shows an error to the person importing it. Th
 Planned features:
 
 - Keeping the last 10 imported demos so they can be downloaded again (Object Storage next to the server)
+
+## License
+
+Copyright (C) 2026 Adnan Jasarevic
+
+Roster Sensei is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You may use, change and host it, but if other people use your changed version over a network, you have to offer them its source code; the privacy page links to it.
+
+Third-party software and fonts keep their own licenses. The website lists them in `third-party-notices.txt`, written during the build, and in `demo-reader/licenses.txt`, written by the demo reader's `build.sh`. The API's are in [RosterSensei.Api/THIRD-PARTY-NOTICES.txt](RosterSensei.Api/THIRD-PARTY-NOTICES.txt); update it when a NuGet package is added.
+
+Roster Sensei is not affiliated with or endorsed by Valve. Counter-Strike and Steam are trademarks of Valve Corporation.
