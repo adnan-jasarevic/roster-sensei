@@ -21,35 +21,41 @@ export interface ChangelogEntry {
     groups: ChangelogGroup[];
 }
 
-export const UNRELEASED: ChangelogGroup[] = [
-    {
-        title: 'Stratbook',
-        items: [
-            "Your team's strats now have a home: pick a map and a side to see each one with its round type, what every position does, a description, a video link and whether it's ready.",
-            'The Owner, Captain, Officers and Coaches write the strats. Everyone on the team can read them and add notes.',
-            'Name the five positions the way your team calls them and pick who plays each one.',
-            'Playing a match? The Cheat sheet tab knows your position and shows only your own job in every strat. Open a strat for everything else.',
-            'Add your own round types next to Setround, Forcebuy, Pistol, Antieco and Setup.',
-        ],
-    },
-    {
-        title: 'Opponents',
-        items: [
-            'Every team you play now has its own page: your record against them, the last results, and how each map went. Find them under Matches, in the new Opponents tab.',
-            'Write scouting notes about an opponent, like their favourite maps, players and habits, for the whole team to read before the match.',
-            'Your existing matches are already sorted by opponent. If one team shows up under two names, like "NAVI" and "Natus Vincere", merge them and both names count as the same team from then on, also in linked calendars and demos.',
-            'The opponent field suggests teams you have played before.',
-        ],
-    },
-    {
-        title: 'Statistics',
-        items: [
-            "Picking a map in player statistics now shows each player's win rate on that map. Before, a series you lost still counted as a loss on the map you won.",
-        ],
-    },
-];
+export const UNRELEASED: ChangelogGroup[] = [];
 
 export const CHANGELOG: ChangelogEntry[] = [
+    {
+        version: '0.12.0',
+        date: '2026-12-24',
+        summary: "Keep your team's strats in a stratbook you fill in like a spreadsheet, check your own job on the cheat sheet during a match, and see your record against every opponent.",
+        groups: [
+            {
+                title: 'Stratbook',
+                items: [
+                    "Your team's strats now have a home: pick a map and a side to see each one with its round type, what every position does, a description, a video link and whether it's ready.",
+                    'The Owner, Captain, Officers and Coaches write strats straight into the table, like in a spreadsheet, and it saves by itself. Everyone on the team can read them and add notes.',
+                    'T and CT side each have their own five positions. Name them the way your team calls them and pick who plays each one.',
+                    'Playing a match? The Cheat sheet tab knows your position and shows only your own job in every strat. Open a strat for everything else.',
+                    'Add your own round types next to Setround, Forcebuy, Pistol, Antieco and Setup.',
+                ],
+            },
+            {
+                title: 'Opponents',
+                items: [
+                    'Every team you play now has its own page: your record against them, the last results, and how each map went. Find them under Matches, in the new Opponents tab.',
+                    'Write scouting notes about an opponent, like their favourite maps, players and habits, for the whole team to read before the match.',
+                    'Your existing matches are already sorted by opponent. If one team shows up under two names, like "NAVI" and "Natus Vincere", merge them and both names count as the same team from then on, also in linked calendars and demos.',
+                    'The opponent field suggests teams you have played before.',
+                ],
+            },
+            {
+                title: 'Statistics',
+                items: [
+                    "Picking a map in player statistics now shows each player's win rate on that map. Before, a series you lost still counted as a loss on the map you won.",
+                ],
+            },
+        ],
+    },
     {
         version: '0.11.0',
         date: '2026-12-22',
