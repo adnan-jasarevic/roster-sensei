@@ -5,7 +5,7 @@ import { Logo } from '../components/brand/logo';
 import { hasSession } from '../services/session';
 
 export const CONTACT_EMAIL = 'tauzendgtaw@gmail.com';
-const LAST_UPDATED = '21 December 2026';
+const LAST_UPDATED = '24 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -53,7 +53,7 @@ export default function Privacy() {
                         <li><strong className="text-fg">Your account:</strong> your display name and when you signed up. If you use Steam: your Steam ID and the name and avatar from your public Steam profile (refreshed about once a week).</li>
                         <li><strong className="text-fg">If you sign up with a password:</strong> your password, stored only as a one-way hash that can't be turned back into the password, and your email address if you give one. The email is only used to sign in; Roster Sensei never sends you emails and never shows it to your teams.</li>
                         <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role, when you joined, and which invite link you joined with.</li>
-                        <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, and anything you add to matches and the calendar.</li>
+                        <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, your notes on strats, and anything you add to matches, the calendar and the stratbook.</li>
                         <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
                         <li><strong className="text-fg">Notifications</strong> such as availability reminders and schedule changes, and which kinds you turned off.</li>
                         <li><strong className="text-fg">Your calendar link,</strong> if you make one: a secret address, stored encrypted, that shows your teams' events and matches without signing in. The calendar app you subscribe with (Google, Apple, Microsoft or another) fetches your teams' schedule from it, under that app's own privacy terms. Make a new link or turn it off on the Account page at any time.</li>
@@ -72,7 +72,7 @@ export default function Privacy() {
 
                 <Section title="Who can see it">
                     <p>
-                        Members of your teams see your name, your Steam profile if you linked one, your role, availability, map ratings and match stats.
+                        Members of your teams see your name, your Steam profile if you linked one, your role, availability, map ratings, notes on strats and match stats.
                         Nobody outside your teams sees them. Adnan can access the database to run and fix the service, and sees totals like the number of sign-ups and active teams.
                     </p>
                 </Section>

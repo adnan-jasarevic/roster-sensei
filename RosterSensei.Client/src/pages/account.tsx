@@ -527,7 +527,7 @@ function YourDataCard() {
                 error={remove.error}
                 confirmationText="DELETE"
             >
-                This permanently deletes your account, your team memberships, your availability, your map ratings and your notifications.
+                This permanently deletes your account, your team memberships, your availability, your map ratings, your notes on strats and your notifications.
                 Your match stats stay with your teams' history, shown as "Deleted player". If you own a team, transfer ownership or delete the team first.
                 This cannot be undone.
             </ConfirmDialog>

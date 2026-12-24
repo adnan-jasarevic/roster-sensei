@@ -128,6 +128,12 @@ public sealed class TestDatabase : IDisposable
         return new OpponentService(new OpponentRepository(context), Teams(context));
     }
 
+    public StratbookService StratbookService()
+    {
+        var context = CreateContext();
+        return new StratbookService(new StratRepository(context), Teams(context));
+    }
+
     public TeamEventService EventService()
     {
         var context = CreateContext();

@@ -827,3 +827,62 @@ export interface AdminStats {
     demos: number;
     demos30Days: number;
 }
+
+export type StratStatus = 'NotReady' | 'Ready';
+
+export interface StratRoundType {
+    /** Null for a premade type. */
+    id: number | null;
+    name: string;
+    custom: boolean;
+    /** How many strats use it. */
+    stratCount: number;
+}
+
+export interface Strat {
+    id: number;
+    mapName: string;
+    side: MapSide;
+    roundType: string;
+    name: string;
+    /** Always five, one per position. */
+    positions: (string | null)[];
+    description: string | null;
+    link: string | null;
+    status: StratStatus;
+    noteCount: number;
+    updatedAt: string;
+    version: number;
+}
+
+/** Response of GET /teams/{teamId}/stratbook. */
+export interface Stratbook {
+    maps: string[];
+    /** The five positions' names, in order. */
+    positions: string[];
+    /** Premade types first, then the team's own. */
+    roundTypes: StratRoundType[];
+    strats: Strat[];
+    currentUserId: string;
+}
+
+/** Body of POST /teams/{teamId}/stratbook/strats and PUT .../strats/{id}. */
+export interface SaveStratRequest {
+    mapName: string;
+    side: MapSide;
+    roundType: string;
+    name: string;
+    positions: (string | null)[];
+    description: string | null;
+    link: string | null;
+    status: StratStatus;
+    version: number;
+}
+
+export interface StratNote {
+    id: number;
+    authorId: string;
+    authorName: string;
+    text: string;
+    createdAt: string;
+}

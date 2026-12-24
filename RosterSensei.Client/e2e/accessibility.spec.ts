@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, hasHorizontalScroll } from './support/fixtures';
 import { DEMO, PREVIEW, fakeReader, pickDemo } from './support/demo';
-import { adminStats, finishedMatch, freeDay, freeSlots, opponent, team, type MockApi } from './support/mock-api';
+import { adminStats, finishedMatch, freeDay, freeSlots, opponent, strat, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
     { path: '/login', heading: 'Sign in', signedIn: false },
@@ -14,6 +14,7 @@ const PAGES = [
     { path: '/matches/opponents', heading: 'Opponents', signedIn: true },
     { path: '/matches/opponents/1', heading: 'Kyoto Kitsune', signedIn: true },
     { path: '/map-pool', heading: 'Map Pool', signedIn: true },
+    { path: '/stratbook', heading: 'Stratbook', signedIn: true },
     { path: '/statistics', heading: 'Statistics', signedIn: true },
     { path: '/account', heading: 'Account', signedIn: true },
     { path: '/changelog', heading: 'Changelog', signedIn: true },
@@ -42,6 +43,15 @@ function withData(api: MockApi) {
             opponent(2, 'Osaka Oni'),
         ],
         matches: [withLineup, finishedMatch(2, 'Osaka Oni', 7, 13, '2026-10-27T18:00:00Z')],
+        stratbook: {
+            positions: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'],
+            customRoundTypes: [],
+            strats: [
+                strat(1, 'Late A split', { positions: ['Ramp', 'Main', 'Smoke CT', 'Cave', 'Mid'], description: 'Default, then split A.', link: 'https://youtu.be/abc', status: 'Ready' }),
+                strat(2, 'Fast B', { roundType: 'Pistol' }),
+            ],
+            notes: { 1: [{ id: 5, authorId: 'kenji', authorName: 'kenji', text: 'Flash first', createdAt: '2026-12-02T18:00:00Z' }] },
+        },
         mapRatings: [
             { userId: 'kenji', side: 'T', mapName: 'Mirage', rating: 6.5 },
             { userId: 'me', side: 'CT', mapName: 'Nuke', rating: 8 },

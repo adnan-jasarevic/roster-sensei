@@ -17,6 +17,7 @@ import ServerWakeScreen from './components/server-wake-screen';
 
 // Recharts and react-big-calendar are large, so these pages are only loaded when opened.
 const Statistics = lazy(() => import('./pages/statistics'));
+const Stratbook = lazy(() => import('./pages/stratbook'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
 const AvailabilityPage = lazy(() => import('./pages/availability'));
 const FeedbackInbox = lazy(() => import('./pages/feedback'));
@@ -53,6 +54,7 @@ function App() {
                         <Route path="/matches" element={<Matches />} />
                         <Route path="/matches/opponents/:opponentId?" element={<Opponents />} />
                         <Route path="/map-pool" element={<MapPool />} />
+                        <Route path="/stratbook" element={<Stratbook />} />
                         <Route path="/calendar" element={<CalendarPage />} />
                         <Route path="/availability" element={<AvailabilityPage />} />
                         <Route path="/statistics" element={<Statistics />} />

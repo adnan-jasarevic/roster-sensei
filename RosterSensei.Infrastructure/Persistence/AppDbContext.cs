@@ -25,6 +25,10 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
     public DbSet<TeamOffDay> TeamOffDays { get; set; }
     public DbSet<TeamCalendarFeed> TeamCalendarFeeds { get; set; }
     public DbSet<MapRating> MapRatings { get; set; }
+    public DbSet<Strat> Strats { get; set; }
+    public DbSet<StratNote> StratNotes { get; set; }
+    public DbSet<StratRoundType> StratRoundTypes { get; set; }
+    public DbSet<StratPosition> StratPositions { get; set; }
     public DbSet<UsedSteamSignIn> UsedSteamSignIns { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<UserAvailability> UserAvailabilities { get; set; }
@@ -478,6 +482,72 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
             // Not a foreign key: whoever sent it may leave the team or delete their account.
             nudge.Property(n => n.SentByUserId).IsRequired().HasMaxLength(450);
+        });
+
+        builder.Entity<Strat>(strat =>
+        {
+            strat.HasOne(s => s.Team)
+                .WithMany()
+                .HasForeignKey(s => s.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            strat.Property(s => s.MapName).IsRequired().HasMaxLength(30);
+            strat.Property(s => s.RoundType).IsRequired().HasMaxLength(StratLimits.MaxRoundTypeLength);
+            strat.Property(s => s.Name).IsRequired().HasMaxLength(StratLimits.MaxNameLength);
+            strat.Property(s => s.Position1).HasMaxLength(StratLimits.MaxPositionTextLength);
+            strat.Property(s => s.Position2).HasMaxLength(StratLimits.MaxPositionTextLength);
+            strat.Property(s => s.Position3).HasMaxLength(StratLimits.MaxPositionTextLength);
+            strat.Property(s => s.Position4).HasMaxLength(StratLimits.MaxPositionTextLength);
+            strat.Property(s => s.Position5).HasMaxLength(StratLimits.MaxPositionTextLength);
+            strat.Property(s => s.Description).HasMaxLength(StratLimits.MaxDescriptionLength);
+            strat.Property(s => s.Link).HasMaxLength(StratLimits.MaxLinkLength);
+            strat.Property(s => s.Version).IsConcurrencyToken();
+
+            // The tab loads the whole team's stratbook at once.
+            strat.HasIndex(s => s.TeamId);
+        });
+
+        builder.Entity<StratNote>(note =>
+        {
+            note.HasOne(n => n.Strat)
+                .WithMany(s => s.Notes)
+                .HasForeignKey(n => n.StratId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            note.Property(n => n.AuthorId).IsRequired().HasMaxLength(450);
+            note.Property(n => n.Text).IsRequired().HasMaxLength(StratLimits.MaxNoteLength);
+
+            // Download my data looks notes up by who wrote them.
+            note.HasIndex(n => n.AuthorId);
+        });
+
+        builder.Entity<StratRoundType>(type =>
+        {
+            type.HasOne(t => t.Team)
+                .WithMany()
+                .HasForeignKey(t => t.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            var name = type.Property(t => t.Name)
+                .IsRequired()
+                .HasMaxLength(StratLimits.MaxRoundTypeLength);
+            if (postgres)
+                name.UseCollation(CaseInsensitiveCollation);
+
+            type.HasIndex(t => new { t.TeamId, t.Name })
+                .IsUnique();
+        });
+
+        builder.Entity<StratPosition>(position =>
+        {
+            position.HasKey(p => new { p.TeamId, p.Slot });
+
+            position.HasOne(p => p.Team)
+                .WithMany()
+                .HasForeignKey(p => p.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            position.Property(p => p.Name).IsRequired().HasMaxLength(StratLimits.MaxPositionNameLength);
         });
 
         builder.Entity<MapRating>(rating =>
