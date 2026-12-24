@@ -182,14 +182,19 @@ Crash reports go to Sentry (free plan) when a DSN is set: `Sentry__Dsn` on Rende
 
 The `Database backup` workflow (`.github/workflows/database-backup.yml`) runs every night at 02:17 UTC, and by hand from the Actions tab. It runs `pg_dump` against Neon, encrypts the dump with GnuPG (AES-256) using the `BACKUP_PASSPHRASE` secret and keeps it as a workflow artifact for 90 days. The repository is public, so anyone signed in to GitHub can download the artifacts; they are only readable with the passphrase, which is also kept outside GitHub. One run takes a minute or two of Neon compute. GitHub turns off scheduled workflows after 60 days without a commit, so if the repository goes quiet, re-enable the workflow on the Actions tab.
 
-The `Database restore` workflow puts a backup back into the live database. Run it from the Actions tab with the backup's run ID (the number at the end of that run's address, or empty for the latest backup) and `RESTORE` typed in the confirm box. It first saves the current database as a `before-restore-...` artifact, then restores in one transaction, so a failed restore changes nothing.
+The `Database restore` workflow puts a backup back into the live database. Run it from the Actions tab with the backup's run ID (the number at the end of that run's address, or empty for the latest backup) and `RESTORE` typed in the confirm box. It first saves the current database as a `before-restore-...` artifact, then restores in one transaction, so a failed restore changes nothing. To undo a restore, run the workflow again with the run ID of that restore.
+
+A backup from before the newest migrations brings the older tables back too, and the run ends with a warning. Run the `Deploy` workflow by hand right after it: it applies the missing migrations. Until then, parts of the site fail.
 
 To restore on your own machine instead (needs `gpg` and the Postgres 17 client tools):
 
 ```bash
 gpg -o backup.dump -d roster-sensei-db-<date>.dump.gpg          # asks for the passphrase
-pg_restore --clean --if-exists --no-owner --no-acl --single-transaction -d "<postgres:// URL>" backup.dump
+pg_restore --schema=public --no-owner --no-acl --file=backup.sql backup.dump &&
+  psql --single-transaction --set=ON_ERROR_STOP=1 --file=deploy/empty-database.sql --file=backup.sql "<postgres:// URL>"
 ```
+
+This replaces everything in that database. `backup.dump` and `backup.sql` are not encrypted, so delete them afterwards.
 
 Neon also keeps its own short history (a few hours on the free plan) for undoing a mistake made in the last moments.
 
@@ -205,7 +210,8 @@ The `deploy` folder holds a Docker Compose stack for one server: Caddy serves th
 | `docker-compose.yml` | Caddy, API and Postgres. The API trusts `X-Forwarded-For` only from Caddy's fixed address, so rate limits see each visitor's own IP |
 | `.env.example` | Settings and secrets for the server's `.env` |
 | `deploy.sh` | Pulls an image tag, runs `efbundle`, then restarts the containers. If the pull or a migration fails, the running version stays up |
-| `backup.sh`, `restore.sh` | Nightly `pg_dump` (last 7 kept, optionally copied to an Object Storage bucket) and restoring one |
+| `backup.sh`, `restore.sh` | Nightly `pg_dump` (last 7 kept, optionally copied to an Object Storage bucket) and restoring one. After restoring a dump from before the last update, run `./deploy.sh <tag>` to apply the missing migrations |
+| `empty-database.sql` | Clears the old tables during a restore. `restore.sh` and the `Database restore` workflow use it |
 
 Both images are built for the server's CPU from any machine, for example for an ARM server:
 
@@ -214,7 +220,7 @@ docker buildx build --platform linux/arm64 -f deploy/api.Dockerfile -t ghcr.io/a
 docker buildx build --platform linux/arm64 -f deploy/web.Dockerfile --build-arg SITE_URL=https://<site address> -t ghcr.io/adnan-jasarevic/roster-sensei-web:<tag> .
 ```
 
-On the server, `/opt/rostersensei` holds `docker-compose.yml`, the three scripts and `.env` (readable by its owner only). `./deploy.sh <tag>` rolls the stack to that tag. Ports 80 and 443 must be open; Postgres is only reachable from the API.
+On the server, `/opt/rostersensei` holds `docker-compose.yml`, the three scripts, `empty-database.sql` and `.env` (readable by its owner only). `./deploy.sh <tag>` rolls the stack to that tag. Ports 80 and 443 must be open; Postgres is only reachable from the API.
 
 One-time server setup, as the user that runs the stack (it needs to be in the `docker` group):
 

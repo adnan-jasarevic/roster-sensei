@@ -451,7 +451,8 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
             subscription.Property(s => s.ProtectedToken).IsRequired().HasMaxLength(1000);
         });
 
-        // Goes with the user when their account is deleted.
+        // Deleting an account keeps the user row, so AccountDataService deletes the feedback itself; the cascade
+        // only runs if the row is ever removed.
         builder.Entity<Feedback>(feedback =>
         {
             feedback.Property(f => f.UserId).IsRequired().HasMaxLength(450);

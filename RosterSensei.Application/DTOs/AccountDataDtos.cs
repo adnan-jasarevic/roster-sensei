@@ -16,6 +16,8 @@ public class AccountDataExportDto
     public List<AccountDataNotificationDto> Notifications { get; set; } = new();
     // Notes this user wrote on their teams' strats.
     public List<AccountDataStratNoteDto> StratNotes { get; set; } = new();
+    // Messages this user sent from the feedback form.
+    public List<AccountDataFeedbackDto> Feedback { get; set; } = new();
     // Which notifications the user gets. All on when they never changed them.
     public NotificationSettingsDto NotificationSettings { get; set; } = new();
 }
@@ -123,6 +125,14 @@ public class AccountDataNotificationDto
     public string Data { get; set; } = "{}";
     public DateTime CreatedAt { get; set; }
     public DateTime? ReadAt { get; set; }
+}
+
+public class AccountDataFeedbackDto
+{
+    public string Message { get; set; } = string.Empty;
+    // The page the form was opened on, e.g. "/calendar".
+    public string? Page { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class AccountDataStratNoteDto

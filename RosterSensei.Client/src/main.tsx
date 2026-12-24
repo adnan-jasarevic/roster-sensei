@@ -8,6 +8,7 @@ import './index.css'
 import App from './App.tsx'
 import { ThemeProvider } from './theme/theme-provider'
 import { ToastProvider } from './components/ui/toast'
+import { AppCrashScreen, CrashBoundary } from './components/crash-screens'
 import { reactErrorHandlers, startErrorReporting } from './error-reporting'
 import { reloadOnNewRelease } from './lib/reload-on-new-release'
 
@@ -16,13 +17,15 @@ reloadOnNewRelease()
 
 createRoot(document.getElementById('root')!, reactErrorHandlers).render(
   <StrictMode>
-    <ThemeProvider>
-      {/* Follows the OS "reduce motion" setting for every animation in the app. */}
-      <MotionConfig reducedMotion="user">
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </MotionConfig>
-    </ThemeProvider>
+    <CrashBoundary fallback={<AppCrashScreen />}>
+      <ThemeProvider>
+        {/* Follows the OS "reduce motion" setting for every animation in the app. */}
+        <MotionConfig reducedMotion="user">
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </MotionConfig>
+      </ThemeProvider>
+    </CrashBoundary>
   </StrictMode>,
 )

@@ -2,18 +2,21 @@ name: Database restore
 
 # Replaces the live Neon database with a backup made by the "Database backup" workflow. Run it by hand from
 # the Actions tab. Before restoring, it saves the current database as one more encrypted backup
-# (artifact "before-restore-...") so the restore itself can be undone. The API stays up; requests made
-# while the restore runs may fail for a few seconds.
+# (artifact "before-restore-...") so the restore itself can be undone: run it again with the run ID of the
+# restore. The API stays up; requests made while the restore runs may fail for a few seconds.
+#
+# A backup from before the newest migrations also brings back the older tables. The run then ends with a
+# warning: run the Deploy workflow right after it, which applies the missing migrations.
 #
 # Inputs:
-#   backup_run  the run ID of the backup to restore (the number at the end of that run's address);
-#               empty means the latest successful backup
+#   backup_run  the run ID of the backup to restore (the number at the end of that run's address), or of
+#               an earlier restore to undo it; empty means the latest successful backup
 #   confirm     must be RESTORE
 on:
   workflow_dispatch:
     inputs:
       backup_run:
-        description: "Backup run ID (empty = latest backup)"
+        description: "Backup run ID, or a restore run ID to undo it (empty = latest backup)"
         required: false
         default: ""
       confirm:
@@ -66,7 +69,8 @@ jobs:
         with:
           run-id: ${{ env.BACKUP_RUN }}
           github-token: ${{ github.token }}
-          pattern: roster-sensei-db-*
+          # A backup run holds a roster-sensei-db-* file, a restore run a before-restore-* one.
+          pattern: "{roster-sensei-db,before-restore}-*"
           path: backup
           merge-multiple: true
 
@@ -74,11 +78,18 @@ jobs:
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          file=$(ls backup/*.dump.gpg | head -n1)
+          # A restore that was re-run has one file per attempt; the names end in the time, so take the newest.
+          file=$(ls backup/*.dump.gpg 2>/dev/null | tail -n1)
+          [[ -n "$file" ]] || { echo "::error::Run $BACKUP_RUN has no backup file, or it has expired."; exit 1; }
           echo "Backup file: $file"
           printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
             -o restore.dump -d "$file"
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work "$PG_IMAGE" pg_restore --list restore.dump > /dev/null
+          # Reads the whole dump, so a damaged one stops here. Only the public schema, which is all the app uses.
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work "$PG_IMAGE" \
+            pg_restore --schema=public --no-owner --no-acl --file=restore.sql restore.dump
+          # A setting in the file's header that servers before Postgres 17 don't know.
+          sed -i '1,30{/^SET transaction_timeout = 0;$/d;}' restore.sql
+          shred -u restore.dump
 
       - name: Save the current database first
         env:
@@ -100,12 +111,20 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      # One transaction: if anything fails, the database is left exactly as it was.
+      # One transaction: if anything fails, the database is left exactly as it was. Errors are kept short
+      # because the log is public and the details can quote rows.
       - name: Restore
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
-            -v "$PWD:/work" -w /work "$PG_IMAGE" \
-            pg_restore --clean --if-exists --no-owner --no-acl --single-transaction --exit-on-error \
-            --dbname="$PGDATABASE" restore.dump
-          shred -u restore.dump
-          echo "Restored the backup from run $BACKUP_RUN."
+          pg() { docker run --rm --user "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+                   -v "$PWD:/work" -w /work "$PG_IMAGE" "$@"; }
+          pg psql --no-psqlrc --quiet --single-transaction --set=ON_ERROR_STOP=1 --set=VERBOSITY=terse \
+            --file=deploy/empty-database.sql --file=restore.sql > /dev/null
+          shred -u restore.sql
+          echo "Restored the backup from run $BACKUP_RUN. To undo it, run this workflow again with backup run $GITHUB_RUN_ID."
+
+          newest=$(ls RosterSensei.Infrastructure/Migrations/ | grep -E '^[0-9]+_[A-Za-z0-9]+\.cs$' | tail -n1)
+          newest="${newest%.cs}"
+          restored=$(pg psql --no-psqlrc -At -c 'SELECT max("MigrationId") FROM "__EFMigrationsHistory"' || true)
+          if [[ "$restored" < "$newest" ]]; then
+            echo "::warning::This backup is older than the app: it stops at migration ${restored:-unknown}, the app needs $newest. Run the Deploy workflow now to apply the missing migrations; until then parts of the site fail."
+          fi

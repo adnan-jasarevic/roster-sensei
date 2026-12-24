@@ -54,6 +54,7 @@ export default function Privacy() {
                         <li><strong className="text-fg">If you sign up with a password:</strong> your password, stored only as a one-way hash that can't be turned back into the password, and your email address if you give one. The email is only used to sign in; Roster Sensei never sends you emails and never shows it to your teams.</li>
                         <li><strong className="text-fg">Your teams:</strong> which teams you're in, your role, your positions in the stratbook, when you joined, and which invite link you joined with.</li>
                         <li><strong className="text-fg">What you enter:</strong> your availability and time zone, your map ratings, your notes on strats, and anything you add to matches, the calendar and the stratbook.</li>
+                        <li><strong className="text-fg">Feedback you send:</strong> your message, when you sent it and which page you were on. Only Adnan can read it.</li>
                         <li><strong className="text-fg">Match history:</strong> lineups, roles and stats (kills, deaths, assists, ADR, HS%, ratings) that you or your team's managers record, including stats read from imported demos. Demo files are read in your browser and never uploaded; only the scoreboard is sent.</li>
                         <li><strong className="text-fg">Notifications</strong> such as availability reminders and schedule changes, and which kinds you turned off.</li>
                         <li><strong className="text-fg">Your calendar link,</strong> if you make one: a secret address, stored encrypted, that shows your teams' events and matches without signing in. The calendar app you subscribe with (Google, Apple, Microsoft or another) fetches your teams' schedule from it, under that app's own privacy terms. Make a new link or turn it off on the Account page at any time.</li>
@@ -94,6 +95,7 @@ export default function Privacy() {
                     <p>
                         Your data is kept while you have an account. When you delete your account, your personal data is removed straight away.
                         Match stats you were part of stay in your teams' history, shown as "Deleted player" and no longer linked to you, your email or your Steam account.
+                        Notifications your teammates already got about a change you made keep your name until they're deleted: 30 days after they were sent if they were read or dismissed, otherwise after 90 days.
                         Encrypted backups roll over and are gone within 90 days. Server logs are kept for a few days, and crash reports for 30 days.
                     </p>
                 </Section>

@@ -10,6 +10,7 @@ import { Logo } from './brand/logo';
 import { type LayoutContext } from './layout-context';
 import TopNavigation from './top-navigation';
 import { PageSkeleton } from './page-skeletons';
+import { CrashBoundary, PageCrashScreen } from './crash-screens';
 import MasterTesterPanel from './master-tester-panel';
 import WhatsNewModal from './whats-new-modal';
 import { VERSION_LABEL } from '../lib/changelog';
@@ -46,7 +47,7 @@ const readSelectedTeam = () => {
 
 export default function AppLayout() {
     const navigate = useNavigate();
-    const { pathname } = useLocation();
+    const { pathname, key: locationKey } = useLocation();
     const mainRef = useRef<HTMLElement>(null);
     const previousPath = useRef(pathname);
 
@@ -170,9 +171,11 @@ export default function AppLayout() {
 
                 <main id="main" ref={mainRef} tabIndex={-1} data-scroll-root className="min-h-0 flex-1 overflow-y-auto">
                     <motion.div key={`${pathname}:${dataVersion}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
-                        <Suspense fallback={<PageSkeleton label={`Loading ${currentPage?.toLowerCase() ?? 'page'}`} />}>
-                            <Outlet context={outletContext} />
-                        </Suspense>
+                        <CrashBoundary fallback={<PageCrashScreen />} resetKey={locationKey}>
+                            <Suspense fallback={<PageSkeleton label={`Loading ${currentPage?.toLowerCase() ?? 'page'}`} />}>
+                                <Outlet context={outletContext} />
+                            </Suspense>
+                        </CrashBoundary>
                     </motion.div>
                 </main>
 
