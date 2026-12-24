@@ -14,6 +14,8 @@ public class AccountDataExportDto
     // Invite links this user joined a team with.
     public List<AccountDataInviteDto> InviteLinksUsed { get; set; } = new();
     public List<AccountDataNotificationDto> Notifications { get; set; } = new();
+    // Notes this user wrote on their teams' strats.
+    public List<AccountDataStratNoteDto> StratNotes { get; set; } = new();
     // Which notifications the user gets. All on when they never changed them.
     public NotificationSettingsDto NotificationSettings { get; set; } = new();
 }
@@ -118,4 +120,12 @@ public class AccountDataNotificationDto
     public string Data { get; set; } = "{}";
     public DateTime CreatedAt { get; set; }
     public DateTime? ReadAt { get; set; }
+}
+
+public class AccountDataStratNoteDto
+{
+    public int TeamId { get; set; }
+    public string StratName { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
 }

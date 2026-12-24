@@ -12,7 +12,7 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
     public partial class AppDbContextModel
     {
         private AppDbContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("e418a9af-6992-408f-b60f-511b10591b8b"), entityTypeCount: 34)
+            : base(skipDetectChanges: false, modelId: new Guid("70812d6b-c620-452d-80c6-740376a74971"), entityTypeCount: 38)
         {
         }
 
@@ -41,6 +41,10 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             var notificationSettings = NotificationSettingsEntityType.Create(this);
             var opponent = OpponentEntityType.Create(this);
             var opponentName = OpponentNameEntityType.Create(this);
+            var strat = StratEntityType.Create(this);
+            var stratNote = StratNoteEntityType.Create(this);
+            var stratPosition = StratPositionEntityType.Create(this);
+            var stratRoundType = StratRoundTypeEntityType.Create(this);
             var team = TeamEntityType.Create(this);
             var teamCalendarFeed = TeamCalendarFeedEntityType.Create(this);
             var teamEvent = TeamEventEntityType.Create(this);
@@ -78,6 +82,10 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             NotificationSettingsEntityType.CreateForeignKey1(notificationSettings, appUser);
             OpponentEntityType.CreateForeignKey1(opponent, team);
             OpponentNameEntityType.CreateForeignKey1(opponentName, opponent);
+            StratEntityType.CreateForeignKey1(strat, team);
+            StratNoteEntityType.CreateForeignKey1(stratNote, strat);
+            StratPositionEntityType.CreateForeignKey1(stratPosition, team);
+            StratRoundTypeEntityType.CreateForeignKey1(stratRoundType, team);
             TeamEntityType.CreateForeignKey1(team, appUser);
             TeamCalendarFeedEntityType.CreateForeignKey1(teamCalendarFeed, teamEventType);
             TeamCalendarFeedEntityType.CreateForeignKey2(teamCalendarFeed, team);
@@ -116,6 +124,10 @@ namespace RosterSensei.Infrastructure.Persistence.CompiledModel
             NotificationSettingsEntityType.CreateAnnotations(notificationSettings);
             OpponentEntityType.CreateAnnotations(opponent);
             OpponentNameEntityType.CreateAnnotations(opponentName);
+            StratEntityType.CreateAnnotations(strat);
+            StratNoteEntityType.CreateAnnotations(stratNote);
+            StratPositionEntityType.CreateAnnotations(stratPosition);
+            StratRoundTypeEntityType.CreateAnnotations(stratRoundType);
             TeamEntityType.CreateAnnotations(team);
             TeamCalendarFeedEntityType.CreateAnnotations(teamCalendarFeed);
             TeamEventEntityType.CreateAnnotations(teamEvent);

@@ -143,6 +143,18 @@ public class AccountDataService : IAccountDataService
             })
             .ToList();
 
+        var stratNotes = await _db.StratNotes.AsNoTracking()
+            .Where(n => n.AuthorId == userId)
+            .OrderBy(n => n.CreatedAt)
+            .Select(n => new AccountDataStratNoteDto
+            {
+                TeamId = n.Strat.TeamId,
+                StratName = n.Strat.Name,
+                Text = n.Text,
+                CreatedAt = n.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
         var settings = await _db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken)
             ?? new Domain.Entities.NotificationSettings { UserId = userId };
 
@@ -169,6 +181,7 @@ public class AccountDataService : IAccountDataService
             CoachedMatches = coached,
             InviteLinksUsed = invites,
             Notifications = notifications,
+            StratNotes = stratNotes,
             NotificationSettings = new NotificationSettingsDto
             {
                 AvailabilityReminders = settings.AvailabilityReminders,
@@ -219,6 +232,7 @@ public class AccountDataService : IAccountDataService
                     .SetProperty(i => i.Status, InviteStatus.Canceled)
                     .SetProperty(i => i.RespondedAt, now.UtcDateTime));
             await _db.MapRatings.Where(r => r.UserId == userId).ExecuteDeleteAsync();
+            await _db.StratNotes.Where(n => n.AuthorId == userId).ExecuteDeleteAsync();
             await _db.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await _db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.NotificationSettings.Where(n => n.UserId == userId).ExecuteDeleteAsync();

@@ -10,6 +10,8 @@ import type {
     MatchMap,
     MyAvailability,
     NotificationSettings,
+    Strat,
+    StratNote,
     Team,
     TeamEvent,
     TeamEventType,
@@ -49,6 +51,14 @@ export interface GuestOpponent {
     version: number;
 }
 
+/** The stratbook as the guest backend keeps it. Note counts are worked out from the notes. */
+export interface GuestStratbook {
+    positions: string[];
+    customRoundTypes: { id: number; name: string }[];
+    strats: Omit<Strat, 'noteCount'>[];
+    notes: (StratNote & { stratId: number })[];
+}
+
 export interface GuestTeam {
     team: Pick<Team, 'id' | 'name' | 'createdAt'>;
     members: TeamMember[];
@@ -58,6 +68,7 @@ export interface GuestTeam {
     eventTypes: TeamEventType[];
     offDays: TeamOffDay[];
     ratings: MapRating[];
+    stratbook: GuestStratbook;
     /** The last availability reminder, by the week's Monday ("yyyy-MM-dd"). */
     reminders: Record<string, { sentAt: string; sentBy: string }>;
 }
@@ -439,6 +450,53 @@ function sampleOpponents(matches: GuestMatch[], firstId: number): GuestOpponent[
     return opponents;
 }
 
+export const DEFAULT_POSITIONS = ['Entry', 'Second', 'Support', 'Lurker', 'AWP'];
+
+type SampleStrat = [map: string, side: Strat['side'], roundType: string, name: string, positions: (string | null)[], description: string | null, ready: boolean];
+
+const SAMPLE_STRATS: SampleStrat[] = [
+    ['Mirage', 'T', 'Pistol', 'Fast B apps', ['First through apps, flash for second', 'Molly bench, follow entry', 'Smoke market window', 'Lurk A ramp for the rotate', 'Mid, watch short'], 'All five buy armour. Hit B at 1:35 with the market smoke landed.', true],
+    ['Mirage', 'T', 'Setround', 'Late A split', ['Palace, wait for the smokes', 'Ramp, flash over for palace', 'Jungle smoke from T spawn', 'CT smoke, then connector', 'AWP from mid, cover connector'], 'Default for 50 seconds, take mid control, then split A from palace, ramp and connector.', false],
+    ['Mirage', 'T', 'Forcebuy', 'Mid to B short', ['Short, entry with deagle', 'Flash short from window', 'Smoke short from top mid', 'Watch apps alone', 'Follow up short'], null, true],
+    ['Mirage', 'CT', 'Setup', 'Standard 2-1-2', ['B site anchor', 'B short and van', 'Connector, help both sides', 'A site, ticket booth', 'AWP window then jungle'], 'Rotate early on a mid smoke, never leave A with one.', true],
+    ['Mirage', 'CT', 'Antieco', 'Push apps', ['Push apps with the shotgun', 'Hold B site', 'Mid with the AWP', 'A site', 'A site, ramp'], 'Only when they lost the pistol round. Take apps control in the first 15 seconds.', false],
+    ['Inferno', 'T', 'Setround', 'Banana take into B', ['First into car', 'Second, molly dark', 'Smoke CT and coffins', 'Flash over the wall', 'Lurk apartments'], 'Win banana early, then execute B at 1:00 with the full utility.', true],
+    ['Inferno', 'CT', 'Setup', 'Stack banana', ['Banana with the incendiary', 'Banana second', 'Construction', 'A site pit', 'AWP arch'], null, false],
+];
+
+const SAMPLE_STRAT_NOTES: [strat: number, author: string, text: string][] = [
+    [1, 'kenji', 'Can I keep the deagle for this one? Feels faster.'],
+    [1, 'mika', 'Fine by me, I will drop you if you lose it.'],
+    [2, 'yuki', 'Jungle smoke needs the new lineup since the update.'],
+    [4, 'ren', 'Who rotates first when they smoke mid?'],
+];
+
+function sampleStratbook(firstId: number, today: Date): GuestStratbook {
+    const updatedAt = addDays(today, -3).toISOString();
+    const strats = SAMPLE_STRATS.map(([mapName, side, roundType, name, positions, description, ready], index) => ({
+        id: firstId + index,
+        mapName,
+        side,
+        roundType,
+        name,
+        positions,
+        description,
+        link: index === 0 ? 'https://www.youtube.com/results?search_query=cs2+mirage+b+apps+pistol' : null,
+        status: ready ? 'Ready' as const : 'NotReady' as const,
+        updatedAt,
+        version: 0,
+    }));
+    const notes = SAMPLE_STRAT_NOTES.map(([strat, author, text], index) => ({
+        id: firstId + strats.length + index,
+        stratId: firstId + strat - 1,
+        authorId: author,
+        authorName: author,
+        text,
+        createdAt: addMinutes(addDays(today, -2), 60 + index * 25).toISOString(),
+    }));
+    return { positions: [...DEFAULT_POSITIONS], customRoundTypes: [], strats, notes };
+}
+
 export function createSampleData(now = new Date()): GuestData {
     const random = seededRandom(2026);
     const today = startOfDay(now);
@@ -465,6 +523,7 @@ export function createSampleData(now = new Date()): GuestData {
     const offDay = addDays(startOfWeek(today, { weekStartsOn: 1 }), 9);
     const events = sampleEvents(teamId, today, offDay, nextId);
     const opponents = sampleOpponents(matches, nextId + events.length + 1);
+    const stratbook = sampleStratbook(nextId + events.length + opponents.length + 1, today);
 
     return {
         userId: GUEST_USER_ID,
@@ -483,11 +542,12 @@ export function createSampleData(now = new Date()): GuestData {
             eventTypes: sampleEventTypes(),
             offDays: [{ date: format(offDay, 'yyyy-MM-dd'), startTime: offDay.toISOString(), endTime: addDays(offDay, 1).toISOString() }],
             ratings: sampleRatings(random),
+            stratbook,
             reminders: {},
         }],
         availability: sampleAvailability(today),
         notifications: sampleNotifications(teamId, teamName, now, matches),
         notificationSettings: { availabilityReminders: true, newSchedule: true, scheduleChanges: true, results: true, lineups: true },
-        nextId: nextId + events.length + opponents.length + 1,
+        nextId: nextId + events.length + opponents.length + stratbook.strats.length + stratbook.notes.length + 1,
     };
 }

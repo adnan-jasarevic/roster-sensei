@@ -1,8 +1,16 @@
 import type { Page, Request, Route } from '@playwright/test';
-import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, Opponent, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit, NotificationSettings } from '../../src/types';
+import type { Account, AdminStats, CalendarFeed, AppNotification, CreatedInvite, InvitePreview, AvailabilityReminderStatus, LineupEntry, LineupPlayer, MapPool, MapRating, MapSide, Match, MyAvailability, Opponent, SteamAccount, Team, TeamAvailability, TeamDashboardData, TeamEvent, TeamEventType, TeamMember, TeamOffDay, TeamPendingInvite, TeamStats, OpeningStats, OpeningSplit, RoundStats, RoundRate, PistolSplit, HalfSplit, NotificationSettings, SaveStratRequest, Strat, StratNote, Stratbook } from '../../src/types';
 import { APP_VERSION } from '../../src/lib/changelog';
 
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
+
+export interface MockStratbook {
+    positions: string[];
+    customRoundTypes: { id: number; name: string }[];
+    strats: Strat[];
+    /** Notes by strat id. */
+    notes: Record<number, StratNote[]>;
+}
 
 export interface MockTeam {
     id: number;
@@ -17,6 +25,7 @@ export interface MockTeam {
     eventTypes: TeamEventType[];
     offDays: TeamOffDay[];
     mapRatings: MapRating[];
+    stratbook: MockStratbook;
     /** Who is free when (UTC half hours), as GET /teams/{id}/availability returns it. */
     availability: TeamAvailability['slots'];
 }
@@ -115,8 +124,16 @@ export function team(id: number, name: string, role: Role = 'Captain', isOwner =
         eventTypes: defaultEventTypes(),
         offDays: [],
         mapRatings: [],
+        stratbook: { positions: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'], customRoundTypes: [], strats: [], notes: {} },
         availability: [],
         ...extra,
+    };
+}
+
+export function strat(id: number, name: string, extra: Partial<Strat> = {}): Strat {
+    return {
+        id, name, mapName: 'Ancient', side: 'T', roundType: 'Setround', positions: [null, null, null, null, null],
+        description: null, link: null, status: 'NotReady', noteCount: 0, updatedAt: '2026-12-01T18:00:00Z', version: 0, ...extra,
     };
 }
 
@@ -355,6 +372,76 @@ export class MockApi {
 
     private teamDto(t: MockTeam): Team {
         return { id: t.id, name: t.name, createdAt: '2026-09-01T12:00:00Z', currentUserRole: t.role, isOwner: t.isOwner };
+    }
+
+    private stratbook(t: MockTeam, method: string, rest: string, body: Record<string, unknown> | undefined): MockResponse {
+        const book = t.stratbook;
+        const presets = ['Setround', 'Forcebuy', 'Pistol', 'Antieco', 'Setup'];
+        const stratCount = (name: string) => book.strats.filter(s => s.roundType === name).length;
+        const canManage = t.isOwner || t.role !== 'Player';
+        let m: RegExpMatchArray | null;
+
+        if (method === 'GET' && rest === '') {
+            const response: Stratbook = {
+                maps: MAP_POOL_MAPS,
+                positions: book.positions,
+                roundTypes: [
+                    ...presets.map(name => ({ id: null, name, custom: false, stratCount: stratCount(name) })),
+                    ...book.customRoundTypes.map(type => ({ ...type, custom: true, stratCount: stratCount(type.name) })),
+                ],
+                strats: book.strats.map(s => ({ ...s, noteCount: book.notes[s.id]?.length ?? 0 })),
+                currentUserId: ME.id,
+            };
+            return { json: response };
+        }
+
+        if ((m = rest.match(/^\/strats\/(\d+)\/notes(?:\/(\d+))?$/))) {
+            const notes = (book.notes[Number(m[1])] ??= []);
+            if (method === 'GET') return { json: notes };
+            if (method === 'POST') {
+                const note: StratNote = { id: this.nextId++, authorId: ME.id, authorName: ME.username, text: String(body?.text), createdAt: '2026-12-24T12:00:00Z' };
+                notes.push(note);
+                return { json: note };
+            }
+            book.notes[Number(m[1])] = notes.filter(n => n.id !== Number(m![2]));
+            return { json: { message: 'Note deleted.' } };
+        }
+
+        if (!canManage) return { status: 403, json: { message: 'Only the team Owner, Captain, Officers or Coaches can change the stratbook.' } };
+
+        if (method === 'POST' && rest === '/strats') {
+            const added = { ...strat(this.nextId++, ''), ...(body as unknown as SaveStratRequest), version: 0 };
+            book.strats.push(added);
+            return { json: { id: added.id, message: 'Strat added.' } };
+        }
+        if ((m = rest.match(/^\/strats\/(\d+)$/))) {
+            const target = book.strats.find(s => s.id === Number(m![1]));
+            if (!target) return { status: 404, json: { message: 'Strat was not found. Someone may have deleted it.' } };
+            if (method === 'DELETE') {
+                book.strats = book.strats.filter(s => s !== target);
+                return { json: { message: 'Strat deleted.' } };
+            }
+            if (body?.version !== target.version) return { status: 409, json: { message: 'Someone else changed this strat while you were editing it. Close it and open it again to see their changes.' } };
+            Object.assign(target, body, { version: target.version + 1 });
+            return { json: { message: 'Strat saved.' } };
+        }
+        if (method === 'PUT' && rest === '/positions') {
+            book.positions = body?.names as string[];
+            return { json: { message: 'Positions saved.' } };
+        }
+        if (method === 'POST' && rest === '/round-types') {
+            const name = String(body?.name);
+            if ([...presets, ...book.customRoundTypes.map(x => x.name)].some(x => x.toLowerCase() === name.toLowerCase())) {
+                return { status: 400, json: { message: "There's already a round type with this name." } };
+            }
+            book.customRoundTypes.push({ id: this.nextId++, name });
+            return { json: { message: 'Round type added.' } };
+        }
+        if ((m = rest.match(/^\/round-types\/(\d+)$/))) {
+            book.customRoundTypes = book.customRoundTypes.filter(x => x.id !== Number(m![1]));
+            return { json: { message: 'Round type removed.' } };
+        }
+        return { status: 404, json: { message: 'Not found.' } };
     }
 
     private findTeam(id: string | number) {
@@ -684,6 +771,12 @@ export class MockApi {
             const saved: MapRating = { userId: ME.id, mapName, side, rating };
             t.mapRatings.push(saved);
             return { json: saved };
+        }
+
+        if ((m = path.match(/^\/teams\/(\d+)\/stratbook(\/.*)?$/i))) {
+            const t = this.findTeam(m[1]);
+            if (!t) return { status: 403, json: { message: "You don't have access to the stratbook of this team." } };
+            return this.stratbook(t, method, m[2] ?? '', body);
         }
 
         if (path === '/account/data' && method === 'GET') {

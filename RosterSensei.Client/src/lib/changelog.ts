@@ -23,6 +23,14 @@ export interface ChangelogEntry {
 
 export const UNRELEASED: ChangelogGroup[] = [
     {
+        title: 'Stratbook',
+        items: [
+            "Your team's strats now have a home: pick a map and a side to see each one with its round type, what every position does, a description, a video link and whether it's ready.",
+            'The Owner, Captain, Officers and Coaches write the strats. Everyone on the team can read them and add notes.',
+            'Name the five positions the way your team calls them, and add your own round types next to Setround, Forcebuy, Pistol, Antieco and Setup.',
+        ],
+    },
+    {
         title: 'Opponents',
         items: [
             'Every team you play now has its own page: your record against them, the last results, and how each map went. Find them under Matches, in the new Opponents tab.',

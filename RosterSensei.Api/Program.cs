@@ -193,6 +193,8 @@ builder.Services.AddScoped<IMatchRepository, MatchRepository>();
 builder.Services.AddScoped<IMatchService, MatchService>();
 builder.Services.AddScoped<IOpponentRepository, OpponentRepository>();
 builder.Services.AddScoped<IOpponentService, OpponentService>();
+builder.Services.AddScoped<IStratRepository, StratRepository>();
+builder.Services.AddScoped<IStratbookService, StratbookService>();
 builder.Services.AddScoped<IDemoImportRepository, DemoImportRepository>();
 builder.Services.AddScoped<IDemoImportService, DemoImportService>();
 // DemoImport:Paused turns demo import off for every team, for example after a CS2 update breaks the demo reader.

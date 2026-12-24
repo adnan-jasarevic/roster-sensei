@@ -1,4 +1,4 @@
-﻿import { Fragment, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+﻿import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { BookOpen, CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, ScrollText, Map as MapIcon, Swords, UserRound, Users, type LucideIcon } from 'lucide-react';
@@ -19,15 +19,16 @@ import { exitGuestMode, isGuestTourPending, markGuestTourSeen } from '../service
 import GuestBanner from './guest-banner';
 import Tour from './tour';
 
-// `shortLabel` is for the bottom tabs on phones and tablets: seven tabs leave each about 47px on a 360px phone.
+// `shortLabel` is for the bottom tabs on phones and tablets: eight tabs leave each 45px on a 360px phone.
 const NAV_ITEMS: { to: string; label: string; shortLabel?: string; icon: LucideIcon }[] = [
     { to: '/dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
     { to: '/team', label: 'Team', icon: Users },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     { to: '/availability', label: 'Availability (When2Play)', shortLabel: 'Avail.', icon: CalendarClock },
     { to: '/matches', label: 'Matches', icon: Swords },
-    { to: '/map-pool', label: 'Map Pool', icon: MapIcon },
-    { to: '/statistics', label: 'Statistics', icon: ChartNoAxesCombined },
+    { to: '/map-pool', label: 'Map Pool', shortLabel: 'Maps', icon: MapIcon },
+    { to: '/stratbook', label: 'Stratbook', shortLabel: 'Strats', icon: BookOpen },
+    { to: '/statistics', label: 'Statistics', shortLabel: 'Stats', icon: ChartNoAxesCombined },
 ];
 
 const SELECTED_TEAM_KEY = 'rs-selected-team';
@@ -42,21 +43,6 @@ const readSelectedTeam = () => {
         return null;
     }
 };
-
-/** A page that's planned but not built yet: greyed out in the sidebar, and says so on hover or keyboard focus. */
-function ComingSoonItem({ label, icon: Icon }: { label: string; icon: LucideIcon }) {
-    const tooltipId = useId();
-    return (
-        <div className="group relative">
-            <button type="button" aria-disabled="true" aria-describedby={tooltipId} className="flex h-11 w-full cursor-not-allowed items-center gap-3 rounded-md px-3 text-sm font-semibold text-fg-subtle opacity-60">
-                <Icon className="size-5" aria-hidden="true" /> {label}
-            </button>
-            <span id={tooltipId} role="tooltip" className="pointer-events-none invisible absolute top-1/2 left-full z-40 ml-4 -translate-y-1/2 rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium whitespace-nowrap text-fg shadow-lg group-focus-within:visible group-hover:visible">
-                Coming soon
-            </span>
-        </div>
-    );
-}
 
 export default function AppLayout() {
     const navigate = useNavigate();
@@ -141,18 +127,15 @@ export default function AppLayout() {
                 </div>
                 <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-2">
                     {NAV_ITEMS.map(item => (
-                        <Fragment key={item.to}>
-                            <NavLink to={item.to} className={({ isActive }) => cx('relative flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors', isActive ? 'text-on-accent' : 'text-fg-muted hover:bg-hover hover:text-fg')}>
-                                {({ isActive }) => (
-                                    <>
-                                        {isActive && <motion.span layoutId="nav-side-active" className="absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
-                                        <item.icon className="relative size-5" aria-hidden="true" />
-                                        <span className="relative">{item.label}</span>
-                                    </>
-                                )}
-                            </NavLink>
-                            {item.to === '/map-pool' && <ComingSoonItem label="Stratbook" icon={BookOpen} />}
-                        </Fragment>
+                        <NavLink key={item.to} to={item.to} className={({ isActive }) => cx('relative flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors', isActive ? 'text-on-accent' : 'text-fg-muted hover:bg-hover hover:text-fg')}>
+                            {({ isActive }) => (
+                                <>
+                                    {isActive && <motion.span layoutId="nav-side-active" className="absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+                                    <item.icon className="relative size-5" aria-hidden="true" />
+                                    <span className="relative">{item.label}</span>
+                                </>
+                            )}
+                        </NavLink>
                     ))}
                 </nav>
                 <div className="flex flex-col gap-1 border-t border-line p-3">
@@ -201,7 +184,7 @@ export default function AppLayout() {
                                 <>
                                     {isActive && <motion.span layoutId="nav-bottom-active" className="absolute inset-x-3 top-0 h-0.5 rounded-b bg-accent" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
                                     <item.icon className={cx('size-5', isActive && 'text-accent-text')} aria-hidden="true" />
-                                    <span className="max-w-full truncate px-0.5">{item.shortLabel ?? item.label}</span>
+                                    <span className="max-w-full truncate tracking-tight">{item.shortLabel ?? item.label}</span>
                                 </>
                             )}
                         </NavLink>

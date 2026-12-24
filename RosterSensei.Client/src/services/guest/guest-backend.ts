@@ -15,7 +15,9 @@ import type {
     MyAvailability,
     NotificationSettings,
     SaveEventTypeRequest,
+    SaveStratRequest,
     SaveTeamEventRequest,
+    Stratbook,
     Team,
     TeamAvailability,
     TeamDashboardData,
@@ -27,8 +29,9 @@ import type {
     UpdateOpponentRequest,
 } from '../../types';
 import { isPlaceholderOpponent, opponentKey } from '../../lib/opponents';
-import { createSampleData, type GuestData, type GuestMatch, type GuestOpponent, type GuestTeam } from './sample-data';
+import { createSampleData, DEFAULT_POSITIONS, type GuestData, type GuestMatch, type GuestOpponent, type GuestTeam } from './sample-data';
 import { opponentRecord, teamStats } from './guest-stats';
+import { isWebLink } from '../../lib/stratbook';
 
 // The API, played in the browser for guest mode. api.ts hands every request here instead of sending it,
 // so the pages work unchanged. Reads and changes use the in-memory sample team; features that only work
@@ -146,6 +149,7 @@ route('POST', '/teams', ({ db, body }) => {
         eventTypes: DEFAULT_PRESETS.map(preset => newEventType(db, preset)),
         offDays: [],
         ratings: [],
+        stratbook: { positions: [...DEFAULT_POSITIONS], customRoundTypes: [], strats: [], notes: [] },
         reminders: {},
     };
     db.teams.push(team);
@@ -777,6 +781,134 @@ route('DELETE', '/teams/:id/map-pool/:side/:map', ({ db, args }) => {
     const { side, mapName } = mapRatingTarget(args);
     team.ratings = team.ratings.filter(r => !(r.userId === db.userId && r.mapName === mapName && r.side === side));
     return { message: 'Rating cleared.' };
+});
+
+// ---- Stratbook ---------------------------------------------------------------------------------------
+
+const ROUND_TYPE_PRESETS = ['Setround', 'Forcebuy', 'Pistol', 'Antieco', 'Setup'];
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The round type as the team spells it. */
+const roundTypeNamed = (team: GuestTeam, name: string) =>
+    [...ROUND_TYPE_PRESETS, ...team.stratbook.customRoundTypes.map(t => t.name)].find(t => sameName(t, name));
+
+const findStrat = (team: GuestTeam, id: string) =>
+    team.stratbook.strats.find(s => s.id === Number(id)) ?? fail(404, 'Strat was not found. Someone may have deleted it.');
+
+function readStrat(team: GuestTeam, body: unknown) {
+    const request = body as SaveStratRequest;
+    const name = text(request.name);
+    if (!name) fail(400, 'The strat needs a name.');
+    const link = text(request.link) || null;
+    if (link && !isWebLink(link)) fail(400, 'The link must be a web address starting with http:// or https://.');
+    return {
+        mapName: MAP_POOL.find(m => m === request.mapName) ?? fail(400, 'Pick a map from the map pool.'),
+        side: request.side,
+        roundType: roundTypeNamed(team, text(request.roundType)) ?? fail(400, "That round type doesn't exist any more. Pick another one."),
+        name,
+        positions: Array.from({ length: 5 }, (_, i) => text(request.positions[i]) || null),
+        description: text(request.description) || null,
+        link,
+        status: request.status,
+        updatedAt: new Date().toISOString(),
+    };
+}
+
+route('GET', '/teams/:id/stratbook', ({ db, args }): Stratbook => {
+    const { stratbook } = findTeam(db, args[0]);
+    const stratCount = (name: string) => stratbook.strats.filter(s => sameName(s.roundType, name)).length;
+    return {
+        maps: MAP_POOL,
+        positions: stratbook.positions,
+        roundTypes: [
+            ...ROUND_TYPE_PRESETS.map(name => ({ id: null, name, custom: false, stratCount: stratCount(name) })),
+            ...stratbook.customRoundTypes.map(t => ({ ...t, custom: true, stratCount: stratCount(t.name) })),
+        ],
+        strats: stratbook.strats.map(s => ({ ...s, noteCount: stratbook.notes.filter(n => n.stratId === s.id).length })),
+        currentUserId: db.userId,
+    };
+});
+
+route('POST', '/teams/:id/stratbook/strats', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const strat = { id: nextId(db), ...readStrat(team, body), version: 0 };
+    team.stratbook.strats.push(strat);
+    return { id: strat.id, message: 'Strat added.' };
+});
+
+route('PUT', '/teams/:id/stratbook/strats/:strat', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const strat = findStrat(team, args[1]);
+    if ((body as SaveStratRequest).version !== strat.version) fail(409, 'Someone else changed this strat while you were editing it. Close it and open it again to see their changes.');
+    Object.assign(strat, readStrat(team, body), { version: strat.version + 1 });
+    return { message: 'Strat saved.' };
+});
+
+route('DELETE', '/teams/:id/stratbook/strats/:strat', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const strat = findStrat(team, args[1]);
+    team.stratbook.strats = team.stratbook.strats.filter(s => s !== strat);
+    team.stratbook.notes = team.stratbook.notes.filter(n => n.stratId !== strat.id);
+    return { message: 'Strat deleted.' };
+});
+
+route('GET', '/teams/:id/stratbook/strats/:strat/notes', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    const strat = findStrat(team, args[1]);
+    return team.stratbook.notes
+        .filter(n => n.stratId === strat.id)
+        // The name comes from the roster, so a guest who changes theirs sees it on their notes too.
+        .map(n => ({ ...n, authorName: team.members.find(m => m.id === n.authorId)?.username ?? n.authorName }));
+});
+
+route('POST', '/teams/:id/stratbook/strats/:strat/notes', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    const strat = findStrat(team, args[1]);
+    const noteText = text((body as { text: string }).text);
+    if (!noteText) fail(400, 'Write something first.');
+    const note = { id: nextId(db), stratId: strat.id, authorId: db.userId, authorName: me(db, team).username, text: noteText, createdAt: new Date().toISOString() };
+    team.stratbook.notes.push(note);
+    return note;
+});
+
+route('DELETE', '/teams/:id/stratbook/strats/:strat/notes/:note', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    const note = team.stratbook.notes.find(n => n.id === Number(args[2])) ?? fail(404, 'Note was not found. You can only delete your own notes.');
+    if (note.authorId !== db.userId) requireManager(db, team);
+    team.stratbook.notes = team.stratbook.notes.filter(n => n !== note);
+    return { message: 'Note deleted.' };
+});
+
+route('PUT', '/teams/:id/stratbook/positions', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const names = (body as { names: string[] }).names.map(text);
+    if (names.length !== 5 || names.some(n => !n)) fail(400, 'Every position needs a name.');
+    team.stratbook.positions = names;
+    return { message: 'Positions saved.' };
+});
+
+route('POST', '/teams/:id/stratbook/round-types', ({ db, args, body }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const name = text((body as { name: string }).name);
+    if (!name) fail(400, 'The round type needs a name.');
+    if (roundTypeNamed(team, name)) fail(400, "There's already a round type with this name.");
+    team.stratbook.customRoundTypes.push({ id: nextId(db), name });
+    return { message: 'Round type added.' };
+});
+
+route('DELETE', '/teams/:id/stratbook/round-types/:type', ({ db, args }) => {
+    const team = findTeam(db, args[0]);
+    requireManager(db, team);
+    const type = team.stratbook.customRoundTypes.find(t => t.id === Number(args[1])) ?? fail(404, 'That round type is already gone.');
+    if (team.stratbook.strats.some(s => sameName(s.roundType, type.name))) fail(400, 'Some strats still use this round type. Give them another type first.');
+    team.stratbook.customRoundTypes = team.stratbook.customRoundTypes.filter(t => t !== type);
+    return { message: 'Round type removed.' };
 });
 
 // ---- Account and notifications -----------------------------------------------------------------------
