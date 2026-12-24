@@ -1,15 +1,16 @@
-import { useState } from 'react';
-import { BookOpen, ExternalLink, ListPlus, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { BookOpen, ListPlus, Plus, SearchX, Users } from 'lucide-react';
 import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useStratbook } from '../hooks/use-stratbook';
-import { cx } from '../lib/cx';
-import { SIDE_LABELS, countByMap, emptyStrat, isWebLink, linkHost, stratsFor, toRequest } from '../lib/stratbook';
-import { type MapSide, type Strat, type Stratbook, type Team, canManageTeam } from '../types';
+import { useStratSheet } from '../hooks/use-strat-sheet';
+import { cellValue, isBlank, isUnsaved, needsName, newRow, withEdits, type SheetRow } from '../lib/strat-sheet';
+import { SIDE_LABELS, countByMap } from '../lib/stratbook';
+import { type MapSide, type Strat, type Team, canManageTeam } from '../types';
 import PageHeader, { PageContainer } from '../components/page-header';
 import { PanelSkeleton } from '../components/page-skeletons';
 import TeamGate from '../components/team-gate';
-import { StratStatusBadge } from '../components/stratbook-badges';
+import { StratTable } from '../components/strat-table';
 import StratbookTabs from '../components/stratbook-tabs';
 import { PositionsModal, RoundTypesModal, StratDetailsModal, StratFormModal } from '../components/stratbook-dialogs';
 import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, LoadingRegion, SegmentedControl, Select, useToast } from '../components/ui';
@@ -24,10 +25,10 @@ export default function StratbookPage() {
 
 type Dialog =
     | { kind: 'none' }
-    | { kind: 'add' }
     | { kind: 'view'; id: number }
     | { kind: 'edit'; id: number }
-    | { kind: 'delete'; id: number }
+    /** `from` is where Cancel goes back to. */
+    | { kind: 'delete'; id: number; from: 'table' | 'view' }
     | { kind: 'positions' }
     | { kind: 'roundTypes' };
 
@@ -49,13 +50,17 @@ function StratbookContent({ team }: { team: Team }) {
     const [roundType, setRoundType] = useState(ALL_TYPES);
     const [dialog, setDialog] = useState<Dialog>(NO_DIALOG);
     const closeDialog = () => setDialog(NO_DIALOG);
+    const { sheet, rows, nextKey } = useStratSheet(team.id, book, reload);
+    const tableRef = useRef<HTMLDivElement>(null);
 
-    const stratOf = (id: number) => book?.strats.find(s => s.id === id);
+    const stratOf = (id: number) => rows.find(r => r.id === id)?.saved;
 
     const handleDelete = async (strat: Strat) => {
         const result = await removal.run(() => api.delete(`/teams/${team.id}/stratbook/strats/${strat.id}`), 'Failed to delete the strat.');
         if (!result.ok) return;
         closeDialog();
+        const row = rows.find(r => r.id === strat.id);
+        if (row) sheet.remove(row.key);
         toast.success(`${strat.name} deleted.`);
         reload();
     };
@@ -76,16 +81,48 @@ function StratbookContent({ team }: { team: Team }) {
     // A type that was removed while it was picked: show everything again.
     const typeFilter = roundType && book?.roundTypes.some(t => t.name === roundType) ? roundType : null;
 
+    const map = current?.map;
+    const side = current?.side ?? 'T';
+    const firstType = typeFilter ?? book?.roundTypes[0]?.name ?? 'Setround';
+    const shown = useMemo(() => {
+        if (!map) return [];
+        const here = rows.filter(r => r.saved.mapName === map && r.saved.side === side && (typeFilter === null || r.id === null || r.saved.roundType === typeFilter));
+        if (!canManage) return here;
+        const blank = newRow(nextKey, map, side, firstType);
+        // There's always one new row at the end without a name, to write the next strat in.
+        const open = here.find(r => r.id === null && !cellValue(r, 'name').trim());
+        if (!open) return [...here, blank];
+        // Emptied again, it follows the round type that is filtered on now.
+        return isBlank(open) ? here.map(r => (r === open ? { ...open, saved: blank.saved } : r)) : here;
+    }, [rows, nextKey, map, side, typeFilter, firstType, canManage]);
+    const hasStrats = shown.some(r => r.id !== null || !isBlank(r));
+
+    const openStrat = useCallback((id: number) => setDialog({ kind: 'view', id }), []);
+    const { reset: resetRemoval } = removal;
+    const askDelete = useCallback((id: number) => {
+        resetRemoval();
+        setDialog({ kind: 'delete', id, from: 'table' });
+    }, [resetRemoval]);
+
+    const goToNewRow = () => {
+        // The last one: the new rows before it have a name and are being saved.
+        const cell = Array.from(tableRef.current?.querySelectorAll<HTMLElement>('[data-new] [data-cell="name"]') ?? []).at(-1);
+        cell?.scrollIntoView({ block: 'center' });
+        cell?.focus({ preventScroll: true });
+    };
+
     return (
-        <PageContainer>
+        <PageContainer wide>
             <PageHeader
                 title="Stratbook"
-                description="Your team's strats for every map and side, with what each position does."
+                description={canManage
+                    ? 'Type in the table to add or change a strat. It saves when you leave the cell.'
+                    : "Your team's strats for every map and side, with what each position does."}
                 actions={book && canManage && (
                     <>
                         <Button variant="secondary" onClick={() => setDialog({ kind: 'positions' })} leftIcon={<Users className="size-4" aria-hidden="true" />}>Positions</Button>
                         <Button variant="secondary" onClick={() => setDialog({ kind: 'roundTypes' })} leftIcon={<ListPlus className="size-4" aria-hidden="true" />}>Round types</Button>
-                        <Button onClick={() => setDialog({ kind: 'add' })} leftIcon={<Plus className="size-4" aria-hidden="true" />}>Add strat</Button>
+                        <Button onClick={goToNewRow} leftIcon={<Plus className="size-4" aria-hidden="true" />}>Add strat</Button>
                     </>
                 )}
             />
@@ -104,60 +141,64 @@ function StratbookContent({ team }: { team: Team }) {
                 </Card>
             ) : (
                 <>
-                    <Picker
-                        book={book}
-                        map={current.map}
-                        side={current.side}
-                        roundType={typeFilter ?? ALL_TYPES}
-                        roundTypeOptions={roundTypeOptions}
-                        onMap={map => setPlace({ ...current, map })}
-                        onSide={side => setPlace({ ...current, side })}
-                        onRoundType={setRoundType}
-                    />
-                    <StratTable
-                        book={book}
-                        strats={stratsFor(book, current.map, current.side, typeFilter)}
-                        map={current.map}
-                        side={current.side}
-                        filtered={typeFilter !== null}
-                        canManage={canManage}
-                        onOpen={id => setDialog({ kind: 'view', id })}
-                        onAdd={() => setDialog({ kind: 'add' })}
-                        onClearFilter={() => setRoundType(ALL_TYPES)}
-                    />
+                    <div className="mb-4 flex flex-col gap-4">
+                        <MapPicker maps={book.maps} counts={countByMap(rows.filter(r => r.id !== null).map(r => r.saved), side)} map={current.map} onMap={next => setPlace({ ...current, map: next })} />
+                        <div className="flex flex-wrap items-center gap-4">
+                            <SegmentedControl<MapSide> label="Side" hideLabel value={side} options={SIDE_OPTIONS} onChange={next => setPlace({ ...current, side: next })} />
+                            <div className="w-48">
+                                <Select aria-label="Round type" value={typeFilter ?? ALL_TYPES} options={roundTypeOptions} onChange={setRoundType} />
+                            </div>
+                            {canManage && <SaveState rows={rows} />}
+                        </div>
+                    </div>
+                    {!hasStrats && canManage && (
+                        <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fg-muted">
+                            {typeFilter
+                                ? `No ${typeFilter} strats here yet. Write the first one in the row below.`
+                                : `No ${side} strats on ${current.map} yet. Write the first one in the row below.`}
+                            {typeFilter && <Button size="sm" variant="secondary" onClick={() => setRoundType(ALL_TYPES)}>Show all round types</Button>}
+                        </p>
+                    )}
+                    {hasStrats || canManage ? (
+                        <StratTable
+                            // A new table per map and side, so each one starts scrolled to the top.
+                            key={`${current.map}-${side}`}
+                            sheet={sheet}
+                            rows={shown}
+                            side={book.sides[side]}
+                            roundTypes={book.roundTypes}
+                            canManage={canManage}
+                            label={`${current.map} ${SIDE_LABELS[side]} strats`}
+                            scrollRef={tableRef}
+                            onOpen={openStrat}
+                            onDelete={askDelete}
+                        />
+                    ) : (
+                        <Card>
+                            {typeFilter ? (
+                                <EmptyState icon={<SearchX />} title="No strats of this round type here" action={<Button variant="secondary" onClick={() => setRoundType(ALL_TYPES)}>Show all round types</Button>} />
+                            ) : (
+                                <EmptyState
+                                    icon={<BookOpen />}
+                                    title={`No ${side} strats on ${current.map} yet`}
+                                    description="The Owner, Captain, Officers and Coaches add strats. You can read them and add notes."
+                                />
+                            )}
+                        </Card>
+                    )}
                 </>
             )}
 
-            {book && current && dialog.kind === 'add' && (
-                <StratFormModal
-                    teamId={team.id}
-                    strat={null}
-                    initial={{ ...emptyStrat(current.map, current.side, book.roundTypes), roundType: typeFilter ?? book.roundTypes[0]?.name ?? 'Setround' }}
-                    maps={book.maps}
-                    positions={book.positions}
-                    roundTypes={book.roundTypes}
-                    onClose={closeDialog}
-                    onSaved={saved => {
-                        closeDialog();
-                        // Show the map and side it was added to, which may not be the ones on screen.
-                        setPlace({ map: saved.mapName, side: saved.side });
-                        if (typeFilter !== saved.roundType) setRoundType(ALL_TYPES);
-                        toast.success(`${saved.name} added.`);
-                        reload();
-                    }}
-                    onStale={onStale}
-                />
-            )}
             {book && dialog.kind === 'edit' && stratOf(dialog.id) && (
                 <StratFormModal
                     teamId={team.id}
-                    strat={stratOf(dialog.id)!}
-                    initial={toRequest(stratOf(dialog.id)!)}
+                    strat={withEdits(rows.find(r => r.id === dialog.id)!)}
                     maps={book.maps}
-                    positions={book.positions}
+                    sides={book.sides}
                     roundTypes={book.roundTypes}
                     onClose={() => setDialog({ kind: 'view', id: dialog.id })}
                     onSaved={saved => {
+                        sheet.savedInForm(dialog.id, saved);
                         setDialog({ kind: 'view', id: dialog.id });
                         toast.success(`${saved.name} saved.`);
                         reload();
@@ -165,26 +206,29 @@ function StratbookContent({ team }: { team: Team }) {
                     onStale={onStale}
                 />
             )}
-            {book && (dialog.kind === 'view' || dialog.kind === 'delete') && stratOf(dialog.id) && (
+            {book && (dialog.kind === 'view' || (dialog.kind === 'delete' && dialog.from === 'view')) && stratOf(dialog.id) && (
                 <StratDetailsModal
                     teamId={team.id}
                     strat={stratOf(dialog.id)!}
-                    positions={book.positions}
-                    players={book.players}
+                    positions={book.sides[stratOf(dialog.id)!.side].positions}
+                    players={book.sides[stratOf(dialog.id)!.side].players}
                     currentUserId={book.currentUserId}
                     canManage={canManage}
                     onClose={closeDialog}
-                    onEdit={() => setDialog({ kind: 'edit', id: dialog.id })}
+                    onEdit={() => {
+                        // A cell that is still saving would make the form's save look like someone else was first.
+                        void sheet.settled().then(() => setDialog(now => (now === dialog ? { kind: 'edit', id: dialog.id } : now)));
+                    }}
                     onDelete={() => {
                         removal.reset();
-                        setDialog({ kind: 'delete', id: dialog.id });
+                        setDialog({ kind: 'delete', id: dialog.id, from: 'view' });
                     }}
                     onNotesChanged={reload}
                 />
             )}
             <ConfirmDialog
                 open={dialog.kind === 'delete'}
-                onClose={() => dialog.kind === 'delete' && setDialog({ kind: 'view', id: dialog.id })}
+                onClose={() => dialog.kind === 'delete' && setDialog(dialog.from === 'view' ? { kind: 'view', id: dialog.id } : NO_DIALOG)}
                 onConfirm={() => {
                     const strat = dialog.kind === 'delete' ? stratOf(dialog.id) : undefined;
                     if (strat) void handleDelete(strat);
@@ -201,8 +245,8 @@ function StratbookContent({ team }: { team: Team }) {
             {book && dialog.kind === 'positions' && (
                 <PositionsModal
                     teamId={team.id}
-                    positions={book.positions}
-                    players={book.players}
+                    sides={book.sides}
+                    initialSide={side}
                     onClose={closeDialog}
                     onSaved={() => {
                         closeDialog();
@@ -218,141 +262,40 @@ function StratbookContent({ team }: { team: Team }) {
     );
 }
 
-interface PickerProps {
-    book: Stratbook;
+interface MapPickerProps {
+    maps: string[];
+    counts: Map<string, number>;
     map: string;
-    side: MapSide;
-    roundType: string;
-    roundTypeOptions: { value: string; label: string }[];
     onMap: (map: string) => void;
-    onSide: (side: MapSide) => void;
-    onRoundType: (roundType: string) => void;
 }
 
-function Picker({ book, map, side, roundType, roundTypeOptions, onMap, onSide, onRoundType }: PickerProps) {
-    const counts = countByMap(book, side);
+function MapPicker({ maps, counts, map, onMap }: MapPickerProps) {
     return (
-        <div className="mb-4 flex flex-col gap-4">
-            <SegmentedControl
-                label="Map"
-                hideLabel
-                value={map}
-                options={book.maps.map(m => ({
-                    value: m,
-                    label: (
-                        <>
-                            {m}
-                            {counts.get(m) ? <span className="ml-1.5 text-xs opacity-75 tabular-nums">{counts.get(m)}</span> : null}
-                        </>
-                    ),
-                }))}
-                onChange={onMap}
-            />
-            <div className="flex flex-wrap items-center gap-4">
-                <SegmentedControl<MapSide> label="Side" hideLabel value={side} options={SIDE_OPTIONS} onChange={onSide} />
-                <div className="w-48">
-                    <Select aria-label="Round type" value={roundType} options={roundTypeOptions} onChange={onRoundType} />
-                </div>
-            </div>
-        </div>
+        <SegmentedControl
+            label="Map"
+            hideLabel
+            value={map}
+            options={maps.map(m => ({
+                value: m,
+                label: (
+                    <>
+                        {m}
+                        {counts.get(m) ? <span className="ml-1.5 text-xs opacity-75 tabular-nums">{counts.get(m)}</span> : null}
+                    </>
+                ),
+            }))}
+            onChange={onMap}
+        />
     );
 }
 
-interface StratTableProps {
-    book: Stratbook;
-    strats: Strat[];
-    map: string;
-    side: MapSide;
-    filtered: boolean;
-    canManage: boolean;
-    onOpen: (id: number) => void;
-    onAdd: () => void;
-    onClearFilter: () => void;
-}
-
-const cell = 'px-3 py-2.5 align-top first:pl-5 last:pr-5';
-const headCell = cx(cell, 'text-left font-medium whitespace-nowrap');
-
-function StratTable({ book, strats, map, side, filtered, canManage, onOpen, onAdd, onClearFilter }: StratTableProps) {
-    if (strats.length === 0) {
-        return (
-            <Card>
-                {filtered ? (
-                    <EmptyState icon={<SearchX />} title="No strats of this round type here" action={<Button variant="secondary" onClick={onClearFilter}>Show all round types</Button>} />
-                ) : (
-                    <EmptyState
-                        icon={<BookOpen />}
-                        title={`No ${side} strats on ${map} yet`}
-                        description={canManage ? 'Write down the plays your team runs, with what each position does.' : 'The Owner, Captain, Officers and Coaches add strats. You can read them and add notes.'}
-                        action={canManage && <Button onClick={onAdd} leftIcon={<Plus className="size-4" aria-hidden="true" />}>Add strat</Button>}
-                    />
-                )}
-            </Card>
-        );
-    }
-
+/** Says when the table is saved, for every map: a row with a problem may be on another one. */
+function SaveState({ rows }: { rows: SheetRow[] }) {
+    const stuck = rows.filter(r => r.problem || needsName(r) || Object.keys(r.invalid).length > 0);
+    const places = [...new Set(stuck.map(r => `${r.saved.mapName} ${r.saved.side}`))].join(', ');
     return (
-        <Card className="overflow-hidden">
-            {/* `relative` keeps the sr-only caption inside the scrolling area, so it can't widen the page. */}
-            <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={`${map} ${SIDE_LABELS[side]} strats`}>
-                <table className="w-full min-w-[64rem] text-sm">
-                    <caption className="sr-only">{`${map} ${SIDE_LABELS[side]} strats. Open a strat by its name to see everything and the notes.`}</caption>
-                    <thead className="text-fg-muted">
-                        <tr className="border-b border-line">
-                            <th scope="col" className={headCell}>Type</th>
-                            <th scope="col" className={headCell}>Name</th>
-                            {book.positions.map((position, i) => (
-                                <th key={i} scope="col" className={headCell}>
-                                    {position}
-                                    {book.players[i] && <span className="block text-xs font-normal">{book.players[i].username}</span>}
-                                </th>
-                            ))}
-                            <th scope="col" className={headCell}>Description</th>
-                            <th scope="col" className={headCell}>Link</th>
-                            <th scope="col" className={headCell}>Status</th>
-                            <th scope="col" className={headCell}><span className="sr-only">Notes</span><MessageSquare className="size-4" aria-hidden="true" /></th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line text-fg">
-                        {strats.map(strat => (
-                            <tr key={strat.id} className="transition-colors duration-150 hover:bg-hover">
-                                <td className={cx(cell, 'whitespace-nowrap text-fg-muted')}>{strat.roundType}</td>
-                                <th scope="row" className={cx(cell, 'text-left font-semibold')}>
-                                    <button type="button" onClick={() => onOpen(strat.id)} className="max-w-48 text-left break-words underline-offset-2 hover:underline">
-                                        {strat.name}
-                                    </button>
-                                </th>
-                                {strat.positions.map((text, i) => (
-                                    <td key={i} className={cx(cell, 'max-w-40')}>
-                                        <span className="line-clamp-3 break-words text-fg-muted">{text}</span>
-                                    </td>
-                                ))}
-                                <td className={cx(cell, 'max-w-64')}>
-                                    <span className="line-clamp-3 break-words text-fg-muted">{strat.description}</span>
-                                </td>
-                                <td className={cx(cell, 'whitespace-nowrap')}>
-                                    {strat.link && isWebLink(strat.link) && (
-                                        <a href={strat.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-text underline-offset-2 hover:underline">
-                                            <ExternalLink className="size-4" aria-hidden="true" />
-                                            {linkHost(strat.link)}
-                                            <span className="sr-only">(opens in a new tab)</span>
-                                        </a>
-                                    )}
-                                </td>
-                                <td className={cx(cell, 'whitespace-nowrap')}><StratStatusBadge status={strat.status} /></td>
-                                <td className={cx(cell, 'text-fg-muted tabular-nums')}>
-                                    {strat.noteCount > 0 && (
-                                        <>
-                                            {strat.noteCount}
-                                            <span className="sr-only">{strat.noteCount === 1 ? ' note' : ' notes'}</span>
-                                        </>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </Card>
+        <p role="status" className={stuck.length > 0 ? 'text-sm font-medium text-danger' : 'text-sm text-fg-muted'}>
+            {stuck.length > 0 ? `Not everything is saved: ${places}` : rows.some(r => r.saving) ? 'Saving...' : rows.some(isUnsaved) ? 'Editing' : 'All changes saved'}
+        </p>
     );
 }

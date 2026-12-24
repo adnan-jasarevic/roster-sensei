@@ -1,4 +1,5 @@
 using RosterSensei.Domain.Entities;
+using RosterSensei.Domain.Enums;
 
 namespace RosterSensei.Application.Interfaces;
 
@@ -28,7 +29,10 @@ public record StratbookData(
     List<StratPosition> Positions,
     List<StratPlayer> Players);
 
-public record StratPlayer(int Slot, string UserId, string Username);
+public record StratPlayer(MapSide Side, int Slot, string UserId, string Username);
+
+// One side's five position names and who plays them. Null player IDs leave who plays what as it is.
+public record StratSidePositions(MapSide Side, IReadOnlyList<string> Names, IReadOnlyList<string?>? PlayerIds);
 
 public record StratNoteWithAuthor(StratNote Note, string AuthorName);
 
@@ -44,8 +48,8 @@ public interface IStratRepository
     Task<(StratWriteOutcome Outcome, int Id)> AddAsync(int teamId, Strat strat);
     Task<StratWriteOutcome> UpdateAsync(int teamId, int stratId, Strat values, int expectedVersion);
     Task<StratWriteOutcome> DeleteAsync(int teamId, int stratId);
-    // Null player IDs leave who plays what as it is.
-    Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names, IReadOnlyList<string?>? playerIds);
+    // Saves the given sides together or not at all.
+    Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<StratSidePositions> sides);
     Task<StratWriteOutcome> AddRoundTypeAsync(int teamId, string name);
     Task<StratWriteOutcome> DeleteRoundTypeAsync(int teamId, int roundTypeId);
     // Any note of the strat. For managers.

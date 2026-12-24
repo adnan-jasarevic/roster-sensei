@@ -58,7 +58,8 @@ public class StratbookTests : IDisposable
         Assert.Equal(MapPool.Maps, book.Maps);
         Assert.Equal(["Setround", "Forcebuy", "Pistol", "Antieco", "Setup"], book.RoundTypes.Select(t => t.Name));
         Assert.All(book.RoundTypes, t => Assert.False(t.Custom));
-        Assert.Equal(StratRoundTypes.DefaultPositionNames, book.Positions);
+        Assert.Equal(["Entry", "Second", "Support", "Lurker", "AWP"], book.Sides["T"].Positions);
+        Assert.Equal(["A anchor", "B anchor", "Rotator", "Support", "AWP"], book.Sides["CT"].Positions);
         Assert.Empty(book.Strats);
         Assert.Equal(_player, book.CurrentUserId);
     }
@@ -88,7 +89,7 @@ public class StratbookTests : IDisposable
         Assert.Equal(ErrorType.Forbidden, (await service.AddStratAsync(_player, _teamId, Strat())).ErrorType);
         Assert.Equal(ErrorType.Forbidden, (await service.UpdateStratAsync(_player, _teamId, id, Strat("Mine"))).ErrorType);
         Assert.Equal(ErrorType.Forbidden, (await service.DeleteStratAsync(_player, _teamId, id)).ErrorType);
-        Assert.Equal(ErrorType.Forbidden, (await service.SavePositionsAsync(_player, _teamId, new() { Names = ["a", "b", "c", "d", "e"] })).ErrorType);
+        Assert.Equal(ErrorType.Forbidden, (await service.SavePositionsAsync(_player, _teamId, Names("T", "a", "b", "c", "d", "e"))).ErrorType);
         Assert.Equal(ErrorType.Forbidden, (await service.AddRoundTypeAsync(_player, _teamId, new() { Name = "Eco" })).ErrorType);
         Assert.Equal(ErrorType.Forbidden, (await service.GetAsync(_outsider, _teamId)).ErrorType);
         Assert.Equal(ErrorType.Forbidden, (await service.GetNotesAsync(_outsider, _teamId, id)).ErrorType);
@@ -164,38 +165,79 @@ public class StratbookTests : IDisposable
         Assert.DoesNotContain((await GetAsync()).RoundTypes, t => t.Custom);
     }
 
+    private static SaveStratPositionsDto Names(string side, params string[] names) => new()
+    {
+        Sides = new() { [side] = new() { Names = [.. names] } }
+    };
+
+    private static SaveStratSideDto Side(MapSide side, params string?[] playerIds) => new()
+    {
+        Names = [.. StratPositions.DefaultNames(side)],
+        PlayerIds = [.. playerIds]
+    };
+
+    private static SaveStratPositionsDto Players(params string?[] ids) => new() { Sides = new() { ["T"] = Side(MapSide.T, ids) } };
+
+    private async Task<IEnumerable<string?>> PlayerIdsAsync(string side, string? userId = null) =>
+        (await GetAsync(userId)).Sides[side].Players.Select(p => p?.UserId);
+
     [Fact]
-    public async Task Positions_can_be_renamed_and_go_back_to_their_defaults()
+    public async Task Each_side_has_its_own_position_names_that_go_back_to_their_defaults()
     {
         var service = _db.StratbookService();
-        Assert.True((await service.SavePositionsAsync(_coach, _teamId, new() { Names = ["Entry", " Rifler ", "Support", "Lurker", "Sniper"] })).Success);
-        Assert.Equal(["Entry", "Rifler", "Support", "Lurker", "Sniper"], (await GetAsync()).Positions);
+        Assert.True((await service.SavePositionsAsync(_coach, _teamId, Names("T", "Entry", " Rifler ", "Support", "Lurker", "Sniper"))).Success);
+        Assert.True((await service.SavePositionsAsync(_coach, _teamId, Names("CT", "Connector", "B anchor", "Rotator", "Support", "AWP"))).Success);
+        var sides = (await GetAsync()).Sides;
+        Assert.Equal(["Entry", "Rifler", "Support", "Lurker", "Sniper"], sides["T"].Positions);
+        Assert.Equal(["Connector", "B anchor", "Rotator", "Support", "AWP"], sides["CT"].Positions);
 
-        Assert.True((await service.SavePositionsAsync(_coach, _teamId, new() { Names = [.. StratRoundTypes.DefaultPositionNames] })).Success);
-        Assert.Equal(StratRoundTypes.DefaultPositionNames, (await GetAsync()).Positions);
+        var defaults = new SaveStratPositionsDto
+        {
+            Sides = new()
+            {
+                ["T"] = new() { Names = [.. StratPositions.DefaultNames(MapSide.T)] },
+                ["CT"] = new() { Names = [.. StratPositions.DefaultNames(MapSide.CT)] }
+            }
+        };
+        Assert.True((await service.SavePositionsAsync(_coach, _teamId, defaults)).Success);
+        Assert.Equal(StratPositions.DefaultNames(MapSide.T), (await GetAsync()).Sides["T"].Positions);
         await using var context = _db.CreateContext();
         Assert.Empty(context.StratPositions);
     }
 
-    private static SaveStratPositionsDto Players(params string?[] ids) => new()
-    {
-        Names = [.. StratRoundTypes.DefaultPositionNames],
-        PlayerIds = [.. ids]
-    };
-
     [Fact]
     public async Task Managers_assign_players_to_positions_that_every_member_sees()
     {
-        Assert.Equal(new StratPlayerDto?[5], (await GetAsync()).Players);
+        Assert.Equal(new string?[5], await PlayerIdsAsync("T"));
 
         var saved = await _db.StratbookService().SavePositionsAsync(_coach, _teamId, Players(_owner, null, _player, " ", null));
         Assert.True(saved.Success, saved.ErrorMessage);
-        Assert.Equal(["owner", null, "player", null, null], (await GetAsync()).Players.Select(p => p?.Username));
+        Assert.Equal(["owner", null, "player", null, null], (await GetAsync()).Sides["T"].Players.Select(p => p?.Username));
+        Assert.Equal(new string?[5], await PlayerIdsAsync("CT"));
 
         // Players can swap positions in one save, and saving only names keeps them where they are.
         Assert.True((await _db.StratbookService().SavePositionsAsync(_owner, _teamId, Players(_player, null, _owner, null, null))).Success);
-        Assert.True((await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Names = ["a", "b", "c", "d", "e"] })).Success);
-        Assert.Equal([_player, null, _owner, null, null], (await GetAsync()).Players.Select(p => p?.UserId));
+        Assert.True((await _db.StratbookService().SavePositionsAsync(_owner, _teamId, Names("T", "a", "b", "c", "d", "e"))).Success);
+        Assert.Equal([_player, null, _owner, null, null], await PlayerIdsAsync("T"));
+    }
+
+    [Fact]
+    public async Task A_player_can_have_a_different_position_on_each_side()
+    {
+        var saved = await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new()
+        {
+            Sides = new()
+            {
+                ["T"] = Side(MapSide.T, _player, _coach, null, null, null),
+                ["CT"] = Side(MapSide.CT, null, _player, null, null, _coach)
+            }
+        });
+
+        Assert.True(saved.Success, saved.ErrorMessage);
+        Assert.Equal([_player, _coach, null, null, null], await PlayerIdsAsync("T"));
+        Assert.Equal([null, _player, null, null, _coach], await PlayerIdsAsync("CT"));
+        var export = (await _db.AccountDataService().ExportAsync(_player)).Data!.Teams.Single();
+        Assert.Equal(("Entry", "B anchor"), (export.StratbookPositionT, export.StratbookPositionCT));
     }
 
     [Fact]
@@ -205,9 +247,18 @@ public class StratbookTests : IDisposable
         await service.SavePositionsAsync(_owner, _teamId, Players(_owner, null, null, null, null));
 
         Assert.Equal(ErrorType.Forbidden, (await service.SavePositionsAsync(_player, _teamId, Players(_player, null, null, null, null))).ErrorType);
-        Assert.False((await service.SavePositionsAsync(_owner, _teamId, Players(_outsider, null, null, null, null))).Success);
+        // One wrong player on one side saves neither side.
+        Assert.False((await service.SavePositionsAsync(_owner, _teamId, new()
+        {
+            Sides = new()
+            {
+                ["T"] = Side(MapSide.T, _coach, null, null, null, null),
+                ["CT"] = Side(MapSide.CT, _outsider, null, null, null, null)
+            }
+        })).Success);
 
-        Assert.Equal([_owner, null, null, null, null], (await GetAsync()).Players.Select(p => p?.UserId));
+        Assert.Equal([_owner, null, null, null, null], await PlayerIdsAsync("T"));
+        Assert.Equal(new string?[5], await PlayerIdsAsync("CT"));
     }
 
     [Fact]
@@ -215,26 +266,34 @@ public class StratbookTests : IDisposable
     {
         await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new()
         {
-            Names = ["Entry", "Rifler", "Support", "Lurker", "AWP"],
-            PlayerIds = [_owner, _coach, _player, null, null]
+            Sides = new()
+            {
+                ["T"] = new() { Names = ["Entry", "Rifler", "Support", "Lurker", "AWP"], PlayerIds = [_owner, _coach, _player, null, null] },
+                ["CT"] = Side(MapSide.CT, _player, _coach, _owner, null, null)
+            }
         });
-        Assert.Equal("Rifler", (await _db.AccountDataService().ExportAsync(_coach)).Data!.Teams.Single().StratbookPosition);
-        Assert.Equal("Support", (await _db.AccountDataService().ExportAsync(_player)).Data!.Teams.Single().StratbookPosition);
+        Assert.Equal("Rifler", (await _db.AccountDataService().ExportAsync(_coach)).Data!.Teams.Single().StratbookPositionT);
 
         _db.RemoveMember(_teamId, _player);
         Assert.True((await _db.AccountDataService().DeleteAccountAsync(_coach)).Success);
 
-        Assert.Equal([_owner, null, null, null, null], (await GetAsync(_owner)).Players.Select(p => p?.UserId));
+        Assert.Equal([_owner, null, null, null, null], await PlayerIdsAsync("T", _owner));
+        Assert.Equal([null, null, _owner, null, null], await PlayerIdsAsync("CT", _owner));
     }
 
     [Fact]
-    public void A_player_has_one_position_and_every_position_is_accounted_for()
+    public void A_player_has_one_position_per_side_and_every_position_is_accounted_for()
     {
         var validator = new SaveStratPositionsDtoValidator();
         Assert.True(validator.Validate(Players("a", null, null, "b", null)).IsValid);
-        Assert.True(validator.Validate(new SaveStratPositionsDto { Names = [.. StratRoundTypes.DefaultPositionNames] }).IsValid);
+        Assert.True(validator.Validate(Names("CT", "a", "b", "c", "d", "e")).IsValid);
         Assert.False(validator.Validate(Players("a", null, "a", null, null)).IsValid);
         Assert.False(validator.Validate(Players("a")).IsValid);
+        Assert.False(validator.Validate(Names("Both", "a", "b", "c", "d", "e")).IsValid);
+        Assert.False(validator.Validate(Names("T", "a", "b", "c", "d", " ")).IsValid);
+        Assert.False(validator.Validate(new SaveStratPositionsDto()).IsValid);
+        Assert.False(validator.Validate(new SaveStratPositionsDto { Sides = null! }).IsValid);
+        Assert.False(validator.Validate(new SaveStratPositionsDto { Sides = new() { ["T"] = null! } }).IsValid);
     }
 
     [Fact]
@@ -283,7 +342,7 @@ public class StratbookTests : IDisposable
         var id = await AddAsync(Strat());
         await _db.StratbookService().AddNoteAsync(_player, _teamId, id, new() { Text = "Note" });
         await _db.StratbookService().AddRoundTypeAsync(_owner, _teamId, new() { Name = "Eco" });
-        await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Names = ["a", "b", "c", "d", "e"], PlayerIds = [_owner, _player, null, null, null] });
+        await _db.StratbookService().SavePositionsAsync(_owner, _teamId, new() { Sides = new() { ["CT"] = new() { Names = ["a", "b", "c", "d", "e"], PlayerIds = [_owner, _player, null, null, null] } } });
 
         Assert.True((await _db.StratbookService().DeleteStratAsync(_owner, _teamId, id)).Success);
         await using (var context = _db.CreateContext())

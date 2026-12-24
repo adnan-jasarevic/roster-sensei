@@ -541,7 +541,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
         builder.Entity<StratPosition>(position =>
         {
-            position.HasKey(p => new { p.TeamId, p.Slot });
+            position.HasKey(p => new { p.TeamId, p.Side, p.Slot });
 
             position.HasOne(p => p.Team)
                 .WithMany()
@@ -553,7 +553,7 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
         builder.Entity<StratAssignment>(assignment =>
         {
-            assignment.HasKey(a => new { a.TeamId, a.Slot });
+            assignment.HasKey(a => new { a.TeamId, a.Side, a.Slot });
 
             // Belongs to the membership, like a map rating.
             assignment.HasOne(a => a.Member)
@@ -563,8 +563,8 @@ public class AppDbContext : IdentityDbContext<AppUser>, IDataProtectionKeyContex
 
             assignment.Property(a => a.UserId).HasMaxLength(450);
 
-            // One position per player.
-            assignment.HasIndex(a => new { a.UserId, a.TeamId })
+            // One position per player on each side.
+            assignment.HasIndex(a => new { a.UserId, a.TeamId, a.Side })
                 .IsUnique();
         });
 

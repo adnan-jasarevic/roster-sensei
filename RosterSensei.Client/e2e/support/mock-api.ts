@@ -5,9 +5,8 @@ import { APP_VERSION } from '../../src/lib/changelog';
 type Role = 'Captain' | 'Officer' | 'Player' | 'Coach';
 
 export interface MockStratbook {
-    positions: string[];
-    /** Who plays each position, by member id. Left out: nobody. */
-    playerIds?: (string | null)[];
+    /** Position names, and who plays each one by member id, per side. No playerIds: nobody. */
+    sides: Record<MapSide, { names: string[]; playerIds?: (string | null)[] }>;
     customRoundTypes: { id: number; name: string }[];
     strats: Strat[];
     /** Notes by strat id. */
@@ -126,11 +125,16 @@ export function team(id: number, name: string, role: Role = 'Captain', isOwner =
         eventTypes: defaultEventTypes(),
         offDays: [],
         mapRatings: [],
-        stratbook: { positions: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'], customRoundTypes: [], strats: [], notes: {} },
+        stratbook: { sides: defaultSides(), customRoundTypes: [], strats: [], notes: {} },
         availability: [],
         ...extra,
     };
 }
+
+export const defaultSides = (): MockStratbook['sides'] => ({
+    T: { names: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'] },
+    CT: { names: ['A anchor', 'B anchor', 'Rotator', 'Support', 'AWP'] },
+});
 
 export function strat(id: number, name: string, extra: Partial<Strat> = {}): Strat {
     return {
@@ -384,13 +388,16 @@ export class MockApi {
         let m: RegExpMatchArray | null;
 
         if (method === 'GET' && rest === '') {
-            const response: Stratbook = {
-                maps: MAP_POOL_MAPS,
-                positions: book.positions,
-                players: book.positions.map((_, i) => {
-                    const player = t.members.find(x => x.id === book.playerIds?.[i]);
+            const side = ({ names, playerIds }: MockStratbook['sides']['T']) => ({
+                positions: names,
+                players: names.map((_, i) => {
+                    const player = t.members.find(x => x.id === playerIds?.[i]);
                     return player ? { userId: player.id, username: player.username } : null;
                 }),
+            });
+            const response: Stratbook = {
+                maps: MAP_POOL_MAPS,
+                sides: { T: side(book.sides.T), CT: side(book.sides.CT) },
                 roundTypes: [
                     ...presets.map(name => ({ id: null, name, custom: false, stratCount: stratCount(name) })),
                     ...book.customRoundTypes.map(type => ({ ...type, custom: true, stratCount: stratCount(type.name) })),
@@ -432,8 +439,7 @@ export class MockApi {
             return { json: { message: 'Strat saved.' } };
         }
         if (method === 'PUT' && rest === '/positions') {
-            book.positions = body?.names as string[];
-            book.playerIds = body?.playerIds as (string | null)[];
+            Object.assign(book.sides, body?.sides);
             return { json: { message: 'Positions saved.' } };
         }
         if (method === 'POST' && rest === '/round-types') {

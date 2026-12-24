@@ -35,7 +35,7 @@ public class StratRepository : IStratRepository
             from assignment in _context.StratAssignments.AsNoTracking()
             join user in _context.Users on assignment.UserId equals user.Id
             where assignment.TeamId == teamId
-            select new StratPlayer(assignment.Slot, assignment.UserId, user.UserName ?? DisplayName.Deleted))
+            select new StratPlayer(assignment.Side, assignment.Slot, assignment.UserId, user.UserName ?? DisplayName.Deleted))
             .ToListAsync(cancellationToken);
         return new StratbookData(strats.Select(s => (s.Strat, s.NoteCount)).ToList(), roundTypes, positions, players);
     }
@@ -104,28 +104,33 @@ public class StratRepository : IStratRepository
         return deleted == 1 ? StratWriteOutcome.Done : StratWriteOutcome.NotFound;
     }
 
-    public async Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<string> names, IReadOnlyList<string?>? playerIds)
+    public async Task<StratWriteOutcome> SavePositionsAsync(int teamId, IReadOnlyList<StratSidePositions> sides)
     {
         await LockTeamAsync(teamId);
-        if (playerIds != null)
-        {
-            var ids = playerIds.OfType<string>().ToList();
-            if (await _context.TeamMembers.CountAsync(m => m.TeamId == teamId && ids.Contains(m.UserId)) != ids.Count)
-                return StratWriteOutcome.UnknownPlayer;
-            await _context.StratAssignments.Where(a => a.TeamId == teamId).ExecuteDeleteAsync();
-            for (var i = 0; i < playerIds.Count; i++)
-            {
-                if (playerIds[i] is { } playerId)
-                    _context.StratAssignments.Add(new StratAssignment { TeamId = teamId, Slot = i + 1, UserId = playerId });
-            }
-        }
+        var ids = sides.SelectMany(s => s.PlayerIds ?? []).OfType<string>().Distinct().ToList();
+        if (await _context.TeamMembers.CountAsync(m => m.TeamId == teamId && ids.Contains(m.UserId)) != ids.Count)
+            return StratWriteOutcome.UnknownPlayer;
 
-        await _context.StratPositions.Where(p => p.TeamId == teamId).ExecuteDeleteAsync();
-        for (var i = 0; i < names.Count; i++)
+        foreach (var (side, names, playerIds) in sides)
         {
-            // The default name needs no row, so a team that never renamed anything gets later default changes.
-            if (names[i] != StratRoundTypes.DefaultPositionNames[i])
-                _context.StratPositions.Add(new StratPosition { TeamId = teamId, Slot = i + 1, Name = names[i] });
+            if (playerIds != null)
+            {
+                await _context.StratAssignments.Where(a => a.TeamId == teamId && a.Side == side).ExecuteDeleteAsync();
+                for (var i = 0; i < playerIds.Count; i++)
+                {
+                    if (playerIds[i] is { } playerId)
+                        _context.StratAssignments.Add(new StratAssignment { TeamId = teamId, Side = side, Slot = i + 1, UserId = playerId });
+                }
+            }
+
+            await _context.StratPositions.Where(p => p.TeamId == teamId && p.Side == side).ExecuteDeleteAsync();
+            var defaults = StratPositions.DefaultNames(side);
+            for (var i = 0; i < names.Count; i++)
+            {
+                // The default name needs no row, so a team that never renamed anything gets later default changes.
+                if (names[i] != defaults[i])
+                    _context.StratPositions.Add(new StratPosition { TeamId = teamId, Side = side, Slot = i + 1, Name = names[i] });
+            }
         }
         try
         {

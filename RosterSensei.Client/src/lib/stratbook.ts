@@ -1,10 +1,10 @@
-import type { MapSide, SaveStratRequest, Strat, StratRoundType, Stratbook, StratStatus } from '../types';
+import type { MapSide, SaveStratRequest, Strat, Stratbook, StratStatus } from '../types';
 
 export const STRAT_LIMITS = {
     name: 100,
     roundType: 30,
     positionName: 30,
-    positionText: 500,
+    positionText: 1000,
     description: 4000,
     link: 500,
     note: 1000,
@@ -24,9 +24,9 @@ export function stratsFor(book: Stratbook, map: string, side: MapSide, roundType
 }
 
 /** How many strats each map has on the given side, for the map picker. */
-export function countByMap(book: Stratbook, side: MapSide) {
+export function countByMap(strats: Strat[], side: MapSide) {
     const counts = new Map<string, number>();
-    for (const strat of book.strats) {
+    for (const strat of strats) {
         if (strat.side === side) counts.set(strat.mapName, (counts.get(strat.mapName) ?? 0) + 1);
     }
     return counts;
@@ -49,20 +49,6 @@ export function linkHost(value: string) {
     } catch {
         return value;
     }
-}
-
-export function emptyStrat(map: string, side: MapSide, roundTypes: StratRoundType[]): SaveStratRequest {
-    return {
-        mapName: map,
-        side,
-        roundType: roundTypes[0]?.name ?? 'Setround',
-        name: '',
-        positions: ['', '', '', '', ''],
-        description: '',
-        link: '',
-        status: 'NotReady',
-        version: 0,
-    };
 }
 
 export function toRequest(strat: Strat): SaveStratRequest {
@@ -118,28 +104,28 @@ export function savePlace(place: StratPlace) {
     }
 }
 
-/** The slot the signed-in user is assigned to, or null. */
-export function assignedSlot(book: Stratbook): number | null {
-    const slot = book.players.findIndex(p => p?.userId === book.currentUserId);
+/** The slot the signed-in user is assigned to on a side, or null. */
+export function assignedSlot(book: Stratbook, side: MapSide): number | null {
+    const slot = book.sides[side].players.findIndex(p => p?.userId === book.currentUserId);
     return slot === -1 ? null : slot;
 }
 
-/** The position someone without an assignment picked for the cheat sheet, per team. */
-const positionKey = (teamId: number) => `rs-cheat-sheet-position-${teamId}`;
+/** The position someone without an assignment picked for the cheat sheet, per team and side. */
+const positionKey = (teamId: number, side: MapSide) => `rs-cheat-sheet-position-${teamId}-${side}`;
 
 /** The slot of the picked position, or null when none was picked on this device yet. */
-export function loadPosition(teamId: number): number | null {
+export function loadPosition(teamId: number, side: MapSide): number | null {
     try {
-        const stored = localStorage.getItem(positionKey(teamId));
+        const stored = localStorage.getItem(positionKey(teamId, side));
         return stored !== null && /^[0-4]$/.test(stored) ? Number(stored) : null;
     } catch {
         return null;
     }
 }
 
-export function savePosition(teamId: number, slot: number) {
+export function savePosition(teamId: number, side: MapSide, slot: number) {
     try {
-        localStorage.setItem(positionKey(teamId), String(slot));
+        localStorage.setItem(positionKey(teamId, side), String(slot));
     } catch {
         // Private mode or full storage: the cheat sheet just asks again next time.
     }

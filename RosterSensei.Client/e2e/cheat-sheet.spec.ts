@@ -4,7 +4,7 @@ import { strat, team, type MockApi } from './support/mock-api';
 
 function withStrats(api: MockApi, playerIds?: (string | null)[]) {
     const tokyo = team(1, 'Tokyo Ronin', 'Captain', true);
-    tokyo.stratbook.playerIds = playerIds;
+    tokyo.stratbook.sides.T.playerIds = playerIds;
     tokyo.stratbook.strats = [
         strat(1, 'Late A split', { mapName: 'Mirage', positions: ['Palace', 'Ramp', 'Smoke CT', null, 'Hold mid'], description: 'Default, then split A.', link: 'https://youtu.be/abc', status: 'Ready' }),
         strat(2, 'Fast B', { mapName: 'Mirage', roundType: 'Pistol', positions: ['First in', 'Trade', 'Flash', 'Lurk ramp', 'Watch short'] }),
@@ -39,10 +39,21 @@ test.describe('cheat sheet', () => {
         await expect(mine).toContainText('Lurk ramp');
     });
 
+    test('follows the user to their other position when the side changes', async ({ page, api }) => {
+        withStrats(api, ['me', null, null, null, null]);
+        api.teams[0].stratbook.sides.CT.playerIds = [null, 'me', null, null, null];
+        await page.addInitScript(() => localStorage.setItem('rs-stratbook-place', JSON.stringify({ map: 'Mirage', side: 'T' })));
+        await api.install(page);
+        await page.goto('/stratbook/cheat-sheet');
+        await expect(page.getByRole('region', { name: 'Entry on Mirage, T side' })).toContainText('Palace');
+        await page.locator('label').filter({ hasText: /^CT$/ }).click();
+        await expect(page.getByRole('region', { name: 'B anchor on Mirage, CT side' })).toContainText('Short');
+    });
+
     test('a new assignment replaces the position picked before', async ({ page, api }) => {
         await openSheet(page, api, { position: 'AWP' });
         await expect(page.getByRole('region', { name: 'AWP on Mirage, T side' })).toBeVisible();
-        api.teams[0].stratbook.playerIds = [null, null, 'me', null, null];
+        api.teams[0].stratbook.sides.T.playerIds = [null, null, 'me', null, null];
         await page.reload();
         await expect(page.getByRole('region', { name: 'Support on Mirage, T side' })).toContainText('Smoke CT');
     });
@@ -55,11 +66,17 @@ test.describe('cheat sheet', () => {
         await expect(sheet.getByRole('region', { name: 'Pistol' })).toContainText('Watch short');
         for (const other of ['Palace', 'Smoke CT', 'First in', 'Default, then split A.']) await expect(sheet.getByText(other)).toHaveCount(0);
 
+        // The CT side has other positions, so it asks once more.
         await page.locator('label').filter({ hasText: /^CT$/ }).click();
-        await expect(page.getByRole('region', { name: 'AWP on Mirage, CT side' })).toContainText('Window');
+        await expect(page.getByText('Which position do you play on CT side?')).toBeVisible();
+        await page.getByRole('button', { name: 'Rotator', exact: true }).click();
+        const ct = page.getByRole('region', { name: 'Rotator on Mirage, CT side' });
+        await expect(ct).toContainText('Connector');
 
         await page.reload();
-        await expect(page.getByRole('region', { name: 'AWP on Mirage, CT side' })).toContainText('Window hold');
+        await expect(ct).toContainText('Window hold');
+        await page.locator('label').filter({ hasText: /^T$/ }).click();
+        await expect(sheet).toContainText('Hold mid');
     });
 
     test('switches position, and says when a strat has nothing for it', async ({ page, api }) => {

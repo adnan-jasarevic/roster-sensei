@@ -34,11 +34,7 @@ public class StratbookService : IStratbookService
         return Result<StratbookDto>.SuccessResult(new StratbookDto
         {
             Maps = MapPool.Maps.ToList(),
-            Positions = PositionNames(data.Positions),
-            Players = Enumerable.Range(1, StratLimits.Positions)
-                .Select(slot => data.Players.FirstOrDefault(p => p.Slot == slot))
-                .Select(p => p == null ? null : new StratPlayerDto { UserId = p.UserId, Username = p.Username })
-                .ToList(),
+            Sides = new[] { MapSide.T, MapSide.CT }.ToDictionary(side => side.ToString(), side => ToSideDto(data, side)),
             RoundTypes = StratRoundTypes.Presets
                 .Select(p => new StratRoundTypeDto { Name = p, StratCount = usage.GetValueOrDefault(p) })
                 .Concat(data.CustomRoundTypes
@@ -111,10 +107,10 @@ public class StratbookService : IStratbookService
 
     public Task<Result<string>> SavePositionsAsync(string userId, int teamId, SaveStratPositionsDto dto) =>
         WriteAsync(userId, teamId, "Positions saved.",
-            () => _strats.SavePositionsAsync(
-                teamId,
-                dto.Names.Select(n => n.Trim()).ToList(),
-                dto.PlayerIds?.Select(id => string.IsNullOrWhiteSpace(id) ? null : id.Trim()).ToList()));
+            () => _strats.SavePositionsAsync(teamId, dto.Sides.Select(s => new StratSidePositions(
+                ParseSide(s.Key),
+                s.Value.Names.Select(n => n.Trim()).ToList(),
+                s.Value.PlayerIds?.Select(id => string.IsNullOrWhiteSpace(id) ? null : id.Trim()).ToList())).ToList()));
 
     public Task<Result<string>> AddRoundTypeAsync(string userId, int teamId, AddStratRoundTypeDto dto) =>
         WriteAsync(userId, teamId, "Round type added.", () => _strats.AddRoundTypeAsync(teamId, dto.Name.Trim()));
@@ -144,10 +140,23 @@ public class StratbookService : IStratbookService
         _ => Result<T>.NotFound(notFound)
     };
 
-    private static List<string> PositionNames(List<StratPosition> saved) =>
-        Enumerable.Range(1, StratLimits.Positions)
-            .Select(slot => saved.FirstOrDefault(p => p.Slot == slot)?.Name ?? StratRoundTypes.DefaultPositionNames[slot - 1])
-            .ToList();
+    private static StratSideDto ToSideDto(StratbookData data, MapSide side)
+    {
+        var slots = Enumerable.Range(1, StratLimits.Positions).ToList();
+        return new StratSideDto
+        {
+            Positions = slots
+                .Select(slot => data.Positions.FirstOrDefault(p => p.Side == side && p.Slot == slot)?.Name ?? StratPositions.DefaultNames(side)[slot - 1])
+                .ToList(),
+            Players = slots
+                .Select(slot => data.Players.FirstOrDefault(p => p.Side == side && p.Slot == slot))
+                .Select(p => p == null ? null : new StratPlayerDto { UserId = p.UserId, Username = p.Username })
+                .ToList()
+        };
+    }
+
+    // The validators only let "T" and "CT" through.
+    private static MapSide ParseSide(string side) => side == "CT" ? MapSide.CT : MapSide.T;
 
     private static Strat FromDto(SaveStratDto dto)
     {
@@ -156,7 +165,7 @@ public class StratbookService : IStratbookService
         return new Strat
         {
             MapName = MapPool.Find(dto.MapName)!,
-            Side = dto.Side == "CT" ? MapSide.CT : MapSide.T,
+            Side = ParseSide(dto.Side),
             RoundType = dto.RoundType.Trim(),
             Name = dto.Name.Trim(),
             Position1 = Position(0),

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { cx } from '../lib/cx';
 
 export interface PageHeaderProps {
     title: string;
@@ -24,7 +25,7 @@ export default function PageHeader({ title, description, actions }: PageHeaderPr
     );
 }
 
-/** The padding and maximum width every page shares. */
-export function PageContainer({ children }: { children: ReactNode }) {
-    return <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">{children}</div>;
+/** The padding and maximum width every page shares. `wide` gives a page with a big table the whole screen. */
+export function PageContainer({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
+    return <div className={cx('mx-auto w-full p-4 sm:p-6 lg:p-8', wide ? 'max-w-[120rem]' : 'max-w-7xl')}>{children}</div>;
 }

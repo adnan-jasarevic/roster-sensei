@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect, hasHorizontalScroll } from './support/fixtures';
 import { DEMO, PREVIEW, fakeReader, pickDemo } from './support/demo';
-import { adminStats, finishedMatch, freeDay, freeSlots, opponent, strat, team, type MockApi } from './support/mock-api';
+import { adminStats, defaultSides, finishedMatch, freeDay, freeSlots, opponent, strat, team, type MockApi } from './support/mock-api';
 
 const PAGES = [
     { path: '/login', heading: 'Sign in', signedIn: false },
@@ -45,8 +45,7 @@ function withData(api: MockApi) {
         ],
         matches: [withLineup, finishedMatch(2, 'Osaka Oni', 7, 13, '2026-10-27T18:00:00Z')],
         stratbook: {
-            positions: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'],
-            playerIds: ['me', 'kenji', null, null, 'mika'],
+            sides: { ...defaultSides(), T: { names: ['Entry', 'Second', 'Support', 'Lurker', 'AWP'], playerIds: ['me', 'kenji', null, null, 'mika'] } },
             customRoundTypes: [],
             strats: [
                 strat(1, 'Late A split', { positions: ['Ramp', 'Main', 'Smoke CT', 'Cave', 'Mid'], description: 'Default, then split A.', link: 'https://youtu.be/abc', status: 'Ready' }),

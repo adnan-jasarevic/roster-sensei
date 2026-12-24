@@ -861,13 +861,23 @@ export interface StratPlayer {
     username: string;
 }
 
-/** Response of GET /teams/{teamId}/stratbook. */
-export interface Stratbook {
-    maps: string[];
+/** The positions of one side and who plays them. */
+export interface StratSide {
     /** The five positions' names, in order. */
     positions: string[];
     /** Who plays each position, in the same order. Null where nobody is assigned. */
     players: (StratPlayer | null)[];
+}
+
+/** Body of PUT /teams/{teamId}/stratbook/positions. */
+export interface SavePositionsRequest {
+    sides: Partial<Record<MapSide, { names: string[]; playerIds: (string | null)[] }>>;
+}
+
+/** Response of GET /teams/{teamId}/stratbook. */
+export interface Stratbook {
+    maps: string[];
+    sides: Record<MapSide, StratSide>;
     /** Premade types first, then the team's own. */
     roundTypes: StratRoundType[];
     strats: Strat[];

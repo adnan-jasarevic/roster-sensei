@@ -4,8 +4,8 @@ import api from '../services/api';
 import { useAction } from '../hooks/use-action';
 import { useResource, type ResourceLoader } from '../hooks/use-resource';
 import { formatDateTime } from '../lib/format';
-import { STATUS_LABELS, STRAT_LIMITS, SIDE_LABELS, cleanRequest, isWebLink, linkHost } from '../lib/stratbook';
-import type { MapSide, SaveStratRequest, Strat, StratNote, StratPlayer, StratRoundType, StratStatus, TeamMember } from '../types';
+import { STATUS_LABELS, STRAT_LIMITS, SIDE_LABELS, cleanRequest, isWebLink, linkHost, toRequest } from '../lib/stratbook';
+import type { MapSide, SavePositionsRequest, SaveStratRequest, Strat, StratNote, StratPlayer, StratRoundType, StratSide, StratStatus, TeamMember } from '../types';
 import { StratStatusBadge } from './stratbook-badges';
 import { Alert, AnchorButton, Button, ConfirmDialog, Field, IconButton, Input, Modal, SegmentedControl, Select, Textarea, useToast } from './ui';
 
@@ -19,15 +19,13 @@ const STATUS_OPTIONS = [
     { value: 'Ready' as const, label: STATUS_LABELS.Ready },
 ];
 
-// ---- Add or edit a strat ------------------------------------------------------------------------------
+// ---- Edit a strat ------------------------------------------------------------------------------
 
 interface StratFormModalProps {
     teamId: number;
-    /** The strat being edited, or null to add one. */
-    strat: Strat | null;
-    initial: SaveStratRequest;
+    strat: Strat;
     maps: string[];
-    positions: string[];
+    sides: Record<MapSide, StratSide>;
     roundTypes: StratRoundType[];
     onClose: () => void;
     onSaved: (saved: SaveStratRequest) => void;
@@ -35,8 +33,9 @@ interface StratFormModalProps {
     onStale: (deleted: boolean) => void;
 }
 
-export function StratFormModal({ teamId, strat, initial, maps, positions, roundTypes, onClose, onSaved, onStale }: StratFormModalProps) {
-    const [form, setForm] = useState(initial);
+/** The whole strat as a form: easier than the table on a phone, and the way to move it to another map or side. */
+export function StratFormModal({ teamId, strat, maps, sides, roundTypes, onClose, onSaved, onStale }: StratFormModalProps) {
+    const [form, setForm] = useState(() => toRequest(strat));
     const [nameError, setNameError] = useState('');
     const [linkError, setLinkError] = useState('');
     const save = useAction();
@@ -56,7 +55,7 @@ export function StratFormModal({ teamId, strat, initial, maps, positions, roundT
 
         const request = cleanRequest(form);
         const result = await save.run(
-            () => (strat ? api.put(`/teams/${teamId}/stratbook/strats/${strat.id}`, request) : api.post(`/teams/${teamId}/stratbook/strats`, request)),
+            () => api.put(`/teams/${teamId}/stratbook/strats/${strat.id}`, request),
             'Failed to save the strat.',
         );
         if (result.ok) onSaved(request);
@@ -68,14 +67,14 @@ export function StratFormModal({ teamId, strat, initial, maps, positions, roundT
         <Modal
             open
             onClose={onClose}
-            title={strat ? `Edit ${strat.name}` : 'Add strat'}
+            title={`Edit ${strat.name}`}
             size="lg"
             busy={save.isRunning}
             closeOnBackdrop={false}
             footer={(
                 <>
                     <Button variant="ghost" onClick={onClose} disabled={save.isRunning}>Cancel</Button>
-                    <Button type="submit" form="strat-form" loading={save.isRunning} loadingText="Saving...">{strat ? 'Save strat' : 'Add strat'}</Button>
+                    <Button type="submit" form="strat-form" loading={save.isRunning} loadingText="Saving...">Save strat</Button>
                 </>
             )}
         >
@@ -98,13 +97,13 @@ export function StratFormModal({ teamId, strat, initial, maps, positions, roundT
 
                 <fieldset className="flex flex-col gap-3">
                     <legend className="mb-1 text-sm font-semibold text-fg">What each position does</legend>
-                    {positions.map((position, index) => (
+                    {sides[form.side].positions.map((position, index) => (
                         <Field key={index} label={position} optional>
-                            <Input
+                            <Textarea
                                 value={form.positions[index] ?? ''}
                                 onChange={e => setPosition(index, e.target.value)}
+                                rows={2}
                                 maxLength={STRAT_LIMITS.positionText}
-                                autoComplete="off"
                             />
                         </Field>
                     ))}
@@ -295,44 +294,69 @@ export function StratDetailsModal({ teamId, strat, positions, players, currentUs
 
 interface PositionsModalProps {
     teamId: number;
-    positions: string[];
-    players: (StratPlayer | null)[];
+    sides: Record<MapSide, StratSide>;
+    /** The side to open on. */
+    initialSide: MapSide;
     onClose: () => void;
     onSaved: () => void;
 }
 
 const NOBODY = '';
+const SIDES: MapSide[] = ['T', 'CT'];
 
-export function PositionsModal({ teamId, positions, players, onClose, onSaved }: PositionsModalProps) {
+export function PositionsModal({ teamId, sides, initialSide, onClose, onSaved }: PositionsModalProps) {
     const load = useCallback<ResourceLoader<TeamMember[]>>(
         signal => api.get<TeamMember[]>(`/Teams/${teamId}/members`, { signal }).then(response => response.data),
         [teamId],
     );
     const roster = useResource(load, 'Failed to load the roster.', { keepPrevious: true });
-    const [names, setNames] = useState(positions);
-    const [picked, setPicked] = useState(() => players.map(p => p?.userId ?? NOBODY));
+    const [side, setSide] = useState(initialSide);
+    const [form, setForm] = useState(() => {
+        const start = ({ positions, players }: StratSide) => ({ names: positions, picked: players.map(p => p?.userId ?? NOBODY) });
+        return { T: start(sides.T), CT: start(sides.CT) };
+    });
+    const [changed, setChanged] = useState<Partial<Record<MapSide, boolean>>>({});
     const [submitted, setSubmitted] = useState(false);
     const save = useAction();
+
+    // Until the roster is there, the players already assigned are the only names known.
+    const people = roster.data?.map(m => ({ id: m.id, name: m.username }))
+        ?? [...new Map(SIDES.flatMap(s => sides[s].players).filter(p => p !== null).map(p => [p.userId, { id: p.userId, name: p.username }])).values()];
+    const playersOf = (of: MapSide) => form[of].picked.map(id => (people.some(p => p.id === id) ? id : NOBODY));
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
         setSubmitted(true);
-        if (names.some(n => !n.trim())) return;
-        const request = { names: names.map(n => n.trim()), playerIds: playerIds.map(id => id || null) };
-        const result = await save.run(() => api.put(`/teams/${teamId}/stratbook/positions`, request), 'Failed to save the positions.');
+        // Both sides are saved together, so a missing name may be on the side that isn't shown.
+        const incomplete = [side, ...SIDES].find(s => form[s].names.some(n => !n.trim()));
+        if (incomplete) {
+            setSide(incomplete);
+            return;
+        }
+        const request = (of: MapSide) => ({ names: form[of].names.map(n => n.trim()), playerIds: playersOf(of).map(id => id || null) });
+        // Only what was changed here, so someone else's changes to the other side stay.
+        const toSave = SIDES.filter(s => changed[s]);
+        if (toSave.length === 0) {
+            onClose();
+            return;
+        }
+        const body: SavePositionsRequest = { sides: Object.fromEntries(toSave.map(s => [s, request(s)])) };
+        const result = await save.run(() => api.put(`/teams/${teamId}/stratbook/positions`, body), 'Failed to save the positions.');
         if (result.ok) onSaved();
         // Someone may have left the team since the roster loaded.
         else roster.reload();
     };
 
-    // Until the roster is there, the players already assigned are the only names known.
-    const people = roster.data?.map(m => ({ id: m.id, name: m.username }))
-        ?? players.filter(p => p !== null).map(p => ({ id: p.userId, name: p.username }));
-    const playerIds = picked.map(id => (people.some(p => p.id === id) ? id : NOBODY));
+    const { names } = form[side];
+    const playerIds = playersOf(side);
+    const change = (values: Partial<(typeof form)['T']>) => {
+        setChanged(current => ({ ...current, [side]: true }));
+        setForm(current => ({ ...current, [side]: { ...current[side], ...values } }));
+    };
 
-    // A player has one position, so giving them another takes them off the first.
+    // A player has one position per side, so giving them another takes them off the first.
     const assign = (slot: number, id: string) =>
-        setPicked(playerIds.map((current, i) => (i === slot ? id : current === id ? NOBODY : current)));
+        change({ picked: playerIds.map((current, i) => (i === slot ? id : current === id ? NOBODY : current)) });
 
     const playerOptions = (slot: number) => [
         { value: NOBODY, label: 'Nobody' },
@@ -347,7 +371,7 @@ export function PositionsModal({ teamId, positions, players, onClose, onSaved }:
             open
             onClose={onClose}
             title="Positions"
-            description="Name the five positions the way your team calls them, and pick who plays each one. A player's cheat sheet opens on their position."
+            description="Each side has its own five positions. Name them the way your team calls them and pick who plays each one. A player's cheat sheet opens on their position."
             busy={save.isRunning}
             closeOnBackdrop={false}
             footer={(
@@ -360,15 +384,15 @@ export function PositionsModal({ teamId, positions, players, onClose, onSaved }:
             <form id="positions-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
                 {save.error && <Alert tone="danger">{save.error}</Alert>}
                 {roster.error && <Alert tone="danger">{roster.error}</Alert>}
+                <SegmentedControl<MapSide> label="Side" hideLabel value={side} options={SIDES.map(s => ({ value: s, label: SIDE_LABELS[s] }))} onChange={setSide} className="mb-1" />
                 {names.map((name, index) => (
-                    <div key={index} className="grid grid-cols-2 gap-3">
+                    <div key={`${side}-${index}`} className="grid grid-cols-2 gap-3">
                         <Field label={`Position ${index + 1}`} error={submitted && !name.trim() ? 'Give this position a name.' : undefined}>
                             <Input
                                 value={name}
-                                onChange={e => setNames(current => current.map((n, i) => (i === index ? e.target.value : n)))}
+                                onChange={e => change({ names: names.map((n, i) => (i === index ? e.target.value : n)) })}
                                 maxLength={STRAT_LIMITS.positionName}
                                 autoComplete="off"
-                                {...(index === 0 ? { 'data-autofocus': true } : {})}
                             />
                         </Field>
                         <Field label={`Player ${index + 1}`}>

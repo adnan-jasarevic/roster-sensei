@@ -56,7 +56,7 @@ public class StratbookController : ApiControllerBase
     public async Task<IActionResult> DeleteNote(int teamId, int stratId, int noteId)
         => ToMessageResult(await _stratbook.DeleteNoteAsync(UserId, teamId, stratId, noteId));
 
-    // PUT: /api/teams/{teamId}/stratbook/positions  { "names": ["Entry", ...] }
+    // PUT: /api/teams/{teamId}/stratbook/positions  { "sides": { "T": { "names": ["Entry", ...] } } }
     [HttpPut("positions")]
     public async Task<IActionResult> SavePositions(int teamId, [FromBody] SaveStratPositionsDto dto)
         => ToMessageResult(await _stratbook.SavePositionsAsync(UserId, teamId, dto));

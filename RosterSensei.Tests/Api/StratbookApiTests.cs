@@ -50,8 +50,11 @@ public class StratbookApiTests : IDisposable
         Assert.Single((await client.GetFromJsonAsync<List<StratNoteDto>>($"{url}/strats/{strat.Id}/notes"))!);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"{url}/strats/{strat.Id}/notes/{noteId}")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{url}/positions", new { names = new[] { "a", "b" } })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"{url}/positions", new { names = new[] { "Entry", "Rifler", "Support", "Lurker", "AWP" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"{url}/positions", new { sides = new { T = new { names = new[] { "a", "b" } } } })).StatusCode);
+        // Anonymous types would be sent with lowercase names; the sides are spelled "T" and "CT".
+        var sides = new { sides = new Dictionary<string, object> { ["CT"] = new { names = new[] { "Connector", "B anchor", "Rotator", "Support", "AWP" } } } };
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"{url}/positions", sides)).StatusCode);
+        Assert.Equal("Connector", (await client.GetFromJsonAsync<StratbookDto>(url))!.Sides["CT"].Positions[0]);
 
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"{url}/round-types", new { name = "Eco" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{url}/round-types", new { name = "eco" })).StatusCode);
